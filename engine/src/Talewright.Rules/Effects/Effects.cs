@@ -128,7 +128,7 @@ public static class EffectExecutor
         if (state.GetItemGroups(change.Character, change.Item).Count == 0)
             return [];
 
-        if (change.Property == "name")
+        if (change.Property == ItemPropertyNames.Name)
         {
             var nameValue = ExpressionEvaluator.Evaluate(change.Amount, context);
             if (change.Op != AssignOp.Set || nameValue.Type != ExprType.Text)
