@@ -442,7 +442,8 @@ internal sealed class ExpressionSyntaxParser
                         $"Invalid decimal number '{token.Text}'.", token.Offset, token.Length);
             case TokenKind.String:
                 Next();
-                return new TextExpressionNode(token.Value, Span(token));
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length);
+                return new TextExpressionNode(literal, Span(token));
             case TokenKind.NamedPredicate:
                 Next();
                 return new NamedPredicateExpressionNode(new(token.Offset + 1, token.Length - 1), Span(token));
@@ -762,6 +763,8 @@ internal sealed class ExpressionSyntaxParser
 
             string? argument = null;
             string? pluralArgument = null;
+            QuotedStringSyntax.Result? argumentLiteral = null;
+            QuotedStringSyntax.Result? pluralArgumentLiteral = null;
             if (index < text.Length && text[index] == ExpressionVocabulary.OpenParen)
             {
                 index = TextScanning.SkipWhitespace(text, index + 1, endOffset);
@@ -771,13 +774,19 @@ internal sealed class ExpressionSyntaxParser
                         $"Write the argument to '#{name}' in double quotes, such as #{name}(\"value\").", index);
                 }
 
-                var literal = QuotedStringSyntax.Read(text, index, endOffset);
+                var literal = QuotedStringSyntax.Read(text, index, endOffset,
+                    talemarkVersion: _tokens.TalemarkVersion);
+                if (literal.NestingLimitOffset >= 0)
+                    Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
+                        $"Expression is nested more than {MaximumNestingDepth} levels deep.",
+                        literal.NestingLimitOffset);
                 if (literal.Error is { } error)
                 {
                     Fail(CompilerDiagnosticCodes.InvalidModifier, error, literal.ErrorOffset);
                 }
 
                 argument = literal.Value;
+                argumentLiteral = literal;
                 index = TextScanning.SkipWhitespace(text, literal.End, endOffset);
                 if (name == OneManyTextModifier.ModifierName)
                 {
@@ -794,13 +803,19 @@ internal sealed class ExpressionSyntaxParser
                         Fail(CompilerDiagnosticCodes.InvalidModifier, "Write the plural (second) argument to '#one-many' in double quotes.", index);
                     }
 
-                    literal = QuotedStringSyntax.Read(text, index, endOffset);
+                    literal = QuotedStringSyntax.Read(text, index, endOffset,
+                        talemarkVersion: _tokens.TalemarkVersion);
+                    if (literal.NestingLimitOffset >= 0)
+                        Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
+                            $"Expression is nested more than {MaximumNestingDepth} levels deep.",
+                            literal.NestingLimitOffset);
                     if (literal.Error is { } pluralError)
                     {
                         Fail(CompilerDiagnosticCodes.InvalidModifier, pluralError, literal.ErrorOffset);
                     }
 
                     pluralArgument = literal.Value;
+                    pluralArgumentLiteral = literal;
                     index = TextScanning.SkipWhitespace(text, literal.End, endOffset);
                 }
 
@@ -816,7 +831,7 @@ internal sealed class ExpressionSyntaxParser
                 }
             }
 
-            calls.Add(new(name, offset, argument, pluralArgument));
+            calls.Add(new(name, offset, argument, pluralArgument, argumentLiteral, pluralArgumentLiteral));
         }
 
         return calls.ToImmutable();

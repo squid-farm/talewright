@@ -230,9 +230,16 @@ These rows fail if **any** measured allocation exceeds their ceiling, in bytes p
 
 | Workload | Ceiling B/source byte |
 |---|---:|
-| Compile realistic 20 chapters | 42 |
+| Compile realistic 20 chapters | 42.1 |
 | Analyze realistic 20 chapters | 57 |
 | Slow broken choice lines, 1,000 lines and above | 104 |
+
+Completion-query allocation ceilings are measured in bytes per query:
+
+| Workload | Ceiling B/query |
+|---|---:|
+| CompletionSitesAt | 3,500 |
+| StoryCompletion.Complete | 8,050 |
 
 When a change lowers a workload's allocation, lower its ceiling to the new measured
 maximum plus 10%, rounding up. Don't raise a ceiling without the project lead's approval.

@@ -202,7 +202,12 @@ internal static class InlineParser
         var context = new Context(source, symbols, diagnostics, allowImages, allowFormattedOutput, cancellationToken,
             createSkillCheckIdentity: createSkillCheckIdentity, sceneOwner: sceneOwner);
         var text = source.Text;
-        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken);
+        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken,
+            talemarkVersion: context.TalemarkVersion);
+        if (scan.NestingLimitOffset >= 0)
+            diagnostics.Error(CompilerDiagnosticCodes.NestingLimitExceeded,
+                $"Expression is nested more than {ExpressionSyntaxParser.MaximumNestingDepth} levels deep.",
+                source.Locate(scan.NestingLimitOffset));
         context.WorkUnits += scan.WorkUnits;
         var bracePairs = new List<DelimiterPair>();
         foreach (var pair in scan.Pairs)
@@ -225,7 +230,8 @@ internal static class InlineParser
             allowFormattedOutput: true, cancellationToken: cancellationToken, classifications: [],
             talemarkVersion: talemarkVersion);
         var text = source.Text;
-        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken);
+        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken,
+            talemarkVersion: talemarkVersion);
         context.WorkUnits += scan.WorkUnits;
         var bracePairs = new List<DelimiterPair>();
         foreach (var pair in scan.Pairs)

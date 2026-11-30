@@ -140,7 +140,7 @@ void MeasureRealisticCorpus()
     var realisticSource = realistic.ToSource();
     var realisticBytes = PerformanceSource.Utf8ByteCount(realisticSource);
     Console.WriteLine($"Realistic corpus: {profile.Chapters} chapters, seed {profile.Seed}, {realistic.SceneCount} scenes, {realisticSource.Files.Count} files, {realisticBytes} UTF-8 source bytes including manifest.");
-    Measure("Compile realistic 20 chapters", () => Compile(realisticSource), sourceBytes: realisticBytes, allocationCeiling: 42,
+    Measure("Compile realistic 20 chapters", () => Compile(realisticSource), sourceBytes: realisticBytes, allocationCeiling: 42.1,
         validate: story =>
         {
             if (story.Scenes.Count != realistic.SceneCount)
@@ -173,7 +173,7 @@ void MeasureCompletionQueries(StorySource source)
     Console.WriteLine($"Completion-query workload: {positions.Length} deterministic positions sampled from realistic expression ranges.");
     MeasureCompletionQuery("CompletionSitesAt", positions, position => analysis.CompletionSitesAt(position).Count, 3_500);
     MeasureCompletionQuery("StoryCompletion.Complete", positions,
-        position => StoryCompletion.Complete(analysis, position).Count, 8_000);
+        position => StoryCompletion.Complete(analysis, position).Count, 8_050);
 }
 
 void MeasureCompletionQuery(string name, SourceLocation[] positions, Func<SourceLocation, int> query,

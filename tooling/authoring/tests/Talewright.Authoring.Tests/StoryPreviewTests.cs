@@ -114,6 +114,37 @@ public sealed class StoryPreviewTests
         }
     }
 
+    [Fact]
+    public void One_many_argument_preview_matches_rendering_and_does_not_run_custom_modifiers()
+    {
+        var manifest = Manifest.Replace("  start: start", "  start: start\n  talemark: 2", StringComparison.Ordinal);
+        var source = Source("""
+            === start
+            {var:coins#one-many("one", "{player:first-name#lower}s")}
+            -> END
+            """, manifest);
+        var analysis = StoryAnalyzer.Analyze(source);
+        var preview = Assert.Single(StoryPreview.Get(analysis, "main.tale"));
+        Assert.Equal("maras", preview.Value);
+        var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, new("main.tale", 2, 40)));
+        Assert.Contains("first-name", hover.PlainText);
+
+        var calls = 0;
+        var options = new CompilerOptions
+        {
+            Modifiers = TextModifierRegistry.CreateDefault().Register(new DelegateTextModifier("lower", (_, _) =>
+            {
+                calls++;
+                throw new InvalidOperationException("Must not execute");
+            })),
+        };
+        var customAnalysis = StoryAnalyzer.Analyze(source, options);
+        var customPreview = Assert.Single(StoryPreview.Get(customAnalysis, "main.tale"));
+        Assert.Null(customPreview.Value);
+        Assert.Contains("not executed", customPreview.UnavailableReason);
+        Assert.Equal(0, calls);
+    }
+
     [Theory]
     [InlineData("player:inventory:sword")]
     [InlineData("item:sword")]

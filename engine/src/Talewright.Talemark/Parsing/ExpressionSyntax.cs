@@ -17,7 +17,10 @@ internal sealed record ErrorExpressionNode(ExpressionSpan Span) : ExpressionNode
 
 internal sealed record NumberExpressionNode(ExactNumber Value, ExpressionSpan Span) : ExpressionNode(Span);
 
-internal sealed record TextExpressionNode(string Value, ExpressionSpan Span) : ExpressionNode(Span);
+internal sealed record TextExpressionNode(QuotedStringSyntax.Result Literal, ExpressionSpan Span) : ExpressionNode(Span)
+{
+    internal string Value => Literal.Value;
+}
 
 internal sealed record BooleanExpressionNode(bool Value, ExpressionSpan Span) : ExpressionNode(Span);
 
@@ -53,7 +56,8 @@ internal sealed record BinaryExpressionNode(BinaryOp Operator, ExpressionNode Le
 
 internal sealed record ExpressionSyntaxTree(TokenBuffer Tokens, ExpressionNode Root, bool HasErrors);
 
-internal sealed record ModifierCallSyntax(string Name, int Offset, string? Argument, string? PluralArgument);
+internal sealed record ModifierCallSyntax(string Name, int Offset, string? Argument, string? PluralArgument,
+    QuotedStringSyntax.Result? ArgumentLiteral = null, QuotedStringSyntax.Result? PluralArgumentLiteral = null);
 
 internal sealed record SubstitutionSyntaxTree(TokenBuffer Tokens, ExpressionNode Value,
     ImmutableArray<ModifierCallSyntax> Modifiers, bool HasErrors);

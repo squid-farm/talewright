@@ -9,6 +9,42 @@ namespace Talewright.Runtime.Tests;
 public class TextVariableTests
 {
     [Fact]
+    public void One_many_argument_substitutions_survive_replay_and_checkpoint()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: one-many, title: One many, start: start, talemark: 2 }
+                characters: { player: { first-name: Ada } }
+                items:
+                  stone: Stone
+                  fire-pit: { name: Fire pit, stones-required: 3 }
+                """,
+            ["main.tale"] = """
+                === start
+                {item:fire-pit:stones-required} {item:fire-pit:stones-required#one-many("{item:stone#lower}", "{item:stone#lower}s")}
+                * [Change] { item:fire-pit:stones-required = 1 } -> next
+                === next
+                {item:fire-pit:stones-required} {item:fire-pit:stones-required#one-many("{item:stone#lower}", "{item:stone#lower}s")}
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var history = new StoryHistory(story, 42);
+        Assert.Contains("3 stones", history.Current.Document.ToPlainText());
+        history.Choose("c0");
+        Assert.Contains("1 stone", history.Current.Document.ToPlainText());
+        var saved = history.Save();
+        var replay = StoryHistory.Restore(story, saved);
+        Assert.Equal(history.Events, replay.Events);
+        foreach (var restored in new[] { replay, StoryHistory.RestoreFromCheckpoint(story, saved) })
+        {
+            Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        }
+    }
+
+    [Fact]
     public void Initially_declared_item_survives_replay_and_checkpoint_continuation()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

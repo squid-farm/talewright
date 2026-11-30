@@ -8,6 +8,32 @@ namespace Talewright.Talemark.Tests;
 public sealed class TalemarkClassifierTests
 {
     [Fact]
+    public void One_many_argument_substitutions_are_classified_in_talemark_two()
+    {
+        const string tale = """
+            === start
+            {3#one-many("{player:first-name#lower}", "{player:first-name#upper}")}
+            -> END
+            """;
+        var tokens = TalemarkClassifier.Classify("main.tale", tale, talemarkVersion: 2);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "first-name" &&
+            token.Kind == TalemarkClassificationKind.Property);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "lower" &&
+            token.Kind == TalemarkClassificationKind.Modifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "upper" &&
+            token.Kind == TalemarkClassificationKind.Modifier);
+    }
+
+    [Fact]
+    public void Incomplete_one_many_substitution_is_classified()
+    {
+        const string tale = "=== start\n{3#one-many(\"one\", \"{player:first-name\")}\n-> END";
+        var tokens = TalemarkClassifier.Classify("main.tale", tale, talemarkVersion: 2);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "first-name" &&
+            token.Kind == TalemarkClassificationKind.Property);
+    }
+
+    [Fact]
     public void Item_variables_keep_namespace_name_and_property_categories_in_each_slot()
     {
         const string tale = """
@@ -425,10 +451,10 @@ public sealed class TalemarkClassifierTests
         using var cancellation = new CancellationTokenSource();
         var parses = 0;
         var analysis = StoryAnalyzer.Analyze(new StorySource(files), null, cancellation.Token,
-            (_, text, token) =>
+            (_, text, version, token) =>
             {
                 parses++;
-                return TaleSyntaxParser.Parse(text, token);
+                return TaleSyntaxParser.Parse(text, token, version);
             });
         cancellation.Cancel();
         var annotated = analysis.WithDiagnostic(new(DiagnosticSeverity.Warning, "HOST001", "Host warning.",

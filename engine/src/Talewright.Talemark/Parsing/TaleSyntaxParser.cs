@@ -13,7 +13,8 @@ internal static partial class TaleSyntaxParser
     internal const int MaximumBlockConditionDepth = 64;
     private const string LineComment = "//";
 
-    public static TaleFileSyntax Parse(string text, CancellationToken cancellationToken = default)
+    public static TaleFileSyntax Parse(string text, CancellationToken cancellationToken = default,
+        int talemarkVersion = 1)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var preamble = new List<TaleLineSyntax>();
@@ -41,7 +42,7 @@ internal static partial class TaleSyntaxParser
                 var header = content[SceneVocabulary.SceneHeader.Length..];
                 var idColumn = indent + SceneVocabulary.SceneHeader.Length + header.Length - header.TrimStart().Length;
                 scene = new SceneState(start, line, indent, idColumn, length, header.Trim().ToString(), lineBuffer,
-                    partBuffer, clauseBuffer, cancellationToken);
+                    partBuffer, clauseBuffer, cancellationToken, talemarkVersion);
             }
             else if (scene is null)
             {
@@ -59,7 +60,8 @@ internal static partial class TaleSyntaxParser
             }
             else
             {
-                var kind = Classify(content, cancellationToken, ref scene.HeaderDone, out var key, out var bareFence);
+                var kind = Classify(content, cancellationToken, talemarkVersion, ref scene.HeaderDone,
+                    out var key, out var bareFence);
                 scene.Lines.Add(scene.Describe(new TaleLineSyntax(kind, start - scene.Start, line - scene.Line, length,
                     indent, content.Length) { MetadataKey = key, IsBareFence = bareFence }, content));
             }
@@ -75,8 +77,8 @@ internal static partial class TaleSyntaxParser
         return new TaleFileSyntax(text, preamble.ToArray(), scenes.ToArray(), fileDiagnostics.ToArray(), line);
     }
 
-    private static TaleLineKind Classify(ReadOnlySpan<char> line, CancellationToken cancellationToken, ref bool headerDone,
-        out SceneMetadataKey? metadataKey, out bool bareFence)
+    private static TaleLineKind Classify(ReadOnlySpan<char> line, CancellationToken cancellationToken,
+        int talemarkVersion, ref bool headerDone, out SceneMetadataKey? metadataKey, out bool bareFence)
     {
         metadataKey = null;
         bareFence = false;
@@ -93,7 +95,7 @@ internal static partial class TaleSyntaxParser
         }
 
         headerDone = true;
-        if (TryClassifyBlockDirective(line, cancellationToken, out var directive))
+        if (TryClassifyBlockDirective(line, cancellationToken, talemarkVersion, out var directive))
             return directive;
 
         switch (line)
@@ -141,14 +143,15 @@ internal static partial class TaleSyntaxParser
     }
 
     private static bool TryClassifyBlockDirective(ReadOnlySpan<char> line, CancellationToken cancellationToken,
-        out TaleLineKind kind)
+        int talemarkVersion, out TaleLineKind kind)
     {
         kind = default;
         if (line[0] != SceneVocabulary.InlineOpen)
             return false;
 
         var text = line.ToString();
-        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken);
+        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken,
+            talemarkVersion: talemarkVersion);
         if (!scan.TryGetClose(0, out var close) || close != text.Length - 1)
             return false;
 

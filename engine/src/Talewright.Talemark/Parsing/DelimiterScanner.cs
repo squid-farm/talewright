@@ -37,11 +37,14 @@ internal sealed class DelimiterScanResult
     /// <param name="pairs">Matched pairs ordered by <see cref="DelimiterPair.OpenOffset"/>.</param>
     /// <param name="issues">Unmatched or mismatched delimiters.</param>
     /// <param name="workUnits">Characters and stack operations examined, for linear-time tests.</param>
-    public DelimiterScanResult(DelimiterPair[] pairs, List<DelimiterIssue>? issues, int workUnits)
+    /// <param name="nestingLimitOffset">First quoted argument exceeding the nesting limit, or -1.</param>
+    public DelimiterScanResult(DelimiterPair[] pairs, List<DelimiterIssue>? issues, int workUnits,
+        int nestingLimitOffset = -1)
     {
         _pairs = pairs;
         _issues = issues;
         WorkUnits = workUnits;
+        NestingLimitOffset = nestingLimitOffset;
     }
 
     /// <summary>Matched pairs ordered by opening offset.</summary>
@@ -50,6 +53,7 @@ internal sealed class DelimiterScanResult
     public IReadOnlyList<DelimiterIssue> Issues => _issues is null ? [] : _issues;
 
     public int WorkUnits { get; }
+    public int NestingLimitOffset { get; }
 
     public bool TryGetClose(int openOffset, out int closeOffset)
     {
@@ -142,7 +146,7 @@ internal static class DelimiterScanner
     private static List<OpenDelimiter>? s_openerBuffer;
 
     public static DelimiterScanResult Scan(string text, DelimiterScanMode mode, int startOffset = 0,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int talemarkVersion = 1)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentOutOfRangeException.ThrowIfNegative(startOffset);
@@ -170,6 +174,9 @@ internal static class DelimiterScanner
 
         var workUnits = 0;
         var braceDepth = 0;
+        var previousQuoteStart = -1;
+        var previousQuoteEnd = -1;
+        var nestingLimitOffset = -1;
 
         for (var offset = startOffset; offset < text.Length; offset++)
         {
@@ -179,8 +186,12 @@ internal static class DelimiterScanner
 
             if (UsesQuotedStrings(mode, braceDepth) && current == TextVocabulary.QuoteMark)
             {
+                var stringVersion = talemarkVersion == 2 &&
+                    QuotedStringSyntax.IsOneManyArgument(text, offset, previousQuoteStart, previousQuoteEnd) ? 2 : 1;
                 var literal = QuotedStringSyntax.Scan(text, offset, text.Length, cancellationToken: cancellationToken,
-                    checkpoint: checkpoint);
+                    checkpoint: checkpoint, talemarkVersion: stringVersion);
+                if (literal.NestingLimitOffset >= 0)
+                    nestingLimitOffset = literal.NestingLimitOffset;
                 workUnits += literal.WorkUnits;
                 pairs.Add(new(DelimiterKind.QuotedString, offset,
                     literal.Closed ? literal.End - 1 : Unclosed));
@@ -191,6 +202,8 @@ internal static class DelimiterScanner
                     break;
                 }
 
+                previousQuoteStart = offset;
+                previousQuoteEnd = literal.End;
                 offset = literal.End - 1;
                 continue;
             }
@@ -265,7 +278,7 @@ internal static class DelimiterScanner
         if (openers.Capacity <= MaxRetainedBuffer)
             s_openerBuffer = openers;
         cancellationToken.ThrowIfCancellationRequested();
-        return new DelimiterScanResult(matched, issues, workUnits);
+        return new DelimiterScanResult(matched, issues, workUnits, nestingLimitOffset);
     }
 
     private static OpenDelimiter PopOpener(List<OpenDelimiter> openers, Span<int> topOfKind, ref int braceDepth)

@@ -29,6 +29,22 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
         return root is null ? null : new StoryYamlReader(yaml, options, statGuidance, analysis).Read(root);
     }
 
+    internal static int ReadTalemarkVersion(StorySource source)
+    {
+        if (!source.Files.TryGetValue(StorySource.ManifestFileName, out var text))
+            return 1;
+        var yaml = new StoryYamlContext(StorySource.ManifestFileName, new DiagnosticBag());
+        var root = yaml.Parse(StorySource.ManifestFileName, text);
+        if (root is null || Get(root, ManifestVocabulary.Game) is not YamlMappingNode game)
+            return 1;
+        return Get(game, ManifestVocabulary.Talemark) is
+               YamlScalarNode { Style: YamlDotNet.Core.ScalarStyle.Plain } scalar &&
+               int.TryParse(scalar.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) &&
+               version is 1 or 2
+            ? version
+            : 1;
+    }
+
     private StoryManifest Read(YamlMappingNode root)
     {
         var gameNode = Get(root, ManifestVocabulary.Game);

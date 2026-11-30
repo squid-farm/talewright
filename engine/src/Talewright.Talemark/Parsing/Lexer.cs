@@ -35,7 +35,7 @@ internal enum TokenKind
 }
 
 internal readonly record struct Token(TokenKind Kind, string Source, int Offset, int Length,
-    string? Error = null, int ErrorAt = -1)
+    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 1)
 {
     internal int? ErrorOffset => ErrorAt < 0 ? null : ErrorAt;
     internal int? StringEnd => Kind == TokenKind.String || ErrorOffset is not null ? Offset + Length : null;
@@ -46,7 +46,8 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
         {
             if (Error is not null) return Error.AsSpan();
             if (Kind == TokenKind.String)
-                return QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value.AsSpan();
+                return QuotedStringSyntax.Read(Source, Offset, Offset + Length,
+                    talemarkVersion: TalemarkVersion).Value.AsSpan();
             var start = Offset;
             if (Length > 0 && Source[start] == ExpressionVocabulary.PredicateMarker && Kind is TokenKind.NamedPredicate or TokenKind.Error)
                 start++;
@@ -57,7 +58,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
     internal bool Is(string text) => Text.SequenceEqual(text);
 
     internal string Value => Error ?? (Kind == TokenKind.String
-        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value
+        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length, talemarkVersion: TalemarkVersion).Value
         : Text.ToString());
 }
 
@@ -108,6 +109,8 @@ internal static class Lexer
 
         var tokens = new List<Token>();
         var i = 0;
+        var previousQuoteStart = -1;
+        var previousQuoteEnd = -1;
         while (i < text.Length)
         {
             var c = text[i];
@@ -154,10 +157,14 @@ internal static class Lexer
 
             if (c == TextVocabulary.QuoteMark)
             {
-                var literal = QuotedStringSyntax.Scan(text, i, text.Length);
+                var stringVersion = talemarkVersion == 2 &&
+                    QuotedStringSyntax.IsOneManyArgument(text, i, previousQuoteStart, previousQuoteEnd) ? 2 : 1;
+                var literal = QuotedStringSyntax.Scan(text, i, text.Length, talemarkVersion: stringVersion);
                 tokens.Add(literal.Error is { } error
-                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset)
-                    : new(TokenKind.String, text, start, literal.End - start));
+                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, stringVersion)
+                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: stringVersion));
+                previousQuoteStart = start;
+                previousQuoteEnd = literal.End;
                 i = literal.End;
                 continue;
             }
