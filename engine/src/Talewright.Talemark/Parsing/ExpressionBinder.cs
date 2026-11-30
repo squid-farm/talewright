@@ -819,16 +819,28 @@ internal sealed class ExpressionBinder
         {
             var item = Item(effect.Target);
             var definition = _symbols.World.Items[item];
-            if (effect.Member is { } member &&
-                Text(member) != ExpressionVocabulary.Name &&
-                !definition.CustomProperties.ContainsKey(Text(member)))
-            {
+            if (effect.Member is not { } member || Text(member) == ExpressionVocabulary.Name)
+                return Fail<Effect>(CompilerDiagnosticCodes.UnknownNameOrProperty, "Item names and bare item references are read-only.",
+                    (effect.Member ?? effect.Target).Start);
+            var property = Text(member);
+            if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
                 Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                    $"Unknown item property '{Text(member)}' on '{targetName}'.", member);
-            }
-
-            Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, "Item properties are read-only.",
-                effect.Member ?? effect.Target);
+                    $"Unknown item property '{property}' on '{targetName}'.", member);
+            if (_symbols.World.TalemarkVersion != 2)
+                Fail(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
+                    "Item definition property changes are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
+                    member);
+            var expected = ItemPropertyType(declaredValue);
+            if (effect.Operator != AssignOp.Set && expected != ExprType.Number)
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Only numeric item properties support '{ExpressionVocabulary.Spelling(AssignOp.Add)}' or '{ExpressionVocabulary.Spelling(AssignOp.Subtract)}'.",
+                    member);
+            var value = Bind(effect.Amount);
+            if (value.Type != expected)
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Item property '{property}' needs a {Describe(expected)} expression, not {Describe(value.Type)}.",
+                    TypeMismatchSpan(effect.Amount));
+            return new ChangeItemDefinitionProperty(item, property, effect.Operator, value);
         }
 
         var variable = new VarId(targetName);

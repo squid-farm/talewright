@@ -196,7 +196,7 @@ internal static class ExpressionCompletion
                     keywords = [.. ItemProperties.Where(property =>
                         kind != ExpressionContextKind.Number || property != Name), .. availableProperties.Select(property => property.Key)];
                     details = availableProperties.ToDictionary(property => property.Key,
-                        property => ItemPropertyDetails(property.Value), StringComparer.Ordinal);
+                        property => ItemPropertyDetails(property.Value, world?.TalemarkVersion == 2), StringComparer.Ordinal);
                 }
                 else
                 {
@@ -298,13 +298,18 @@ internal static class ExpressionCompletion
         }
     }
 
-    private static string ItemPropertyDetails(ItemPropertyValue value) => value switch
+    private static string ItemPropertyDetails(ItemPropertyValue value, bool mutable)
     {
-        ItemPropertyValue.Number number => $"Read-only custom item property (number): {number.Value.ToDecimalString()}.",
-        ItemPropertyValue.Boolean boolean => $"Read-only custom item property (boolean): {boolean.Value.ToString().ToLowerInvariant()}.",
-        ItemPropertyValue.Text text => $"Read-only custom item property (text): {text.Value}.",
-        _ => throw new InvalidOperationException("Unknown item property value type."),
-    };
+        var prefix = mutable ? "Custom item property" : "Read-only custom item property";
+        var detail = value switch
+        {
+            ItemPropertyValue.Number number => $"(number): {number.Value.ToDecimalString()}",
+            ItemPropertyValue.Boolean boolean => $"(boolean): {boolean.Value.ToString().ToLowerInvariant()}",
+            ItemPropertyValue.Text text => $"(text): {text.Value}",
+            _ => throw new InvalidOperationException("Unknown item property value type."),
+        };
+        return mutable ? $"{prefix} {detail}. Definition value can change in Talemark 2." : $"{prefix} {detail}.";
+    }
 
     private static string HeldItemPropertyDetails(ItemPropertyValue value) => value switch
     {

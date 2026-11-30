@@ -45,7 +45,7 @@ public sealed record ItemDefinition(
     /// <summary>Exact modifiers override matching entries in <see cref="Modifiers"/>.</summary>
     public IReadOnlyDictionary<StatId, ExactNumber>? ExactModifiers { get; init; }
 
-    /// <summary>Static, read-only authored properties that are not engine item settings.</summary>
+    /// <summary>Initial authored property values that are not engine item settings.</summary>
     public IReadOnlyDictionary<string, ItemPropertyValue> CustomProperties { get; init; } =
         new Dictionary<string, ItemPropertyValue>(StringComparer.Ordinal);
 }

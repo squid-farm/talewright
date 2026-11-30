@@ -1,4 +1,5 @@
 using Talewright.Core;
+using Talewright.Core.Events;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Core.World;
@@ -9,6 +10,64 @@ namespace Talewright.Runtime.Tests;
 
 public sealed class HeldItemPropertySaveTests
 {
+    [Fact]
+    public void Definition_overrides_drive_fixtures_and_future_copies_across_save_and_replay()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: fixture-test, title: Fixtures, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items:
+                  sword: {name: sword, sharpness: 5}
+                  mainframe: {name: mainframe, unlocked: false, status: locked}
+                  fire-pit: {name: fire pit, fuel: 0, divisible: true}
+                """,
+            ["main.tale"] = """
+                === start
+                ~ give player sword
+                ~ item:sword:sharpness = 8
+                ~ give player sword
+                ~ item:mainframe:unlocked = true
+                ~ item:mainframe:status = "ready"
+                ~ item:fire-pit:fuel = 1
+                ~ item:fire-pit:fuel += 1 / 3
+                ~ item:fire-pit:fuel -= 1 / 3
+                ~ item:fire-pit:fuel += 1.5
+                ~ item:fire-pit:fuel -= 0.5
+                ~ var:chosen = item:sword
+                {if item:mainframe:unlocked}
+                {item:mainframe:status}: {item:fire-pit:fuel}, {item:sword:sharpness}, {var:chosen:sharpness}.
+                {/if}
+                * [Continue] (requires item:mainframe:unlocked and item:fire-pit:fuel == 2) -> after
+                === after
+                ~ take player sword 2
+                Unheld: {player:inventory:sword:sharpness}.
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var original = new StoryHistory(story, 42);
+        AssertGroups(original.State, (1, 5), (1, 8));
+        Assert.Contains(original.Events, gameEvent => gameEvent is ItemDefinitionPropertyChanged
+            { Property: "fuel", NewValue: "4/3" });
+        Assert.Contains("ready: 2, 8, 8.", original.Current.Document.ToPlainText());
+        var loaded = StoryHistory.Restore(story, original.Save());
+        AssertGroups(loaded.State, (1, 5), (1, 8));
+        Assert.Contains("ready: 2, 8, 8.", loaded.Current.Document.ToPlainText());
+        foreach (var history in new[] { original, loaded })
+        {
+            history.Choose(history.Current.Choices.Single().Key);
+            Assert.Contains("Unheld: 8.", history.Current.Document.ToPlainText());
+        }
+        var replayed = StoryHistory.Restore(story, loaded.Save());
+        Assert.Equal(new ItemPropertyValue.Number(8),
+            replayed.State.GetItemDefinitionProperty(new ItemId("sword"), "sharpness"));
+        Assert.Equal(new ItemPropertyValue.Number(8),
+            replayed.State.GetItemProperty(EntityId.Player, new ItemId("sword"), "sharpness"));
+    }
+
     [Fact]
     public void Item_variables_survive_save_load_replay_and_subsequent_crafting()
     {

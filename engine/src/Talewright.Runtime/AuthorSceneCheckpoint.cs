@@ -86,7 +86,23 @@ public sealed class AuthorSceneCheckpoint
                 && value.Groups.All(group => group.Properties.All(property =>
                     item.CustomProperties.TryGetValue(property.Key, out var declared)
                     && ItemPropertySnapshot.KindOf(declared) == property.Kind))).ToArray(),
+            ItemDefinitionProperties = _setup.ItemDefinitionProperties.Where(value => world.TalemarkVersion == 2
+                && world.Items.TryGetValue(value.Item, out var item)
+                && item.CustomProperties.TryGetValue(value.Property.Key, out var declared)
+                && ItemPropertySnapshot.KindOf(declared) == value.Property.Kind).ToArray(),
         };
+        var retainedProperties = (_continuation?.RetainedItemDefinitionProperties ?? [])
+            .Concat(Events.OfType<ItemDefinitionPropertyChanged>().Where(changed =>
+                !world.Items.TryGetValue(changed.Item, out var item)
+                || !item.CustomProperties.ContainsKey(changed.Property)))
+            .GroupBy(changed => (changed.Item, changed.Property))
+            .Select(group => group.Last()).ToArray();
+        foreach (var retained in retainedProperties)
+            if (world.Items.TryGetValue(retained.Item, out var item)
+                && item.CustomProperties.TryGetValue(retained.Property, out var declared)
+                && ItemPropertySnapshot.KindOf(declared) != retained.Kind)
+                throw new AuthorReloadException($"item property '{retained.Item}:{retained.Property}' changed type");
+
         var events = Events.Where(gameEvent => gameEvent switch
         {
             FlagChanged changed => world.Flags.Contains(changed.Flag),
@@ -105,6 +121,10 @@ public sealed class AuthorSceneCheckpoint
             ItemPropertyChanged changed => world.Items.TryGetValue(changed.Item, out var item)
                 && item.CustomProperties.TryGetValue(changed.Property, out var value)
                 && ItemPropertySnapshot.KindOf(value) == changed.Kind,
+            ItemDefinitionPropertyChanged changed => world.TalemarkVersion == 2
+                && world.Items.TryGetValue(changed.Item, out var definition)
+                && definition.CustomProperties.TryGetValue(changed.Property, out var declared)
+                && ItemPropertySnapshot.KindOf(declared) == changed.Kind,
             ItemNameChanged changed => world.TalemarkVersion == 2
                 && world.Items.TryGetValue(changed.Item, out var namedItem) && !namedItem.Divisible,
             ItemGroupsRestored changed => world.TalemarkVersion == 2
@@ -115,9 +135,35 @@ public sealed class AuthorSceneCheckpoint
             LevelChanged => world.Ruleset.LevelingRule is { } leveling
                 && world.Ruleset.StatsById.ContainsKey(leveling.LevelStat),
             _ => true,
-        }).ToArray();
-        return new(Scene, Seed, Array.AsReadOnly(events), _triggerEdges, PendingNotes,
-            setup, _character, _entryCommands, _decisions);
+        }).Concat(retainedProperties.Where(changed => world.TalemarkVersion == 2
+            && world.Items.TryGetValue(changed.Item, out var item)
+            && item.CustomProperties.ContainsKey(changed.Property))).ToList();
+        if (world.TalemarkVersion == 2 && _story.World.TalemarkVersion == 2)
+        {
+            foreach (var (id, previous) in _story.World.Items)
+            {
+                if (previous.Divisible || !world.Items.TryGetValue(id, out var current) || current.Divisible
+                    || previous.CustomProperties.Keys.ToHashSet(StringComparer.Ordinal)
+                        .SetEquals(current.CustomProperties.Keys))
+                    continue;
+                foreach (var character in world.Characters.Keys)
+                {
+                    var groups = State.GetItemGroups(character, id);
+                    if (groups.Count > 0)
+                        events.Add(new ItemGroupsRestored(character, id,
+                            Array.AsReadOnly(groups.Select(group => new ItemGroupSnapshot(
+                                group.Quantity.ToCanonicalString(),
+                                Array.AsReadOnly(group.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
+                                    .Select(property => ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()),
+                                group.Name)).ToArray())));
+                }
+            }
+        }
+        var stillRetained = retainedProperties.Where(changed => world.TalemarkVersion != 2
+            || !world.Items.TryGetValue(changed.Item, out var item)
+            || !item.CustomProperties.ContainsKey(changed.Property)).ToArray();
+        return new(Scene, Seed, events.AsReadOnly(), _triggerEdges, PendingNotes,
+            setup, _character, _entryCommands, _decisions, Array.AsReadOnly(stillRetained));
     }
 
     internal void VerifyPlayedChoice(int index, AuthorPlayedChoice choice)
@@ -179,7 +225,8 @@ public sealed class AuthorSceneCheckpoint
 
 internal sealed record AuthorContinuation(SceneId Scene, ulong Seed, IReadOnlyList<GameEvent> Events,
     IReadOnlyList<string> TriggerEdges, IReadOnlyList<RenderedBlock> PendingNotes, AuthorSetup Setup,
-    CharacterSelection? Character, IReadOnlyList<AuthorCommand> EntryCommands, IReadOnlyList<RuleDecision> Decisions);
+    CharacterSelection? Character, IReadOnlyList<AuthorCommand> EntryCommands, IReadOnlyList<RuleDecision> Decisions,
+    IReadOnlyList<ItemDefinitionPropertyChanged> RetainedItemDefinitionProperties);
 
 internal sealed record AuthorEntryReplayStep(string Kind, object? Value);
 internal sealed record AuthorSceneEntryReplay(SceneId Scene, IReadOnlyList<AuthorEntryReplayStep> Steps);
@@ -222,6 +269,10 @@ internal sealed class AuthorStateView(GameState state) : IGameStateView
     public IReadOnlyList<HeldItemGroup> GetItemGroups(EntityId character, ItemId item) =>
         state.GetItemGroups(character, item);
     public string GetItemName(EntityId character, ItemId item) => state.GetItemName(character, item);
+    public ItemPropertyValue GetItemDefinitionProperty(ItemId item, string property) =>
+        state.GetItemDefinitionProperty(item, property);
+    public IReadOnlyDictionary<string, ItemPropertyValue> GetItemDefinitionOverrides(ItemId item) =>
+        state.GetItemDefinitionOverrides(item);
     public ItemPropertyValue GetItemProperty(EntityId character, ItemId item, string property) =>
         state.GetItemProperty(character, item, property);
     public int GetStanding(FactionId faction) => state.GetStanding(faction);

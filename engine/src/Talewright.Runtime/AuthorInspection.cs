@@ -31,6 +31,7 @@ public sealed record AuthorCharacterInspection(EntityId Id, string FirstName, st
 public sealed record AuthorFactionInspection(FactionId Id, string Name, int Standing, string? Tier);
 public sealed record AuthorSceneInspection(SceneId Id, string? Title, int Visits);
 public sealed record AuthorTriggerInspection(string Id, bool HasFired);
+public sealed record AuthorItemDefinitionInspection(ItemId Item, ItemPropertySnapshot Property);
 
 /// <summary>
 /// A stable read-only author snapshot. Decisions describe past evaluations at event offsets,
@@ -92,6 +93,11 @@ public sealed class AuthorInspection
             .Select(id => new KeyValuePair<VarId, ExactNumber>(id, state.GetExactVariable(id))).ToArray());
         TextVariables = Array.AsReadOnly(story.World.TextVariables.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
             .Select(id => new KeyValuePair<VarId, string>(id, state.GetTextVariable(id))).ToArray());
+        ItemDefinitionProperties = Array.AsReadOnly(story.World.Items.Values
+            .OrderBy(item => item.Id.Value, StringComparer.Ordinal)
+            .SelectMany(item => item.CustomProperties.Keys.Order(StringComparer.Ordinal)
+                .Select(key => new AuthorItemDefinitionInspection(item.Id,
+                    ItemPropertySnapshot.From(key, state.GetItemDefinitionProperty(item.Id, key))))).ToArray());
         Scenes = Array.AsReadOnly(story.Scenes.Select(scene =>
             new AuthorSceneInspection(scene.Id, scene.Title, state.VisitCount(scene.Id))).ToArray());
         Triggers = Array.AsReadOnly(story.Triggers.Select(trigger =>
@@ -114,6 +120,7 @@ public sealed class AuthorInspection
     public IReadOnlyList<KeyValuePair<VarId, int>> Variables { get; }
     public IReadOnlyList<KeyValuePair<VarId, ExactNumber>> ExactVariables { get; }
     public IReadOnlyList<KeyValuePair<VarId, string>> TextVariables { get; }
+    public IReadOnlyList<AuthorItemDefinitionInspection> ItemDefinitionProperties { get; }
     public IReadOnlyList<AuthorSceneInspection> Scenes { get; }
     public IReadOnlyList<AuthorTriggerInspection> Triggers { get; }
 

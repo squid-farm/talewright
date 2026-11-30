@@ -60,6 +60,24 @@ public interface IGameStateView
         ? GetInventory(character).Select(item => KeyValuePair.Create(item.Key, ExactNumber.FromInteger(item.Value)))
         : throw new NotSupportedException("This state view does not expose exact inventory quantities.");
 
+    /// <summary>Reads the current world-level value of a declared item property.</summary>
+    ItemPropertyValue GetItemDefinitionProperty(ItemId item, string property)
+    {
+        if (World.TalemarkVersion != 1)
+            throw new NotSupportedException("This state view does not expose item definition properties.");
+        if (!World.Items.TryGetValue(item, out var definition))
+            throw new KeyNotFoundException($"Unknown item '{item}'.");
+        return definition.CustomProperties.TryGetValue(property, out var value)
+            ? value
+            : throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
+    }
+
+    /// <summary>Returns explicitly changed world-level properties for an item.</summary>
+    IReadOnlyDictionary<string, ItemPropertyValue> GetItemDefinitionOverrides(ItemId item) =>
+        World.TalemarkVersion == 1
+            ? new Dictionary<string, ItemPropertyValue>()
+            : throw new NotSupportedException("This state view does not expose item definition overrides.");
+
     /// <summary>Ordered groups for a non-divisible item; the first group is used by unqualified reads.</summary>
     IReadOnlyList<HeldItemGroup> GetItemGroups(EntityId character, ItemId item)
     {
@@ -88,8 +106,9 @@ public interface IGameStateView
         if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
             throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
         var groups = GetItemGroups(character, item);
-        return groups.Count > 0 && groups[0].Properties.TryGetValue(property, out var heldValue)
-            ? heldValue : declaredValue;
+        return groups.Count > 0
+            ? groups[0].Properties.GetValueOrDefault(property, declaredValue)
+            : GetItemDefinitionProperty(item, property);
     }
 
     int GetStanding(FactionId faction);

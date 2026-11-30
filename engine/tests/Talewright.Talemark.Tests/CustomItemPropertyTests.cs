@@ -88,16 +88,18 @@ public sealed class CustomItemPropertyTests
     }
 
     [Theory]
-    [InlineData("weight", "Item properties are read-only.")]
-    [InlineData("unknown", "Unknown item property")]
+    [InlineData("weight", "game.talemark: 2", CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, 1)]
+    [InlineData("unknown", "Unknown item property", CompilerDiagnosticCodes.UnknownNameOrProperty, 2)]
     public void Item_properties_cannot_be_assigned_and_unknown_properties_stay_unknown(
-        string property, string message)
+        string property, string message, string code, int version)
     {
         var line = $"~ item:rope:{property} = 2";
-        var result = Compile($"=== start\n{line}\n-> END");
+        var result = Compile($"=== start\n{line}\n-> END",
+            Manifest.Replace("talemark: 2", $"talemark: {version}", StringComparison.Ordinal)
+                .Replace("weight: 1.25", version == 1 ? "weight: 1" : "weight: 1.25", StringComparison.Ordinal));
         var diagnostic = Assert.Single(result.Errors);
 
-        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, diagnostic.Code);
+        Assert.Equal(code, diagnostic.Code);
         Assert.Contains(message, diagnostic.Message);
         AssertRange(diagnostic, line, property);
     }

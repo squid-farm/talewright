@@ -207,6 +207,29 @@ public sealed class HeldItemPropertySyntaxTests
     }
 
     [Theory]
+    [InlineData("~ item:sword = 3", CompilerDiagnosticCodes.UnknownNameOrProperty)]
+    [InlineData("~ item:sword:name = \"bright\"", CompilerDiagnosticCodes.UnknownNameOrProperty)]
+    [InlineData("~ item:sword:missing = 1", CompilerDiagnosticCodes.UnknownNameOrProperty)]
+    [InlineData("~ item:sword:sharpness = \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ item:sword:material += \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ item:sword:magical -= true", CompilerDiagnosticCodes.TypeMismatch)]
+    public void Definition_assignments_reject_invalid_targets_and_types(string source, string code)
+    {
+        var result = Compile($"=== start\n{source}\n-> END");
+        Assert.Equal(code, Assert.Single(result.Errors).Code);
+    }
+
+    [Fact]
+    public void Definition_assignment_requires_talemark_2()
+    {
+        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
+        var result = Compile("=== start\n~ item:sword:sharpness = 8\n-> END", manifest);
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Contains("game.talemark: 2", diagnostic.Message);
+        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
+    }
+
+    [Theory]
     [InlineData("{player:inventory:sword:missing}", CompilerDiagnosticCodes.UnknownNameOrProperty)]
     [InlineData("~ player:inventory:sword:sharpness = \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
     [InlineData("~ player:inventory:sword:material += \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]

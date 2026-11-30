@@ -73,6 +73,39 @@ public sealed class AuthorScenarioTests
     private static JsonNode Data(AuthorSession? session = null) => JsonNode.Parse(AuthorScenario.Export(session ?? Start(), Extensions))!;
 
     [Fact]
+    public void Definition_override_setup_and_edits_roundtrip_in_author_scenarios()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: {id: definition-scenario, title: Definition, talemark: 2, start: start}
+                items: {sword: {sharpness: 5}}
+                characters: {player: {first-name: Tester}}
+                """,
+            ["main.tale"] = """
+                === start
+                * [Continue] -> start
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var sword = new ItemId("sword");
+        var source = AuthorSession.Create(story, new("start"), seed: 42, setup: new()
+        {
+            ItemDefinitionProperties = [new(sword, new("sharpness", ItemPropertyValueKind.Number, "7"))],
+        });
+        source.Edit(new()
+        {
+            ItemDefinitionProperties = [new(sword, new("sharpness", ItemPropertyValueKind.Number, "8"))],
+        });
+        var bytes = AuthorScenario.Export(source, Extensions);
+        var copy = AuthorScenario.Import(story, bytes, Extensions).Session;
+        Assert.Equal(new ItemPropertyValue.Number(8), copy.State.GetItemDefinitionProperty(sword, "sharpness"));
+        Assert.Equal(source.Events, copy.Events);
+        Assert.Equal(bytes, AuthorScenario.Export(copy, Extensions));
+    }
+
+    [Fact]
     public void Divisible_inventory_setup_edits_and_events_roundtrip_in_author_scenarios()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

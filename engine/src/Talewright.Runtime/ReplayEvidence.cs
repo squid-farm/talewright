@@ -375,6 +375,33 @@ internal static class ReplayEvidence
             writer.WriteEndArray();
         }
         writer.WriteEndArray();
+
+        if (state.World.TalemarkVersion != 2)
+            return;
+        var overrides = state.World.Items.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
+            .Select(id => (Item: id, Properties: state.GetItemDefinitionOverrides(id)))
+            .Where(item => item.Properties.Count > 0).ToArray();
+        if (overrides.Length > 0)
+        {
+            writer.WriteStartArray();
+            writer.WriteStringValue("item-definition-overrides");
+            foreach (var item in overrides)
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(item.Item.Value);
+                foreach (var property in item.Properties.OrderBy(value => value.Key, StringComparer.Ordinal))
+                {
+                    var snapshot = ItemPropertySnapshot.From(property.Key, property.Value);
+                    writer.WriteStartArray();
+                    writer.WriteStringValue(snapshot.Key);
+                    writer.WriteNumberValue((int)snapshot.Kind);
+                    writer.WriteStringValue(snapshot.Value);
+                    writer.WriteEndArray();
+                }
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+        }
     }
 
     private static void WriteEvents(Utf8JsonWriter writer, IReadOnlyList<GameEvent> events, int start,
@@ -434,6 +461,7 @@ internal static class ReplayEvidence
         ExactItemsGranted => "ExactItemsGranted",
         ExactItemsRemoved => "ExactItemsRemoved",
         ItemPropertyChanged => "ItemPropertyChanged",
+        ItemDefinitionPropertyChanged => "ItemDefinitionPropertyChanged",
         ItemNameChanged => "ItemNameChanged",
         ItemGroupsRestored => "ItemGroupsRestored",
         StandingChanged => "StandingChanged",

@@ -93,6 +93,32 @@ public class GameStateTests
     }
 
     [Fact]
+    public void Definition_changes_affect_future_grants_but_not_held_groups_and_replay()
+    {
+        var world = CreateGroupedWorld();
+        var log = new EventLog(world, 1);
+        var sword = new ItemId("sword");
+        var updated = new ItemPropertyValue.Number(80);
+
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 1));
+        log.AppendRange(StateChanges.SetItemDefinitionProperty(log.State, sword, "durability", updated));
+        Assert.Empty(StateChanges.SetItemDefinitionProperty(log.State, sword, "durability", updated));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 1));
+
+        Assert.Equal(updated, log.State.GetItemDefinitionProperty(sword, "durability"));
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, sword),
+            group => AssertGroup(group, 1, 100),
+            group => AssertGroup(group, 1, 80));
+        var replay = EventLog.Replay(world, 1, log.Events);
+        Assert.Equal(updated, replay.State.GetItemDefinitionProperty(sword, "durability"));
+        Assert.Collection(replay.State.GetItemGroups(EntityId.Player, sword),
+            group => AssertGroup(group, 1, 100),
+            group => AssertGroup(group, 1, 80));
+        log.AppendRange(StateChanges.TakeItem(log.State, EntityId.Player, sword, 2));
+        Assert.Equal(updated, log.State.GetItemProperty(EntityId.Player, sword, "durability"));
+    }
+
+    [Fact]
     public void Non_divisible_item_changes_stay_at_the_front_and_are_removed_first()
     {
         var world = CreateGroupedWorld();

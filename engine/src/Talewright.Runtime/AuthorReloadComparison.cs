@@ -58,7 +58,7 @@ internal static class AuthorReloadComparison
                 || Equal(pair.Value, value)),
             "an existing faction definition changed");
         Require(oldWorld.Items.All(pair => !newWorld.Items.TryGetValue(pair.Key, out var value)
-                || Equal(pair.Value, value)),
+                || CompatibleItem(pair.Value, value, oldWorld.TalemarkVersion, newWorld.TalemarkVersion)),
             "an existing item definition changed");
         Require(oldWorld.Flags.All(id => !newWorld.Flags.Contains(id)
                 || oldWorld.InitialFlags[id] == newWorld.InitialFlags[id]),
@@ -96,7 +96,8 @@ internal static class AuthorReloadComparison
                 || Equal(pair.Value, value)),
             "an existing faction definition changed");
         Require(oldWorld.Items.All(pair => !newWorld.Items.TryGetValue(pair.Key, out var value)
-                || Equal(pair.Value, value)), "an active item definition changed");
+                || CompatibleItem(pair.Value, value, oldWorld.TalemarkVersion, newWorld.TalemarkVersion)),
+            "an active item definition changed");
         Require(oldWorld.Flags.All(id => !newWorld.Flags.Contains(id)
                 || oldWorld.InitialFlags[id] == newWorld.InitialFlags[id]),
             "an active flag changed its initial value");
@@ -107,6 +108,16 @@ internal static class AuthorReloadComparison
             "an active variable changed its initial value");
         Require(state.CurrentScene == scene && state.World == oldWorld,
             "the active state does not match the current scene's world");
+    }
+
+    private static bool CompatibleItem(ItemDefinition original, ItemDefinition candidate, int oldVersion, int newVersion)
+    {
+        if (oldVersion != 2 || newVersion != 2)
+            return Equal(original, candidate);
+        if (!Equal(original, candidate with { CustomProperties = original.CustomProperties }))
+            return false;
+        return original.CustomProperties.All(property =>
+            !candidate.CustomProperties.TryGetValue(property.Key, out var value) || Equals(property.Value, value));
     }
 
     private static void TrustedRebuild(StoryDefinition story)

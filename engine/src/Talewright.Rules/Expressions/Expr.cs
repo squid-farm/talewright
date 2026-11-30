@@ -193,7 +193,7 @@ public sealed record InventoryItemNameRef(EntityId Character, ItemOperand Item) 
     public override ExprType Type => ExprType.Text;
 }
 
-/// <summary>A read-only scalar property declared on an item.</summary>
+/// <summary>A scalar property declared on an item; its value can change in Talemark 2.</summary>
 public sealed record ItemPropertyRef(ItemId Item, string Property, ItemPropertyValue Value) : Expr
 {
     public override ExprType Type => Value switch

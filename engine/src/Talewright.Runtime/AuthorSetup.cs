@@ -26,6 +26,7 @@ public sealed record AuthorItemValue(EntityId Character, ItemId Item, int Quanti
 }
 public sealed record AuthorItemGroupsValue(EntityId Character, ItemId Item,
     IReadOnlyList<ItemGroupSnapshot> Groups);
+public sealed record AuthorItemDefinitionPropertyValue(ItemId Item, ItemPropertySnapshot Property);
 
 /// <summary>Fresh-world prerequisites, applied before trigger priming and target scene entry.</summary>
 public sealed record AuthorSetup
@@ -40,6 +41,7 @@ public sealed record AuthorSetup
     public IReadOnlyList<AuthorItemValue> Inventory { get; init; } = [];
     /// <summary>Held groups to replace; their character/item pairs must not also occur in Inventory.</summary>
     public IReadOnlyList<AuthorItemGroupsValue> ItemGroups { get; init; } = [];
+    public IReadOnlyList<AuthorItemDefinitionPropertyValue> ItemDefinitionProperties { get; init; } = [];
 
     /// <summary>Revalidates against declared IDs and returns a copied setup without entering a scene.</summary>
     public AuthorSetup Validate(StoryDefinition story)
@@ -53,6 +55,7 @@ public sealed record AuthorSetup
         ArgumentNullException.ThrowIfNull(Stats);
         ArgumentNullException.ThrowIfNull(Inventory);
         ArgumentNullException.ThrowIfNull(ItemGroups);
+        ArgumentNullException.ThrowIfNull(ItemDefinitionProperties);
         var world = story.World;
         foreach (var id in Flags.Keys)
         {
@@ -173,6 +176,17 @@ public sealed record AuthorSetup
             }
             validatedItemGroups.Add(value with { Groups = Array.AsReadOnly(groups.ToArray()) });
         }
+        var itemProperties = new HashSet<(ItemId, string)>();
+        foreach (var value in ItemDefinitionProperties)
+        {
+            if (value is null || value.Property is null || string.IsNullOrEmpty(value.Property.Key)
+                || world.TalemarkVersion != 2 || !world.Items.TryGetValue(value.Item, out var item)
+                || !item.CustomProperties.TryGetValue(value.Property.Key, out var declared)
+                || ItemPropertySnapshot.KindOf(declared) != value.Property.Kind
+                || !itemProperties.Add((value.Item, value.Property.Key)))
+                throw new ArgumentException("Every setup item definition property must name a unique declared Talemark 2 property with its declared type.");
+            _ = value.Property.ToValue();
+        }
         return this with
         {
             Flags = new ReadOnlyDictionary<FlagId, bool>(Flags.ToDictionary()),
@@ -185,11 +199,16 @@ public sealed record AuthorSetup
             Inventory = Array.AsReadOnly(Inventory.OrderBy(v => v.Character.Value, StringComparer.Ordinal)
                 .ThenBy(v => v.Item.Value, StringComparer.Ordinal).ToArray()),
             ItemGroups = Array.AsReadOnly(validatedItemGroups.ToArray()),
+            ItemDefinitionProperties = Array.AsReadOnly(ItemDefinitionProperties
+                .OrderBy(value => value.Item.Value, StringComparer.Ordinal)
+                .ThenBy(value => value.Property.Key, StringComparer.Ordinal).ToArray()),
         };
     }
 
     internal void Apply(EventLog log)
     {
+        foreach (var value in ItemDefinitionProperties)
+            log.Append(new ItemDefinitionPropertyChanged(value.Item, value.Property.Key, value.Property.Kind, value.Property.Value));
         foreach (var value in Stats)
         {
             log.AppendRange(StateChanges.SetStat(log.State, value.Character, value.Stat, value.Number));
@@ -265,6 +284,12 @@ public sealed record AuthorSetup
                     ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()), group.Name)).ToArray();
             yield return new($"inventory-groups:{value.Character}:{value.Item}",
                 System.Text.Json.JsonSerializer.Serialize(groups));
+        }
+        foreach (var value in ItemDefinitionProperties)
+        {
+            var property = state.GetItemDefinitionProperty(value.Item, value.Property.Key);
+            yield return new($"item:{value.Item}:{value.Property.Key}",
+                ItemPropertySnapshot.From(value.Property.Key, property).Value);
         }
     }
 }

@@ -697,7 +697,7 @@ public sealed class ContinuationSaveTests
         Assert.Equal(12, reader.ReadArrayHeader());
         for (var i = 0; i < 10; i++) reader.Skip();
         Assert.Equal(4, reader.ReadArrayHeader());
-        Assert.Equal(13, reader.ReadArrayHeader());
+        Assert.Equal(14, reader.ReadArrayHeader());
         Assert.Equal("square", reader.ReadString());
         Assert.Equal("market", reader.ReadString());
         Assert.Equal(1, reader.ReadArrayHeader());
@@ -718,6 +718,7 @@ public sealed class ContinuationSaveTests
         ReadSortedPairs(ref reader, textValues: false);
         for (var i = 0; i < 4; i++) ReadSortedStrings(ref reader);
         ReadBlocks(ref reader);
+        Assert.Equal(0, reader.ReadArrayHeader());
 
         Assert.Equal(history.Cursor, reader.ReadArrayHeader());
         for (var i = 0; i < history.Cursor; i++)
@@ -924,6 +925,80 @@ public sealed class ContinuationSaveTests
         var history = StoryHistory.Restore(story, bytes);
         Assert.Equal(copy, bytes);
         return history;
+    }
+
+    [Fact]
+    public void Definition_override_checkpoint_retains_removed_properties_and_rejects_retyped_values()
+    {
+        static StoryDefinition Definition(string item)
+        {
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                [StorySource.ManifestFileName] = $$"""
+                    game: {id: definition-upgrade, title: Definition, start: start, talemark: 2}
+                    characters:
+                      player: {first-name: Ada}
+                    items:
+                      sword: { {{item}} }
+                    """,
+                ["main.tale"] = "=== start\n-> next\n=== next\n* [Finish] -> END",
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+
+        var original = Definition("sharpness: 5");
+        var log = new EventLog(original.World, 42);
+        log.AppendRange(StateChanges.SetItemDefinitionProperty(log.State, new ItemId("sword"), "sharpness",
+            new ItemPropertyValue.Number(8)));
+        var saved = CaptureCheckpoint(original, log);
+        var notes = new List<string>();
+        var removed = ContinuationCheckpoint.Rebuild(Definition("material: iron"), 42, null, saved, notes);
+        Assert.Equal("sharpness", Assert.Single(Assert.Single(removed.Retained.ItemDefinitionOverrides!).Properties).Key);
+        Assert.Contains(notes, note => note.Contains("sharpness", StringComparison.Ordinal));
+        Assert.Throws<InvalidDataException>(() =>
+            ContinuationCheckpoint.Rebuild(Definition("sharpness: keen"), 42, null, saved, []));
+    }
+
+    [Fact]
+    public void Definition_overrides_survive_checkpoint_and_leave_held_copies_unchanged()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: definition-checkpoint, title: Definition checkpoint, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items:
+                  sword: {name: sword, sharpness: 5}
+                  fixture: {name: fixture, unlocked: false}
+                """,
+            ["main.tale"] = """
+                === start
+                -> next
+                === next
+                {item:fixture:unlocked}: {item:sword:sharpness}.
+                * [Continue] -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var log = new EventLog(story.World, 42);
+        var sword = new ItemId("sword");
+        log.Append(new ItemsGranted(EntityId.Player, sword, 1));
+        log.AppendRange(StateChanges.SetItemDefinitionProperty(log.State, sword, "sharpness",
+            new ItemPropertyValue.Number(8)));
+        log.AppendRange(StateChanges.SetItemDefinitionProperty(log.State, new ItemId("fixture"), "unlocked",
+            new ItemPropertyValue.Boolean(true)));
+        log.Append(new ItemsGranted(EntityId.Player, sword, 1));
+        var checkpoint = CaptureCheckpoint(story, log);
+        Assert.Equal(["fixture", "sword"], checkpoint.ItemDefinitionOverrides!.Select(item => item.Item));
+        var restored = StoryHistory.RestoreFromCheckpoint(story, SaveCheckpoint(story, checkpoint));
+        Assert.Equal("true: 8.", restored.Current.Document.ToPlainText());
+        var groups = restored.State.GetItemGroups(EntityId.Player, sword);
+        Assert.Equal(new ItemPropertyValue.Number(5), groups[0].Properties["sharpness"]);
+        Assert.Equal(new ItemPropertyValue.Number(8), groups[1].Properties["sharpness"]);
+        var resumed = StoryHistory.Restore(story, restored.Save());
+        Assert.Equal(new ItemPropertyValue.Number(8), resumed.State.GetItemDefinitionProperty(sword, "sharpness"));
     }
 
     [Fact]

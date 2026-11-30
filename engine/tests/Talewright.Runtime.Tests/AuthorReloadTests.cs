@@ -601,6 +601,67 @@ public sealed class AuthorReloadTests
     }
 
     [Fact]
+    public void Removed_definition_override_is_retained_until_property_returns()
+    {
+        const string tale = """
+            === start
+            ~ give player sword
+            ~ player:inventory:sword:sharpness = 7
+            ~ item:sword:sharpness = 8
+            * [Go] -> current
+            === current
+            * [Finish] -> END
+            """;
+        const string manifest = """
+            game: {id: reload, title: Reload, start: start, talemark: 2}
+            characters: {player: {first-name: Tester}}
+            items: {sword: {sharpness: 5}}
+            """;
+        var original = AuthorSession.Create(Compile(tale, manifest), new("start"), seed: 42);
+        original.Choose("c0");
+        var withoutProperty = Compile(tale.Replace("~ item:sword:sharpness = 8\n", "")
+                .Replace("~ player:inventory:sword:sharpness = 7\n", ""),
+            manifest.Replace("sharpness: 5", "material: iron"));
+        var removed = original.Reload(withoutProperty, out _);
+        Assert.Equal(new ItemPropertyValue.Number(7),
+            Assert.Single(removed.State.GetItemGroups(EntityId.Player, new ItemId("sword"))).Properties["sharpness"]);
+        var restored = removed.Reload(Compile(tale, manifest), out _);
+        Assert.Equal(new ItemPropertyValue.Number(8),
+            restored.State.GetItemDefinitionProperty(new ItemId("sword"), "sharpness"));
+        Assert.Equal(new ItemPropertyValue.Number(7),
+            restored.State.GetItemProperty(EntityId.Player, new ItemId("sword"), "sharpness"));
+    }
+
+    [Fact]
+    public void Definition_override_survives_in_place_reload_and_new_properties_use_defaults()
+    {
+        const string tale = """
+            === start
+            ~ item:sword:sharpness = 8
+            * [Go] -> current
+            === current
+            Current passage.
+            * [Finish] -> END
+            """;
+        const string manifest = """
+            game: {id: reload, title: Reload, start: start, talemark: 2}
+            characters: {player: {first-name: Tester}}
+            items: {sword: {sharpness: 5}}
+            """;
+        var original = AuthorSession.Create(Compile(tale, manifest), new("start"), seed: 42);
+        original.Choose("c0");
+        var updated = manifest.Replace("sharpness: 5", "sharpness: 5, material: iron");
+        var candidate = original.Reload(Compile(tale, updated), out _);
+        var sword = new ItemId("sword");
+        Assert.Equal(new ItemPropertyValue.Number(8), candidate.State.GetItemDefinitionProperty(sword, "sharpness"));
+        Assert.Equal(new ItemPropertyValue.Text("iron"), candidate.State.GetItemDefinitionProperty(sword, "material"));
+        Assert.Equal(new ItemPropertyValue.Number(8),
+            candidate.Checkpoint!.Reenter().State.GetItemDefinitionProperty(sword, "sharpness"));
+        Assert.Contains(candidate.Inspect().ItemDefinitionProperties,
+            property => property.Item == sword && property.Property.Key == "sharpness" && property.Property.Value == "8");
+    }
+
+    [Fact]
     public void Removed_grouped_item_setup_is_pruned_on_in_place_reload()
     {
         const string tale = """
