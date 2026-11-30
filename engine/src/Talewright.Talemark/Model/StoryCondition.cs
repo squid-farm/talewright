@@ -110,7 +110,11 @@ public sealed class StoryCondition
             _ => ExpressionFormatter.Format(parts.Skip(1).Aggregate(parts[0],
                 (combined, part) => new BinaryExpr(BinaryOp.And, combined, part)), talemarkVersion),
         };
-        return new StoryCondition(parts.Select(part => ExpressionFormatter.Format(part, talemarkVersion)).ToArray(), text, reads.ToArray());
+        var formattedParts = parts.Length == 0 ? Array.Empty<string>() : new string[parts.Length];
+        for (var index = 0; index < parts.Length; index++)
+            formattedParts[index] = ExpressionFormatter.Format(parts[index], talemarkVersion);
+
+        return new StoryCondition(formattedParts, text, reads.ToArray());
     }
 
     private static void AddReads(Expr expression, List<StoryStateRead> reads, HashSet<StoryStateRead> seen, int talemarkVersion)
