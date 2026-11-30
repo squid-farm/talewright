@@ -261,6 +261,7 @@ public sealed record MapView(
         ChangeStanding change => $"faction:{change.Faction.Value}:standing {Assignment(change.Op)} {ExpressionFormatter.Format(change.Amount)}",
         ChangeVariable change => $"var:{change.Variable.Value} {Assignment(change.Op)} {ExpressionFormatter.Format(change.Amount)}",
         SetTextVariable change => $"var:{change.Variable.Value} = {ExpressionFormatter.Format(change.Value)}",
+        ChangeItemReferenceProperty change => $"{ExpressionFormatter.Format(change.ItemVariable)}:{change.Property} {Assignment(change.Op)} {ExpressionFormatter.Format(change.Amount)}",
         SetFlag change => $"{(change.Value ? "set" : "clear")} flag:{change.Flag.Value}",
         GiveItem change => $"give {change.Character.Value} {FormatItem(change.Item)} {ExpressionFormatter.Format(change.Quantity)}",
         TakeItem change => $"take {change.Character.Value} {FormatItem(change.Item)} {ExpressionFormatter.Format(change.Quantity)}",

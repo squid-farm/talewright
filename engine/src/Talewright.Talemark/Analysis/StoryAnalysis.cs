@@ -136,11 +136,11 @@ public sealed class StoryAnalysis
             source.Site is { } site && site.Kinds.Contains(AuthoringSymbolKind.Tag)
                 ? source with { Site = site with { Candidates = readOnlyTagCandidates } }
                 : source).ToArray();
-        _sites = new CompletionSiteIndex(siteSources, TalemarkVersion, World);
         var names = collector.Names.ToArray();
         var itemVariables = collector.SymbolContext?.ItemVariables
             .Select(variable => variable.Value)
-            .ToHashSet(StringComparer.Ordinal);
+            .ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
+        _sites = new CompletionSiteIndex(siteSources, TalemarkVersion, World, itemVariables);
         _names = currentFileAnalysis ? null : new(() => NameIndex.Build(Symbols, names, siteSources, itemVariables));
         Tokens = Array.AsReadOnly(collector.Tokens.ToArray());
         var classificationSources = collector.ClassificationSources.ToArray();

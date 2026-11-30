@@ -53,6 +53,41 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Item_variable_properties_complete_in_reads_and_effects_with_whole_token_replacement()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: { id: item-completion, title: Item completion, start: start, talemark: 2 }
+            characters: { player: { first-name: Ada } }
+            items:
+              sword: { name: Sword, weapon.sharpness: 5 }
+              shield: { name: Shield, material: iron }
+            vars: { chosen: item:sword, ordinary: 1 }
+            """);
+        const string source = "=== start\n{var:chosen:weapon.sha}\n~ var:chosen:weapon.sha = 3\n~ var:ordinary:\n-> END";
+        await client.Initialize();
+        await client.Open("start.tale", source, 1);
+        foreach (var marked in new[]
+                 {
+                     source.Replace("weapon.sha}", "weapon.s|ha}", StringComparison.Ordinal),
+                     source.Replace("weapon.sha = 3", "weapon.s|ha = 3", StringComparison.Ordinal),
+                 })
+        {
+            var items = Items(await Completion(client, "start.tale", marked));
+            var completion = Assert.Single(items, HasLabel("weapon.sharpness"));
+            Assert.DoesNotContain(items, HasLabel("material"));
+            var range = completion.GetProperty("textEdit").GetProperty("range");
+            var line = source.Split('\n')[range.GetProperty("start").GetProperty("line").GetInt32()];
+            var start = line.IndexOf("weapon.sha", StringComparison.Ordinal);
+            Assert.Equal(start, range.GetProperty("start").GetProperty("character").GetInt32());
+            Assert.Equal(start + "weapon.sha".Length, range.GetProperty("end").GetProperty("character").GetInt32());
+        }
+        var names = Items(await Completion(client, "start.tale",
+            source.Replace("var:ordinary:", "var:ordinary:|", StringComparison.Ordinal)));
+        Assert.DoesNotContain(names, HasLabel("name"));
+    }
+
+    [Fact]
     public async Task Held_item_property_completion_uses_declared_properties()
     {
         await using var client = new Client();

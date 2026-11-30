@@ -324,6 +324,13 @@ internal static class ChoiceReplayIdentity
                 writer.WriteStringValue(Token(change.Op));
                 WriteExpr(writer, change.Amount);
                 break;
+            case ChangeItemReferenceProperty change:
+                writer.WriteStringValue("item-reference-property");
+                WriteExpr(writer, change.ItemVariable);
+                writer.WriteStringValue(change.Property);
+                writer.WriteStringValue(Token(change.Op));
+                WriteExpr(writer, change.Amount);
+                break;
             case GiveItem change:
                 writer.WriteStringValue("give-item");
                 writer.WriteStringValue(change.Character.Value);

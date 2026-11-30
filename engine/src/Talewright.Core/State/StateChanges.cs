@@ -172,6 +172,71 @@ public static class StateChanges
             : [new ItemNameChanged(character, item, name)];
     }
 
+    /// <summary>Changes one copy in the referenced group, or the whole tally for a divisible item.</summary>
+    public static IEnumerable<GameEvent> SetItemGroupProperty(IGameStateView state, ItemReference reference,
+        string property, ItemPropertyValue value)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(value);
+        if (reference.Holder is not { } holder || reference.Resolve(state) is null)
+            return [];
+        var groups = state.GetItemGroups(holder, reference.Item);
+        var index = reference.FindGroup(groups, state.World.Items[reference.Item].Name);
+        if (index == 0)
+            return SetItemProperty(state, holder, reference.Item, property, value);
+        var definition = state.World.Items[reference.Item];
+        if (!definition.CustomProperties.TryGetValue(property, out var declared))
+            throw new KeyNotFoundException($"Item '{reference.Item}' has no declared property '{property}'.");
+        if (ItemPropertySnapshot.KindOf(declared) != ItemPropertySnapshot.KindOf(value))
+            throw new ArgumentException($"Item property '{property}' must keep its declared type.", nameof(value));
+        var group = groups[index];
+        if (group.Properties.GetValueOrDefault(property, declared) == value)
+            return [];
+        var properties = new Dictionary<string, ItemPropertyValue>(group.Properties, StringComparer.Ordinal)
+        {
+            [property] = value,
+        };
+        return ReplaceGroupCopy(holder, reference.Item, groups, index, properties, group.Name);
+    }
+
+    public static IEnumerable<GameEvent> SetItemGroupName(IGameStateView state, ItemReference reference, string name)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(name);
+        if (reference.Holder is not { } holder || reference.Resolve(state) is null)
+            return [];
+        var groups = state.GetItemGroups(holder, reference.Item);
+        var index = reference.FindGroup(groups, state.World.Items[reference.Item].Name);
+        if (index == 0)
+            return SetItemName(state, holder, reference.Item, name);
+        var group = groups[index];
+        return string.Equals(group.Name, name, StringComparison.Ordinal)
+            ? []
+            : ReplaceGroupCopy(holder, reference.Item, groups, index, group.Properties, name);
+    }
+
+    private static IEnumerable<GameEvent> ReplaceGroupCopy(EntityId holder, ItemId item,
+        IReadOnlyList<HeldItemGroup> groups, int index, IReadOnlyDictionary<string, ItemPropertyValue> properties,
+        string name)
+    {
+        var remaining = groups.ToList();
+        var source = remaining[index];
+        if (source.Quantity == ExactNumber.One)
+            remaining.RemoveAt(index);
+        else
+            remaining[index] = source with { Quantity = source.Quantity - ExactNumber.One };
+        var matching = remaining.FindIndex(group => group.Name == name && group.Properties.Count == properties.Count
+            && group.Properties.All(pair => properties.TryGetValue(pair.Key, out var value) && value == pair.Value));
+        var quantity = ExactNumber.One;
+        if (matching >= 0)
+        {
+            quantity += remaining[matching].Quantity;
+            remaining.RemoveAt(matching);
+        }
+        remaining.Insert(0, new HeldItemGroup(quantity, properties, name));
+        return [new ItemGroupsRestored(holder, item, Array.AsReadOnly(remaining.Select(group => group.ToSnapshot()).ToArray()))];
+    }
+
     public static IEnumerable<GameEvent> SetStanding(IGameStateView state, FactionId faction, int value)
     {
         var old = state.GetStanding(faction);

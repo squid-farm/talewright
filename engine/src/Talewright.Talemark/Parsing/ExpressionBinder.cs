@@ -412,16 +412,8 @@ internal sealed class ExpressionBinder
                     var operand = new ResolvedItemOperand(new TextVarRef(variable));
                     if (member is null || member == ExpressionVocabulary.Name)
                         return new ItemNameRef(operand);
-                    var kinds = _symbols.World.Items.Values
-                        .Where(item => item.CustomProperties.ContainsKey(member))
-                        .Select(item => ItemPropertySnapshot.KindOf(item.CustomProperties[member])).Distinct().ToArray();
-                    if (kinds.Length == 0)
-                        Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                            $"Unknown item property '{member}'.", reference.Member!.Value);
-                    if (kinds.Length != 1)
-                        Fail(CompilerDiagnosticCodes.TypeMismatch,
-                            $"Item property '{member}' has different types on different items.", reference.Member!.Value);
-                    return new ItemReferencePropertyRef(operand, member, kinds[0]);
+                    return new ItemReferencePropertyRef(operand, member,
+                        ItemReferencePropertyKind(member, reference.Member!.Value));
                 }
 
                 if (member is not null)
@@ -727,8 +719,13 @@ internal sealed class ExpressionBinder
     private Effect BindInventoryPropertyAssignment(InventoryPropertyAssignmentEffectSyntax effect)
     {
         var character = InventoryCharacter(effect.Character);
-        var item = InventoryItem(effect.Item);
         var property = Text(effect.Property);
+        var operand = ItemValue(effect.Item, inventory: true);
+        if (operand is not FixedItemOperand fixedItem)
+            return Fail<Effect>(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
+                $"Change an item variable's property directly: '{Text(effect.Item)}:{property}'.",
+                effect.Property.Start);
+        var item = fixedItem.Item;
         if (property == ExpressionVocabulary.Name)
         {
             var nameDefinition = _symbols.World.Items[item];
@@ -806,6 +803,19 @@ internal sealed class ExpressionBinder
         _ => throw new InvalidOperationException("Unknown item property value type."),
     };
 
+    private ItemPropertyValueKind ItemReferencePropertyKind(string property, ExpressionSpan span)
+    {
+        var kinds = _symbols.World.Items.Values
+            .Where(item => item.CustomProperties.ContainsKey(property))
+            .Select(item => ItemPropertySnapshot.KindOf(item.CustomProperties[property])).Distinct().ToArray();
+        if (kinds.Length == 0)
+            Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, $"Unknown item property '{property}'.", span);
+        if (kinds.Length != 1)
+            Fail(CompilerDiagnosticCodes.TypeMismatch,
+                $"Item property '{property}' has different types on different items.", span);
+        return kinds[0];
+    }
+
     private Effect BindAssignment(AssignmentEffectSyntax effect)
     {
         var targetName = Text(effect.Target);
@@ -843,6 +853,36 @@ internal sealed class ExpressionBinder
             Fail(CompilerDiagnosticCodes.UnresolvedVariableType,
                 $"Cannot infer the type of variable '{targetName}'. Declare an initial value under 'vars' in story.talewright.yaml.",
                 effect.Target.Start);
+        }
+
+        if (effect.Kind == ReferenceNamespace.Variable && effect.Member is { } variableMember)
+        {
+            if (_symbols.World.TalemarkVersion != 2)
+                return Fail<Effect>(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
+                    "Item variable property changes are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
+                    variableMember.Start);
+            if (!_symbols.ItemVariables.Contains(variable))
+                return Fail<Effect>(CompilerDiagnosticCodes.UnknownNameOrProperty,
+                    $"Variable references do not have properties; use 'var:{targetName}'.", variableMember.Start);
+            var property = Text(variableMember);
+            var expected = property == ExpressionVocabulary.Name ? ExprType.Text :
+                ItemReferencePropertyKind(property, variableMember) switch
+                {
+                    ItemPropertyValueKind.Number => ExprType.Number,
+                    ItemPropertyValueKind.Boolean => ExprType.Bool,
+                    ItemPropertyValueKind.Text => ExprType.Text,
+                    _ => throw new InvalidOperationException("Unknown item property value type."),
+                };
+            if (effect.Operator != AssignOp.Set && expected != ExprType.Number)
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Only numeric item properties support '{ExpressionVocabulary.Spelling(AssignOp.Add)}' or '{ExpressionVocabulary.Spelling(AssignOp.Subtract)}'.",
+                    variableMember);
+            var value = Bind(effect.Amount);
+            if (value.Type != expected)
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Item property '{property}' needs a {Describe(expected)} expression, not {Describe(value.Type)}.",
+                    TypeMismatchSpan(effect.Amount));
+            return new ChangeItemReferenceProperty(new TextVarRef(variable), property, effect.Operator, value);
         }
 
         if (effect.Kind == ReferenceNamespace.Faction)
