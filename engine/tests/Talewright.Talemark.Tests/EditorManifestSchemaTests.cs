@@ -13,6 +13,28 @@ namespace Talewright.Talemark.Tests;
 
 public class EditorManifestSchemaTests
 {
+    [Theory]
+    [InlineData(1, "true", true)]
+    [InlineData(1, "'false'", false)]
+    [InlineData(2, "\"true\"", true)]
+    [InlineData(2, "false", false)]
+    public void Stowable_is_an_engine_boolean_in_both_versions(int version, string value, bool expected)
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = $$"""
+                game: { id: stowable, title: Stowable, talemark: {{version}}, start: beginning }
+                characters: { player: { first-name: Ada } }
+                items: { ship: { stowable: {{value}} } }
+                """,
+            ["main.tale"] = "=== beginning\n-> END",
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var ship = result.Story!.World.Items[new ItemId("ship")];
+        Assert.Equal(expected, ship.Stowable);
+        Assert.DoesNotContain("stowable", ship.CustomProperties.Keys);
+    }
+
     [Fact]
     public void Editor_schema_accepts_supported_talemark_versions()
     {
@@ -281,10 +303,9 @@ public class EditorManifestSchemaTests
                 Assert.Contains(result.Diagnostics, diagnostic =>
                     diagnostic.Code == "TW4003" && diagnostic.Message == "autosave must be true or false.");
             }
-            if (file == "item-properties-reserved-key.yaml")
+            if (file == "item-stowable.yaml")
             {
-                Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TW4006" &&
-                    diagnostic.Message == "Unknown key 'stowable'. This engine setting is not supported yet.");
+                Assert.False(result.Story!.World.Items[new("charm")].Stowable);
             }
             Assert.All(result.Diagnostics.Where(diagnostic => diagnostic.Code == "TW4006" &&
                 !diagnostic.Message.Contains("This engine setting is not supported yet.", StringComparison.Ordinal)), diagnostic =>
@@ -365,6 +386,7 @@ public class EditorManifestSchemaTests
                     Assert.Empty(player.Inventory);
                     Assert.Empty(player.Stats);
                     Assert.Equal("coin", story.World.Items[new ItemId("coin")].Name);
+                    Assert.True(story.World.Items[new ItemId("coin")].Stowable);
                     Assert.Equal("guild", story.World.Factions[new FactionId("guild")].Name);
                     Assert.Equal(0, story.World.Factions[new FactionId("guild")].InitialStanding);
                     Assert.False(story.Creation!.EditName);

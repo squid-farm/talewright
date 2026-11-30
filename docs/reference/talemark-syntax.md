@@ -181,6 +181,7 @@ items:
     material: hemp
     magical: false
   relic: { name: Relic of Ysh, modifiers: { wis: 2 } } # held items modify stats
+  ebon-hawk: { name: the Ebon Hawk, stowable: false }
 
 flags: [door-open, interview.str-known] # optional; flags/vars can also be auto-declared by effects
 vars:
@@ -198,6 +199,10 @@ Items may declare additional flat custom properties alongside engine settings su
 `modifiers`. Custom property values are booleans, numbers or text scalars; lists, mappings, null
 and empty values are invalid. Talemark 1 requires whole-number values, while Talemark 2 retains
 exact decimals. Quoted YAML scalars are text, including numeric- or boolean-looking values.
+
+Set `stowable: false` to hide an owned item from the character sheet's inventory list. It defaults
+to `true` and affects display only: counts, `has`, `give`, `take`, and held-item modifiers still
+work normally. If a character holds only non-stowable items, the inventory section is hidden.
 
 `do` may stay a scalar effect string or be a mapping with `effect`, `divert`, or both. A redirect
 target is a scene ID or `END`; if both keys are present, effects run before the redirect regardless
@@ -236,12 +241,13 @@ Manifest booleans use `true` or `false`; quoted `'true'` and `"false"` are also
 accepted. Values such as `yes`, `no`, `1`, or `sometimes` produce TW4003.
 This applies to `game.undo`, `game.autosave`, `game.character-sheet`,
 `game.character-sheet.stats.shown`, `game.character-sheet.inventory`,
-`game.character-sheet.standing`, `game.creation.name`, item `uncountable` and `divisible`, and
+`game.character-sheet.standing`, `game.creation.name`, item `uncountable`, `divisible` and `stowable`, and
 trigger `once`.
 
 `game.character-sheet` controls what the player's character sheet shows. By
 default each section appears when the story declares something for it: stats
-when the ruleset has stats, inventory when the story declares items, and
+when the ruleset has stats, inventory when the story declares items (unless
+only non-stowable items are held), and
 standing when it declares factions. `character-sheet: false` hides the whole
 sheet, and the story text takes the full width. A mapping hides only the
 sections set to `false`: `character-sheet: { inventory: false, standing: false }`.
@@ -641,8 +647,7 @@ Any character id can replace `player`.
 
 `item:<id>:<property>` reads a declared custom item property with its scalar type. Properties are
 static and read-only; they are not inventory state and cannot be assigned. Engine item settings keep
-their existing meanings and are not custom properties. `stowable` is reserved for an unsupported
-engine setting.
+their existing meanings and are not custom properties.
 
 | Text manipulator    | Effect                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------- |
@@ -904,9 +909,8 @@ items:
 Read them in any expression context that accepts their type: `{item:rope:weight}` is numeric,
 `{item:rope:material}` is text, and `{item:rope:magical}` is boolean. Use them in arithmetic and
 conditions as appropriate. These definitions are read-only; assigning to `item:rope:weight` is an
-error. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`, and `modifiers`
-retain their engine behavior and cannot be read as custom properties. `stowable` is reserved but not
-implemented.
+error. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`, `stowable`, and
+`modifiers` retain their engine behavior and cannot be read as custom properties.
 
 ### Changing a held item property
 

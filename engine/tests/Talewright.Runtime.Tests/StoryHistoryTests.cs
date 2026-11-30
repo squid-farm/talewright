@@ -134,6 +134,83 @@ public class StoryHistoryTests
             restored.State.GetExactVariable(new VarId("visits")));
     }
 
+    [Theory]
+    [InlineData(1, "0", false)]
+    [InlineData(1, "1", false)]
+    [InlineData(2, "0", false)]
+    [InlineData(2, "1", false)]
+    [InlineData(2, ".25", true)]
+    public void Non_stowable_ownership_and_modifiers_survive_play_and_saves(int version, string startingCount, bool divisible)
+    {
+        StoryDefinition Story(bool stowable) => Compile($$"""
+            game: { id: ship-story, title: Ship, talemark: {{version}}, start: a, ruleset: rpg }
+            items: { ship: { name: Ebon Hawk, stowable: {{stowable.ToString().ToLowerInvariant()}}, divisible: {{divisible.ToString().ToLowerInvariant()}}, modifiers: { hp: 2 } } }
+            characters:
+              player: { first-name: Alex, stats: { hp: 10 }, inventory: { ship: {{startingCount}} } }
+              guide: { first-name: Bea, stats: { hp: 10 }, inventory: { ship: {{startingCount}} } }
+            """, """
+            === a
+            {if player has ship}Player has ship.{else}Player has no ship.{/if}
+            {if guide has ship}Guide has ship.{else}Guide has no ship.{/if}
+            Player count: {player:inventory:ship:count}. Guide count: {guide:inventory:ship:count}.
+            * [Give] { give player ship; give guide ship } -> b
+            === b
+            {if player has ship}Player has ship.{else}Player has no ship.{/if}
+            {if guide has ship}Guide has ship.{else}Guide has no ship.{/if}
+            Player count: {player:inventory:ship:count}. Guide count: {guide:inventory:ship:count}.
+            * [Take] { take player ship; take guide ship } -> a
+            """);
+
+        var hidden = new StoryHistory(Story(false), 42);
+        var visible = new StoryHistory(Story(true), 42);
+        var initial = ExactNumber.Parse(startingCount);
+        AssertEquivalent(initial);
+        hidden.Choose("c0");
+        visible.Choose("c0");
+        AssertEquivalent(initial + ExactNumber.FromInteger(1));
+
+        var restored = StoryHistory.RestoreFromCheckpoint(hidden.Story, hidden.Save());
+        Assert.Equal(hidden.State.GetExactItemCount(EntityId.Player, new("ship")),
+            restored.State.GetExactItemCount(EntityId.Player, new("ship")));
+        Assert.Equal(hidden.State.GetExactItemCount(new("guide"), new("ship")),
+            restored.State.GetExactItemCount(new("guide"), new("ship")));
+        var replay = StoryHistory.Restore(hidden.Story, hidden.Save());
+        var replayWithVisibleDefinition = StoryHistory.Restore(visible.Story, hidden.Save());
+        Assert.Equal(hidden.State.GetExactItemCount(EntityId.Player, new("ship")),
+            replayWithVisibleDefinition.State.GetExactItemCount(EntityId.Player, new("ship")));
+        replay.Back();
+        Assert.Equal(initial, replay.State.GetExactItemCount(EntityId.Player, new("ship")));
+        replay.Forward();
+        Assert.Equal(hidden.State.GetExactItemCount(EntityId.Player, new("ship")),
+            replay.State.GetExactItemCount(EntityId.Player, new("ship")));
+
+        hidden.Choose("c0");
+        visible.Choose("c0");
+        AssertEquivalent(initial);
+
+        void AssertEquivalent(ExactNumber count)
+        {
+            foreach (var character in new[] { EntityId.Player, new EntityId("guide") })
+            {
+                Assert.Equal(count, hidden.State.GetExactItemCount(character, new("ship")));
+                Assert.Equal(visible.State.GetExactItemCount(character, new("ship")),
+                    hidden.State.GetExactItemCount(character, new("ship")));
+                Assert.Equal(visible.State.GetItemCount(character, new("ship")),
+                    hidden.State.GetItemCount(character, new("ship")));
+                Assert.Equal(visible.State.GetInventory(character), hidden.State.GetInventory(character));
+                Assert.Equal(visible.State.GetExactStat(character, new("hp")), hidden.State.GetExactStat(character, new("hp")));
+                Assert.Equal(count > ExactNumber.Zero ? 12 : 10, hidden.State.GetStat(character, new("hp")));
+                Assert.Equal(count > ExactNumber.Zero, hidden.State.GetExactInventory(character)
+                    .Any(entry => entry.Key == new ItemId("ship") && entry.Value == count));
+            }
+            Assert.Equal(visible.Current.Document.ToPlainText(), hidden.Current.Document.ToPlainText());
+            Assert.Contains(count > ExactNumber.Zero ? "Player has ship." : "Player has no ship.",
+                hidden.Current.Document.ToPlainText());
+            Assert.Contains(count > ExactNumber.Zero ? "Guide has ship." : "Guide has no ship.",
+                hidden.Current.Document.ToPlainText());
+        }
+    }
+
     [Fact]
     public void Resource_check_rounds_stat_and_difficulty_without_mutating_resource()
     {

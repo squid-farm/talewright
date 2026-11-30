@@ -1,0 +1,10 @@
+game:
+  id: item-stowable-invalid
+  title: Invalid stowable value
+  start: beginning
+  talemark: 1
+characters:
+  player: { first-name: Ada }
+items:
+  charm:
+    stowable: maybe

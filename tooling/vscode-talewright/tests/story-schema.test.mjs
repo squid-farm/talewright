@@ -150,6 +150,7 @@ test('item grammar has explicit enum/boolean values and independent defaults', (
   const item = compileSubschema(schema.definitions.itemValue);
   for (const value of ['sword', {}, { name: 'armor', uncountable: true, divisible: true },
     { name: 'armor', uncountable: 'true' }, { name: 'armor', uncountable: 'false' },
+    { stowable: false }, { stowable: 'true' }, { stowable: 'false' },
     { name: 'pants', 'name-agreement': 'plural' },
     { name: 'pair of boots', 'name-agreement': 'singular', uncountable: false,
       rarity: 'rare', weight: 2, cursed: false }]) {
@@ -158,14 +159,13 @@ test('item grammar has explicit enum/boolean values and independent defaults', (
   for (const value of [{ 'name-agreement': 'many' }, { 'name-agreement': true },
     { 'name-agreement': ['singular'] }, { uncountable: 'sometimes' },
     { uncountable: 'yes' }, { uncountable: 'no' }, { uncountable: 1 }, { uncountable: {} },
-    { divisible: 'yes' }, { divisible: 1 }]) {
+    { divisible: 'yes' }, { divisible: 1 }, { stowable: 'maybe' }, { stowable: 1 }, { stowable: null }]) {
     assertInvalid(item, value, JSON.stringify(value));
   }
   for (const invalidProperty of [null, '', [], {}]) {
     assertInvalid(item, { rarity: invalidProperty }, `custom item property ${JSON.stringify(invalidProperty)}`);
   }
   assertInvalid(item, { 'invalid key': 'unexpected' }, 'invalid custom item key', 'propertyNames');
-  assertInvalid(item, { stowable: false }, 'reserved stowable item key', 'not');
   assert.deepEqual(schema.definitions.item.additionalProperties, { $ref: '#/definitions/itemPropertyValue' });
   assert.equal(schema.definitions.item.properties['name-agreement'].default, 'singular');
   assert.equal(schema.definitions.item.properties.uncountable.default, false);
