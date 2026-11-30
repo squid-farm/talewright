@@ -75,7 +75,8 @@ internal static class StoryValidator
         cancellationToken.ThrowIfCancellationRequested();
         var definitions = scenes.Select(scene => scene.Definition).ToArray();
         var reachability = StoryReachability.Find(definitions,
-            StoryDiverts.From(definitions, triggers ?? Array.Empty<TriggerDefinition>(), triggerSources, checkpoint),
+            StoryDiverts.From(definitions, triggers ?? Array.Empty<TriggerDefinition>(), triggerSources, checkpoint,
+                manifest.TalemarkVersion),
             start, checkpoint);
         foreach (var (scene, location) in scenes)
         {

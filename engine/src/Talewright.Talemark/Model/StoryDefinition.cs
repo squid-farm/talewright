@@ -117,7 +117,7 @@ public sealed class StoryDefinition
     internal StoryReachability Reachability
     {
         get => _reachability ??= StoryReachability.Find(Scenes,
-            StoryDiverts.From(Scenes, Triggers, TriggerSources), Start);
+            StoryDiverts.From(Scenes, Triggers, TriggerSources, talemarkVersion: TalemarkVersion), Start);
         init => _reachability = value;
     }
 
@@ -200,6 +200,8 @@ public sealed record CheckBranch(
 public sealed class SceneDefinition : IStorylet
 {
     public required SceneId Id { get; init; }
+    /// <summary>The Talemark version used to compile this scene's expressions.</summary>
+    public int TalemarkVersion { get; init; } = 1;
     public string? Title { get; init; }
     public IReadOnlyList<TemplateInline>? ChoiceLabel { get; init; }
     public bool ContinuesPrevious { get; init; }

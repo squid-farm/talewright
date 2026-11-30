@@ -92,7 +92,7 @@ public sealed class StoryCondition
     /// <summary>Distinct state references in first-use order across the condition parts.</summary>
     public IReadOnlyList<StoryStateRead> Reads { get; }
 
-    internal static StoryCondition FromExpressions(IEnumerable<Expr> expressions)
+    internal static StoryCondition FromExpressions(IEnumerable<Expr> expressions, int talemarkVersion = 1)
     {
         var parts = expressions.ToArray();
         if (parts.Any(expression => expression.Type != ExprType.Bool))
@@ -101,19 +101,19 @@ public sealed class StoryCondition
         var reads = new List<StoryStateRead>();
         var seen = new HashSet<StoryStateRead>();
         foreach (var expression in parts)
-            AddReads(expression, reads, seen);
+            AddReads(expression, reads, seen, talemarkVersion);
 
         var text = parts.Length switch
         {
             0 => string.Empty,
-            1 => ExpressionFormatter.Format(parts[0]),
+            1 => ExpressionFormatter.Format(parts[0], talemarkVersion),
             _ => ExpressionFormatter.Format(parts.Skip(1).Aggregate(parts[0],
-                (combined, part) => new BinaryExpr(BinaryOp.And, combined, part))),
+                (combined, part) => new BinaryExpr(BinaryOp.And, combined, part)), talemarkVersion),
         };
-        return new StoryCondition(parts.Select(part => ExpressionFormatter.Format(part)).ToArray(), text, reads.ToArray());
+        return new StoryCondition(parts.Select(part => ExpressionFormatter.Format(part, talemarkVersion)).ToArray(), text, reads.ToArray());
     }
 
-    private static void AddReads(Expr expression, List<StoryStateRead> reads, HashSet<StoryStateRead> seen)
+    private static void AddReads(Expr expression, List<StoryStateRead> reads, HashSet<StoryStateRead> seen, int talemarkVersion)
     {
         var pending = new Stack<Expr>();
         pending.Push(expression);
@@ -198,10 +198,10 @@ public sealed class StoryCondition
                 }
             }
         }
-    }
 
-    private static StoryStateRead Create(StoryStateReadKind kind, Expr expression, bool isOpaque = false) =>
-        new(kind, ExpressionFormatter.Format(expression), isOpaque);
+        StoryStateRead Create(StoryStateReadKind kind, Expr value, bool isOpaque = false) =>
+            new(kind, ExpressionFormatter.Format(value, talemarkVersion), isOpaque);
+    }
 
     private static StoryStateRead CreateSceneVisitRead(SceneVisitCountRef value) =>
         new(StoryStateReadKind.SceneVisitCount,

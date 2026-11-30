@@ -171,6 +171,9 @@ effects with enclosing `{if}` conditions and entry check or choice skill check o
 entry checks. Choice labels and prose remain compiled templates; nothing is rendered or evaluated.
 Speakers are unique in first-seen order. Block conditions are described, not evaluated, and an `{else}`
 context is formatted as a negation.
+Condition text and state references use the story's Talemark version, including its string escape rules.
+Scene-only inspection uses `SceneDefinition.TalemarkVersion`, set by the compiler and defaulting to
+Talemark 1 for manually constructed scenes.
 
 ## Story images
 

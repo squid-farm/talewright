@@ -39,7 +39,7 @@ public sealed record StorySceneDetails(
         foreach (var (step, blocks) in SceneSteps.WalkWithBlocks(scene.Steps))
         {
             var stepOrder = order++;
-            var blockCondition = StoryCondition.FromExpressions(blocks.Select(BlockExpression));
+            var blockCondition = StoryCondition.FromExpressions(blocks.Select(BlockExpression), scene.TalemarkVersion);
             switch (step)
             {
                 case ProseStep prose:
@@ -56,7 +56,7 @@ public sealed record StorySceneDetails(
                     var conditionParts = blocks.Select(BlockExpression).ToList();
                     if (choice.Requires is { } choiceRequires)
                         conditionParts.Add(choiceRequires);
-                    var condition = StoryCondition.FromExpressions(conditionParts);
+                    var condition = StoryCondition.FromExpressions(conditionParts, scene.TalemarkVersion);
                     divertsByStep.TryGetValue(step.Id, out var diverts);
                     if (choice.Effects.Count > 0)
                         effects.Add(new StorySceneEffect(step.Id, stepOrder, choice.Effects, condition, null, choice.Key));
@@ -100,7 +100,7 @@ public sealed record StorySceneDetails(
             scene.Id,
             scene.Title,
             Array.AsReadOnly(scene.Tags.Order(StringComparer.Ordinal).ToArray()),
-            StoryCondition.FromExpressions(scene.Requires is { } requires ? [requires] : []),
+            StoryCondition.FromExpressions(scene.Requires is { } requires ? [requires] : [], scene.TalemarkVersion),
             scene.Once,
             scene.Priority,
             scene.Hub,

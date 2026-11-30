@@ -41,6 +41,79 @@ public sealed class StoryDivertConditionsTests
         return result.Story!.Scenes[0].Requires!;
     }
 
+    [Theory]
+    [InlineData(1, "\"{literal}\" == \"{literal}\"")]
+    [InlineData(2, "\"\\{literal\\}\" == \"\\{literal\\}\"")]
+    public void Published_conditions_round_trip_with_the_story_version(int version, string comparison)
+    {
+        var manifest = $$"""
+            game: { id: conditions, title: Conditions, start: start, talemark: {{version}} }
+            characters: { player: { first-name: Ada } }
+            """;
+        var story = Compile($$"""
+            === start
+            @hub offer
+            {if {{comparison}}}
+            The comparison holds.
+            * [Choose] (requires {{comparison}}) -> destination
+            {/if}
+            * -> END
+            === destination
+            @tags offer
+            @requires {{comparison}}
+            -> END
+            """, manifest).Story!;
+        var map = StoryMap.Build(story);
+        var offer = Assert.Single(map.HubOffers);
+        var divert = Assert.Single(map.Diverts, item => item.Target.Scene?.Value == "destination");
+        var destination = StoryMap.SceneDetails(story.GetScene(new SceneId("destination")));
+        var start = StoryMap.SceneDetails(story.GetScene(new SceneId("start")));
+        var choice = Assert.Single(start.Choices, item => item.Label is not null);
+        var expected = ParseCondition(comparison, manifest);
+        var combined = new BinaryExpr(BinaryOp.And, expected, expected);
+
+        Assert.Equal(comparison, offer.Condition.Text);
+        Assert.Equal(comparison, Assert.Single(offer.Condition.Parts));
+        Assert.Equal(comparison, destination.Requires.Text);
+        Assert.Equal([comparison, comparison], divert.Condition.Parts);
+        Assert.Equal($"{comparison} and {comparison}", divert.Condition.Text);
+        Assert.Equal(divert.Condition.Text, choice.Condition.Text);
+        Assert.Equal(comparison, Assert.Single(start.Prose).Condition.Text);
+        Assert.Equal(expected, ParseCondition(offer.Condition.Text, manifest));
+        Assert.Equal(combined, ParseCondition(divert.Condition.Text, manifest));
+
+        var sourceStart = story.GetScene(new SceneId("start"));
+        var sourceDestination = story.GetScene(new SceneId("destination"));
+        var copy = new StoryDefinition
+        {
+            Id = story.Id, Title = story.Title, Version = story.Version, TalemarkVersion = story.TalemarkVersion,
+            Start = story.Start, Randomness = story.Randomness, World = story.World,
+            Scenes = [
+                new SceneDefinition { Id = sourceStart.Id, Hub = sourceStart.Hub, Steps = sourceStart.Steps },
+                new SceneDefinition { Id = sourceDestination.Id, Tags = sourceDestination.Tags,
+                    Requires = sourceDestination.Requires, Steps = sourceDestination.Steps },
+            ],
+            Triggers = story.Triggers, Predicates = story.Predicates,
+        };
+        var copiedMap = StoryMap.Build(copy);
+        Assert.Equal(comparison, Assert.Single(copiedMap.HubOffers).Condition.Text);
+        Assert.Equal(divert.Condition.Text,
+            Assert.Single(copiedMap.Diverts, item => item.Target.Scene?.Value == "destination").Condition.Text);
+        Assert.Equal(comparison, Assert.Single(StoryDiverts.From(story.Scenes).HubOffers).Condition.Text);
+        Assert.Equal(divert.Condition.Text,
+            Assert.Single(SceneSteps.Diverts(story.GetScene(new SceneId("start"))),
+                item => item.Target.Scene?.Value == "destination").Condition.Text);
+    }
+
+    [Fact]
+    public void State_read_references_use_the_condition_version()
+    {
+        var expression = new HasItem(EntityId.Player, new ResolvedItemOperand(new TextLiteral("{literal}")));
+        var condition = StoryCondition.FromExpressions([expression], talemarkVersion: 2);
+
+        Assert.Equal("player has \"\\{literal\\}\"", Assert.Single(condition.Reads).Reference);
+    }
+
     [Fact]
     public void Divert_conditions_keep_nested_parts_negate_else_and_append_choice_requires()
     {
