@@ -519,7 +519,8 @@ public static class SaveFormat
             var groupCount = reader.ReadArrayHeader();
             for (var group = 0; group < groupCount; group++)
             {
-                if (reader.ReadArrayHeader() != 2)
+                var groupFields = reader.ReadArrayHeader();
+                if (groupFields is not (2 or 3))
                     throw new InvalidDataException(MalformedMessage);
                 ReadString(ref reader);
                 var propertyCount = reader.ReadArrayHeader();
@@ -531,6 +532,8 @@ public static class SaveFormat
                     reader.ReadInt32();
                     ReadString(ref reader);
                 }
+                if (groupFields == 3 && !reader.TryReadNil())
+                    ReadString(ref reader);
             }
         }
     }

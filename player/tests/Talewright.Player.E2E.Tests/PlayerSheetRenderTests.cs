@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
+using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
+using Talewright.Core.World;
 using Talewright.Player.Components;
 using Talewright.Player.Preferences;
 using Talewright.Talemark.Model;
@@ -81,6 +83,45 @@ public sealed class PlayerSheetRenderTests
         Assert.Contains("Credits", sheet);
         Assert.Contains("0.5", sheet);
         Assert.DoesNotContain("Nothing.", sheet);
+    }
+
+    [Fact]
+    public async Task Talemark_2_non_divisible_groups_show_their_held_names_separately()
+    {
+        var story = new StoryFixture("named-item-groups", """
+            game: { id: named-item-groups, title: Named item groups, talemark: 2, start: start }
+            items: { bottle: { name: glass bottle } }
+            characters: { player: { first-name: Alex } }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var bottle = new ItemId("bottle");
+        var state = new EventLog(story.World, 42);
+        state.AppendRange(StateChanges.GiveItem(state.State, EntityId.Player, bottle, 3));
+        state.AppendRange(StateChanges.SetItemName(state.State, EntityId.Player, bottle, "glass bottle (75% full)"));
+
+        var inventoryItems = Regex.Matches(SheetHtml(await RenderSheetAsync(story, state.State, EntityId.Player)), "<li>(.*?)</li>")
+            .Select(match => System.Net.WebUtility.HtmlDecode(match.Groups[1].Value)).ToArray();
+
+        Assert.Equal(["glass bottle (75% full)", "glass bottle ×2"], inventoryItems);
+    }
+
+    [Fact]
+    public async Task Same_named_non_divisible_groups_remain_separate_on_the_sheet()
+    {
+        var story = new StoryFixture("same-named-item-groups", """
+            game: { id: same-named-item-groups, title: Same-named item groups, talemark: 2, start: start }
+            items: { bottle: { name: glass bottle, fullness: 100 } }
+            characters: { player: { first-name: Alex } }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var bottle = new ItemId("bottle");
+        var state = new EventLog(story.World, 42);
+        state.AppendRange(StateChanges.GiveItem(state.State, EntityId.Player, bottle, 3));
+        state.AppendRange(StateChanges.SetItemProperty(state.State, EntityId.Player, bottle, "fullness",
+            new ItemPropertyValue.Number(ExactNumber.FromInteger(75))));
+
+        var inventoryItems = Regex.Matches(SheetHtml(await RenderSheetAsync(story, state.State, EntityId.Player)), "<li>(.*?)</li>")
+            .Select(match => System.Net.WebUtility.HtmlDecode(match.Groups[1].Value)).ToArray();
+
+        Assert.Equal(["glass bottle", "glass bottle ×2"], inventoryItems);
     }
 
     [Theory]

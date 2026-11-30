@@ -105,6 +105,8 @@ public sealed class AuthorSceneCheckpoint
             ItemPropertyChanged changed => world.Items.TryGetValue(changed.Item, out var item)
                 && item.CustomProperties.TryGetValue(changed.Property, out var value)
                 && ItemPropertySnapshot.KindOf(value) == changed.Kind,
+            ItemNameChanged changed => world.TalemarkVersion == 2
+                && world.Items.TryGetValue(changed.Item, out var namedItem) && !namedItem.Divisible,
             ItemGroupsRestored changed => world.TalemarkVersion == 2
                 && world.Items.TryGetValue(changed.Item, out var grouped) && !grouped.Divisible
                 && changed.Groups.All(group => group.Properties.All(property =>
@@ -219,6 +221,7 @@ internal sealed class AuthorStateView(GameState state) : IGameStateView
     public IEnumerable<KeyValuePair<ItemId, ExactNumber>> GetExactInventory(EntityId character) => state.GetExactInventory(character);
     public IReadOnlyList<HeldItemGroup> GetItemGroups(EntityId character, ItemId item) =>
         state.GetItemGroups(character, item);
+    public string GetItemName(EntityId character, ItemId item) => state.GetItemName(character, item);
     public ItemPropertyValue GetItemProperty(EntityId character, ItemId item, string property) =>
         state.GetItemProperty(character, item, property);
     public int GetStanding(FactionId faction) => state.GetStanding(faction);

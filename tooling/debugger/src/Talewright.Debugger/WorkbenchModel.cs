@@ -56,14 +56,25 @@ public sealed class SetupItemGroup(string character, string item, int position, 
     public int Position { get; } = position;
     public ItemGroupSnapshot Snapshot { get; } = snapshot;
     public string Label => $"{Character} inventory:{Item} group {Position + 1} quantity";
-    public bool Enabled { get; private set; }
+    public string NameLabel => $"{Character} inventory:{Item} group {Position + 1} name";
+    public bool Enabled => QuantityEnabled || NameEnabled;
+    public bool QuantityEnabled { get; private set; }
+    public bool NameEnabled { get; private set; }
     public string Initial { get; } = snapshot.Quantity;
     public string Value { get; private set; } = snapshot.Quantity;
+    public string InitialName { get; } = snapshot.Name ?? string.Empty;
+    public string Name { get; private set; } = snapshot.Name ?? string.Empty;
 
     public void Edit(string value)
     {
         Value = value;
-        Enabled = value.Trim() != Initial;
+        QuantityEnabled = value.Trim() != Initial;
+    }
+
+    public void EditName(string value)
+    {
+        Name = value;
+        NameEnabled = value != InitialName;
     }
 }
 
@@ -787,6 +798,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                     return quantity == 0 ? null : field.Snapshot with
                     {
                         Quantity = ExactNumber.FromInteger(quantity).ToCanonicalString(),
+                        Name = field.Name,
                     };
                 }).Where(group => group is not null).Select(group => group!).ToArray();
                 return new AuthorItemGroupsValue(new(fields.Key.Character), new(fields.Key.Item),

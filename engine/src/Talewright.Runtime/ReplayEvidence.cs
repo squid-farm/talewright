@@ -434,6 +434,7 @@ internal static class ReplayEvidence
         ExactItemsGranted => "ExactItemsGranted",
         ExactItemsRemoved => "ExactItemsRemoved",
         ItemPropertyChanged => "ItemPropertyChanged",
+        ItemNameChanged => "ItemNameChanged",
         ItemGroupsRestored => "ItemGroupsRestored",
         StandingChanged => "StandingChanged",
         FlagChanged => "FlagChanged",

@@ -420,6 +420,11 @@ internal static class ChoiceReplayIdentity
                 writer.WriteStringValue("item-name-ref");
                 WriteItemOperand(writer, value.Item);
                 break;
+            case InventoryItemNameRef value:
+                writer.WriteStringValue("inventory-item-name-ref");
+                writer.WriteStringValue(value.Character.Value);
+                WriteItemOperand(writer, value.Item);
+                break;
             case ItemComparison value:
                 writer.WriteStringValue("item-comparison");
                 WriteItemOperand(writer, value.Item);

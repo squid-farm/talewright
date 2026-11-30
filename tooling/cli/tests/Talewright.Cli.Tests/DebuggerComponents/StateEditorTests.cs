@@ -106,6 +106,24 @@ public sealed class StateEditorTests : BunitContext
     }
 
     [Fact]
+    public void Editing_a_held_group_name_preserves_and_displays_its_identity()
+    {
+        using var model = ComponentStory.StartGroupedItems();
+        ComponentStory.Choose(model, "Change");
+        var editor = Show(model, model.ApplyEdits);
+
+        Field(editor, "player inventory:sword group 1 name").Input("Worn sword");
+        Assert.Equal(1, model.PendingEdits);
+        Button(editor, "Apply edits").Click();
+        editor.Render(parameters => parameters.Add(component => component.Inspection, model.Inspection!));
+
+        var groups = model.Inspection!.Characters.Single().Inventory.Single(item => item.Id.Value == "sword").Groups!;
+        Assert.Equal("Worn sword", groups[0].Name);
+        Assert.Equal("Sword", groups[1].Name);
+        Assert.Equal("Worn sword", Field(editor, "player inventory:sword group 1 name").GetAttribute("value"));
+    }
+
+    [Fact]
     public void Filter_narrows_the_rows()
     {
         using var model = ComponentStory.Start();

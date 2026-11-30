@@ -73,7 +73,7 @@ public sealed class AuthorInspection
                     Array.AsReadOnly(state.GetItemGroups(id, item.Key).Select(group => new ItemGroupSnapshot(
                         group.Quantity.ToCanonicalString(),
                         Array.AsReadOnly(group.Properties.Select(property =>
-                            ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()))).ToArray()),
+                            ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()), group.Name)).ToArray()),
             }).ToArray();
             return new AuthorCharacterInspection(id, identity.FirstName, identity.LastName, identity.Pronouns,
                 Array.AsReadOnly(stats), Array.AsReadOnly(inventory));

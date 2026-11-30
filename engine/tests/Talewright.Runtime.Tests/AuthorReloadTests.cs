@@ -625,7 +625,8 @@ public sealed class AuthorReloadTests
             ItemGroups =
             [
                 new(EntityId.Player, new("sword"), [new("2", [new("sharpness", ItemPropertyValueKind.Number, "7")])]),
-                new(EntityId.Player, new("shield"), [new("3", [new("durability", ItemPropertyValueKind.Number, "8")])]),
+                new(EntityId.Player, new("shield"),
+                    [new("3", [new("durability", ItemPropertyValueKind.Number, "8")], "guarded shield")]),
             ],
         });
         original.Choose("c0");
@@ -636,10 +637,12 @@ public sealed class AuthorReloadTests
         Assert.Equal(new SceneId("current"), candidate.Current.Scene);
         Assert.False(candidate.CanBack);
         Assert.Equal(new ItemId("shield"), Assert.Single(candidate.Setup.ItemGroups).Item);
+        Assert.Equal("guarded shield", Assert.Single(candidate.Setup.ItemGroups).Groups.Single().Name);
         Assert.DoesNotContain(candidate.Events, e => e is ItemGroupsRestored restored && restored.Item == new ItemId("sword"));
         Assert.Equal(3, candidate.State.GetItemCount(EntityId.Player, new("shield")));
-        Assert.Equal(new ItemPropertyValue.Number(8),
-            Assert.Single(candidate.State.GetItemGroups(EntityId.Player, new("shield"))).Properties["durability"]);
+        var shield = Assert.Single(candidate.State.GetItemGroups(EntityId.Player, new("shield")));
+        Assert.Equal("guarded shield", shield.Name);
+        Assert.Equal(new ItemPropertyValue.Number(8), shield.Properties["durability"]);
         Assert.Equal(candidate.Events, candidate.Checkpoint!.Reenter().Events);
         Assert.Equal(2, original.State.GetItemCount(EntityId.Player, new("sword")));
     }

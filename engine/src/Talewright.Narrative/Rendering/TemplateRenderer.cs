@@ -146,8 +146,13 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
         if (substitution.Modifiers.Count == 0)
             return text;
 
-        var item = substitution.UseItemGrammar && substitution.Value is ItemNameRef itemName
-            && itemName.Item.Resolve(context) is { } itemId
+        var itemOperand = substitution.Value switch
+        {
+            ItemNameRef itemName => itemName.Item,
+            InventoryItemNameRef inventoryItemName => inventoryItemName.Item,
+            _ => null,
+        };
+        var item = substitution.UseItemGrammar && itemOperand?.Resolve(context) is { } itemId
             && context.State.World.Items.TryGetValue(itemId, out var resolvedItem)
                 ? resolvedItem
                 : null;

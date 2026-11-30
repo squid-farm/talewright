@@ -64,6 +64,8 @@ public sealed class ChoiceReplayIdentityEncodingTests
             """["pronoun-ref","player","PossessivePronoun"]""" },
         { "faction name", new FactionNameRef(Guild), """["faction-name-ref","guild"]""" },
         { "item name", new ItemNameRef(Torch), """["item-name-ref","torch"]""" },
+        { "inventory item name", new InventoryItemNameRef(Player, Torch),
+            """["inventory-item-name-ref","player","torch"]""" },
         { "item variable comparison", new ItemComparison(new TextVarRef(new VarId("chosen")), BinaryOp.Equal, Rope),
             """["item-comparison",["resolved-item",["text-variable-ref","chosen"]],"Equal","rope"]""" },
         { "item variable property", new ItemReferencePropertyRef(new TextVarRef(new VarId("chosen")), "weight",

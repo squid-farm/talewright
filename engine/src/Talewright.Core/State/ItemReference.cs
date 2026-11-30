@@ -6,20 +6,22 @@ using Talewright.Core.Identity;
 namespace Talewright.Core.State;
 
 /// <summary>
-/// What a Talemark 2 item variable holds: an item, or one held group of copies identified by its holder and
-/// property values. It is stored as text variable content, so saves need no separate format.
+/// What a Talemark 2 item variable holds: an item, or one held group of copies identified by its holder, display name
+/// and property values. It is stored as text variable content, so saves need no separate format.
 /// </summary>
 public sealed record ItemReference
 {
     private const string ItemField = "item";
     private const string HolderField = "holder";
     private const string PropertiesField = "properties";
+    private const string NameField = "name";
 
-    private ItemReference(ItemId item, EntityId? holder, IReadOnlyList<ItemPropertySnapshot> properties)
+    private ItemReference(ItemId item, EntityId? holder, IReadOnlyList<ItemPropertySnapshot> properties, string? name)
     {
         Item = item;
         Holder = holder;
         Properties = properties;
+        Name = name;
     }
 
     public ItemId Item { get; }
@@ -30,12 +32,15 @@ public sealed record ItemReference
     /// <summary>The group's property values, ordered by key; empty for a plain item reference.</summary>
     public IReadOnlyList<ItemPropertySnapshot> Properties { get; }
 
+    /// <summary>The held group's display name, or null for a plain item or a legacy group reference.</summary>
+    public string? Name { get; }
+
     public bool IsGroup => Holder is not null;
 
     public static ItemReference ForItem(ItemId item)
     {
         ArgumentException.ThrowIfNullOrEmpty(item.Value, nameof(item));
-        return new(item, null, []);
+        return new(item, null, [], null);
     }
 
     public static ItemReference ForGroup(EntityId holder, ItemId item, HeldItemGroup group)
@@ -43,7 +48,7 @@ public sealed record ItemReference
         ArgumentException.ThrowIfNullOrEmpty(holder.Value, nameof(holder));
         ArgumentException.ThrowIfNullOrEmpty(item.Value, nameof(item));
         ArgumentNullException.ThrowIfNull(group);
-        return new(item, holder, group.ToSnapshot().Properties);
+        return new(item, holder, group.ToSnapshot().Properties, group.Name);
     }
 
     /// <summary>Text stored in the variable. A plain item reference is the item id.</summary>
@@ -58,6 +63,8 @@ public sealed record ItemReference
             writer.WriteStartObject();
             writer.WriteString(ItemField, Item.Value);
             writer.WriteString(HolderField, holder.Value);
+            if (Name is not null)
+                writer.WriteString(NameField, Name);
             writer.WriteStartArray(PropertiesField);
             foreach (var property in Properties)
             {
@@ -99,6 +106,13 @@ public sealed record ItemReference
                 || !root.TryGetProperty(PropertiesField, out var properties)
                 || properties.ValueKind != JsonValueKind.Array)
                 return false;
+            string? name = null;
+            if (root.TryGetProperty(NameField, out var nameElement))
+            {
+                if (nameElement.ValueKind != JsonValueKind.String || nameElement.GetString() is not { } parsedName)
+                    return false;
+                name = parsedName;
+            }
 
             var snapshots = new List<ItemPropertySnapshot>(properties.GetArrayLength());
             var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -117,7 +131,7 @@ public sealed record ItemReference
             }
 
             reference = new(new ItemId(itemId), new EntityId(holderId),
-                snapshots.OrderBy(snapshot => snapshot.Key, StringComparer.Ordinal).ToArray());
+                snapshots.OrderBy(snapshot => snapshot.Key, StringComparer.Ordinal).ToArray(), name);
             return true;
         }
         catch (JsonException)
@@ -128,7 +142,7 @@ public sealed record ItemReference
 
     /// <summary>
     /// The item this reference names now: the item for a plain reference, or the group's item while its holder still
-    /// holds a group with these values. Null means the reference holds nothing.
+    /// holds a group with these values and display name. Null means the reference holds nothing.
     /// </summary>
     public ItemId? Resolve(IGameStateView state)
     {
@@ -137,28 +151,34 @@ public sealed record ItemReference
             return null;
         if (Holder is not { } holder)
             return Item;
-        return state.World.Characters.ContainsKey(holder) && FindGroup(state.GetItemGroups(holder, Item)) >= 0
+        return state.World.Characters.ContainsKey(holder)
+            && FindGroup(state.GetItemGroups(holder, Item), state.World.Items[Item].Name) >= 0
             ? Item
             : null;
     }
 
     /// <summary>Finds the first held group with all captured values, or -1 when no group matches.</summary>
-    public int FindGroup(IReadOnlyList<HeldItemGroup> groups)
+    public int FindGroup(IReadOnlyList<HeldItemGroup> groups) => FindGroup(groups, defaultName: null);
+
+    public int FindGroup(IReadOnlyList<HeldItemGroup> groups, string? defaultName)
     {
         ArgumentNullException.ThrowIfNull(groups);
         if (!IsGroup)
             return -1;
         for (var index = 0; index < groups.Count; index++)
         {
-            if (Matches(groups[index]))
+            if (Matches(groups[index], defaultName))
                 return index;
         }
 
         return -1;
     }
 
-    private bool Matches(HeldItemGroup group)
+    private bool Matches(HeldItemGroup group, string? defaultName)
     {
+        var expectedName = Name ?? defaultName;
+        if (expectedName is not null && !string.Equals(expectedName, group.Name, StringComparison.Ordinal))
+            return false;
         foreach (var property in Properties)
         {
             if (!group.Properties.TryGetValue(property.Key, out var value)
@@ -170,9 +190,10 @@ public sealed record ItemReference
     }
 
     public bool Equals(ItemReference? other) =>
-        other is not null && Item == other.Item && Holder == other.Holder && Properties.SequenceEqual(other.Properties);
+        other is not null && Item == other.Item && Holder == other.Holder && Name == other.Name
+        && Properties.SequenceEqual(other.Properties);
 
-    public override int GetHashCode() => HashCode.Combine(Item, Holder, Properties.Count);
+    public override int GetHashCode() => HashCode.Combine(Item, Holder, Name, Properties.Count);
 
     private static string KindName(ItemPropertyValueKind kind) => kind switch
     {

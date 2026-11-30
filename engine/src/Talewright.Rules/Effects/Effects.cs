@@ -128,6 +128,15 @@ public static class EffectExecutor
         if (state.GetItemGroups(change.Character, change.Item).Count == 0)
             return [];
 
+        if (change.Property == ItemPropertyNames.Name)
+        {
+            var nameValue = ExpressionEvaluator.Evaluate(change.Amount, context);
+            if (change.Op != AssignOp.Set || nameValue.Type != ExprType.Text)
+                throw new InvalidOperationException("Held item names support text assignment only.");
+            return StateChanges.SetItemName(state, change.Character, change.Item,
+                nameValue.Text ?? throw new InvalidOperationException("A text expression produced no text."));
+        }
+
         var current = state.GetItemProperty(change.Character, change.Item, change.Property);
         var amount = ExpressionEvaluator.Evaluate(change.Amount, context);
         ItemPropertyValue value = (current, change.Op, amount.Type) switch

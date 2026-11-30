@@ -73,7 +73,8 @@ public sealed class GameState : IGameStateView
                 foreach (var (item, quantity) in cs.Inventory)
                 {
                     if (quantity > 0 && IsGroupedItem(world, item))
-                        cs.ItemGroups[item] = [NewGroup(quantity, world.Items[item].CustomProperties)];
+                        cs.ItemGroups[item] = [NewGroup(quantity, world.Items[item].CustomProperties,
+                            world.Items[item].Name)];
                 }
             }
             state._characters[character.Id] = cs;
@@ -207,6 +208,9 @@ public sealed class GameState : IGameStateView
                 break;
             case ItemPropertyChanged e:
                 ChangeItemProperty(e);
+                break;
+            case ItemNameChanged e:
+                ChangeItemName(e);
                 break;
             case ItemGroupsRestored e:
                 RestoreItemGroups(e);
@@ -348,8 +352,17 @@ public sealed class GameState : IGameStateView
             return [];
         return Array.AsReadOnly(groups.Select(group => new HeldItemGroup(group.Quantity,
             new ReadOnlyDictionary<string, ItemPropertyValue>(
-                new Dictionary<string, ItemPropertyValue>(group.Properties, StringComparer.Ordinal))))
+                new Dictionary<string, ItemPropertyValue>(group.Properties, StringComparer.Ordinal)), group.Name))
             .ToArray());
+    }
+
+    public string GetItemName(EntityId character, ItemId item)
+    {
+        if (!World.Items.TryGetValue(item, out var definition))
+            throw new KeyNotFoundException($"Unknown item '{item}'.");
+        return Character(character).ItemGroups.TryGetValue(item, out var groups) && groups.Count > 0
+            ? groups[0].Name
+            : definition.Name;
     }
 
     public ItemPropertyValue GetItemProperty(EntityId character, ItemId item, string property)
@@ -412,16 +425,47 @@ public sealed class GameState : IGameStateView
         if (front.Quantity == ExactNumber.Zero)
             groups.RemoveAt(0);
 
-        var matching = groups.FindIndex(group => SameProperties(group.Properties, properties));
+        var matching = groups.FindIndex(group => group.Name == front.Name
+            && SameProperties(group.Properties, properties));
         if (matching >= 0)
         {
             var group = groups[matching];
             groups.RemoveAt(matching);
-            groups.Insert(0, new ItemGroupState(group.Quantity + ExactNumber.One, group.Properties));
+            groups.Insert(0, new ItemGroupState(group.Quantity + ExactNumber.One, group.Properties, group.Name));
         }
         else
         {
-            groups.Insert(0, new ItemGroupState(ExactNumber.One, properties));
+            groups.Insert(0, new ItemGroupState(ExactNumber.One, properties, front.Name));
+        }
+    }
+
+    private void ChangeItemName(ItemNameChanged change)
+    {
+        if (!IsGroupedItem(World, change.Item) || change.NewName is null)
+            throw new InvalidOperationException($"Item '{change.Item}' cannot have a held display name.");
+
+        var groups = Character(change.Character).ItemGroups.GetValueOrDefault(change.Item);
+        if (groups is null || groups.Count == 0)
+            throw new InvalidOperationException($"Character '{change.Character}' does not hold '{change.Item}'.");
+        var front = groups[0];
+        if (string.Equals(front.Name, change.NewName, StringComparison.Ordinal))
+            return;
+
+        front.Quantity -= ExactNumber.One;
+        if (front.Quantity == ExactNumber.Zero)
+            groups.RemoveAt(0);
+
+        var matching = groups.FindIndex(group => group.Name == change.NewName
+            && SameProperties(group.Properties, front.Properties));
+        if (matching >= 0)
+        {
+            var group = groups[matching];
+            groups.RemoveAt(matching);
+            groups.Insert(0, new ItemGroupState(group.Quantity + ExactNumber.One, group.Properties, group.Name));
+        }
+        else
+        {
+            groups.Insert(0, new ItemGroupState(ExactNumber.One, front.Properties, change.NewName));
         }
     }
 
@@ -443,7 +487,7 @@ public sealed class GameState : IGameStateView
                 if (string.IsNullOrEmpty(property.Key) || !properties.TryAdd(property.Key, property.ToValue()))
                     throw new InvalidOperationException($"Item '{restore.Item}' has invalid saved group properties.");
             }
-            groups.Add(new ItemGroupState(quantity, properties));
+            groups.Add(new ItemGroupState(quantity, properties, snapshot.Name ?? definition.Name));
         }
 
         var normalized = NormalizeGroups(groups, definition);
@@ -472,16 +516,17 @@ public sealed class GameState : IGameStateView
                 return;
             if (!character.ItemGroups.TryGetValue(item, out var groups))
                 character.ItemGroups[item] = groups = [];
-            var matching = groups.FindIndex(group => SameProperties(group.Properties, definition.CustomProperties));
+            var matching = groups.FindIndex(group => group.Name == definition.Name
+                && SameProperties(group.Properties, definition.CustomProperties));
             if (matching >= 0)
             {
                 var group = groups[matching];
                 groups.RemoveAt(matching);
-                groups.Add(new ItemGroupState(group.Quantity + delta, group.Properties));
+                groups.Add(new ItemGroupState(group.Quantity + delta, group.Properties, group.Name));
             }
             else
             {
-                groups.Add(NewGroup(delta, definition.CustomProperties));
+                groups.Add(NewGroup(delta, definition.CustomProperties, definition.Name));
             }
             return;
         }
@@ -522,18 +567,20 @@ public sealed class GameState : IGameStateView
                 }
             }
 
-            var matching = normalized.FindIndex(existing => SameProperties(existing.Properties, properties));
+            var name = group.Name;
+            var matching = normalized.FindIndex(existing => existing.Name == name
+                && SameProperties(existing.Properties, properties));
             if (matching >= 0)
                 normalized[matching].Quantity += group.Quantity;
             else
-                normalized.Add(new ItemGroupState(group.Quantity, properties));
+                normalized.Add(new ItemGroupState(group.Quantity, properties, name));
         }
         return normalized;
     }
 
     private static ItemGroupState NewGroup(ExactNumber quantity,
-        IReadOnlyDictionary<string, ItemPropertyValue> properties) =>
-        new(quantity, new Dictionary<string, ItemPropertyValue>(properties, StringComparer.Ordinal));
+        IReadOnlyDictionary<string, ItemPropertyValue> properties, string name) =>
+        new(quantity, new Dictionary<string, ItemPropertyValue>(properties, StringComparer.Ordinal), name);
 
     private static bool SameProperties(IReadOnlyDictionary<string, ItemPropertyValue> left,
         IReadOnlyDictionary<string, ItemPropertyValue> right) =>
@@ -555,10 +602,12 @@ public sealed class GameState : IGameStateView
         public Dictionary<ItemId, List<ItemGroupState>> ItemGroups { get; } = [];
     }
 
-    private sealed class ItemGroupState(ExactNumber quantity, Dictionary<string, ItemPropertyValue> properties)
+    private sealed class ItemGroupState(ExactNumber quantity, Dictionary<string, ItemPropertyValue> properties,
+        string name)
     {
         public ExactNumber Quantity { get; set; } = quantity;
         public Dictionary<string, ItemPropertyValue> Properties { get; } = properties;
-        public ItemGroupState Copy() => new(Quantity, new(Properties, StringComparer.Ordinal));
+        public string Name { get; set; } = name;
+        public ItemGroupState Copy() => new(Quantity, new(Properties, StringComparer.Ordinal), Name);
     }
 }

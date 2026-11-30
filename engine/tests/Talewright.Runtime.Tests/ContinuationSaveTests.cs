@@ -173,6 +173,29 @@ public sealed class ContinuationSaveTests
     }
 
     [Fact]
+    public void Held_group_names_survive_continuation_and_older_groups_default_to_definition_name()
+    {
+        var story = CompileGroupedItems();
+        var sword = new ItemId("sword");
+        var log = new EventLog(story.World, 42);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 3));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, sword, "worn sword"));
+        var checkpoint = CaptureCheckpoint(story, log);
+        var bytes = SaveCheckpoint(story, checkpoint);
+
+        var restored = StoryHistory.RestoreFromCheckpoint(story, bytes);
+
+        Assert.Collection(restored.State.GetItemGroups(EntityId.Player, sword),
+            group => Assert.Equal("worn sword", group.Name),
+            group => Assert.Equal("sword", group.Name));
+
+        checkpoint.Characters.Single(character => character.Id == "player")
+            .ItemGroups!.Single(item => item.Item == "sword").Groups[0].Name = null;
+        var legacy = StoryHistory.RestoreFromCheckpoint(story, SaveCheckpoint(story, checkpoint));
+        Assert.Equal("sword", legacy.State.GetItemGroups(EntityId.Player, sword)[0].Name);
+    }
+
+    [Fact]
     public void Updated_current_scene_is_reentered_once_with_its_new_text_choices_and_entry_effects()
     {
         var original = PlayToSquare(Compile(new()));

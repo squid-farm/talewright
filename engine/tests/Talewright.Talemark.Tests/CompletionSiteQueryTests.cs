@@ -68,6 +68,7 @@ public sealed class CompletionSiteQueryTests
         var site = Assert.Single(analysis.CompletionSitesAt(position));
 
         Assert.Contains("count", site.Keywords);
+        Assert.Contains("name", site.Keywords);
         Assert.Contains("color", site.Keywords);
         Assert.Contains("weight", site.Keywords);
         Assert.Contains("fragile", site.Keywords);

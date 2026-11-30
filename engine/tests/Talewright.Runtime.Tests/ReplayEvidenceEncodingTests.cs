@@ -41,6 +41,8 @@ public sealed class ReplayEvidenceEncodingTests
         { "item property changed", new ItemPropertyChanged(Player, new ItemId("sword"), "durability",
             ItemPropertyValueKind.Number, "90"),
             """["ItemPropertyChanged",{"character":{"value":"player"},"item":{"value":"sword"},"property":"durability","kind":0,"newValue":"90"}]""" },
+        { "item name changed", new ItemNameChanged(Player, new ItemId("sword"), "worn sword"),
+            """["ItemNameChanged",{"character":{"value":"player"},"item":{"value":"sword"},"newName":"worn sword"}]""" },
         { "item groups restored", new ItemGroupsRestored(Player, new ItemId("sword"),
             [new("2", [new("durability", ItemPropertyValueKind.Number, "90")])]),
             """["ItemGroupsRestored",{"character":{"value":"player"},"item":{"value":"sword"},"groups":[{"quantity":"2","properties":[{"key":"durability","kind":0,"value":"90"}]}]}]""" },

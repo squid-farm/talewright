@@ -79,7 +79,7 @@
                                         @GroupProperties(group.Snapshot)
                                     </th>
                                     <td>@GroupNumberInput(group)@Was(group.Enabled, group.Initial)</td>
-                                    <td></td>
+                                    <td>@GroupNameInput(group)@Was(group.NameEnabled, group.InitialName)</td>
                                 </tr>
                             }
                         }
@@ -223,6 +223,11 @@
         @<input class="state-number" aria-label="@($"Edit {field.Label}")" inputmode="numeric"
                 value="@field.Value" disabled="@Session.Current.IsEnded"
                 @oninput="args => field.Edit(args.Value?.ToString() ?? string.Empty)" />;
+
+    private RenderFragment GroupNameInput(SetupItemGroup field) =>
+        @<input type="text" aria-label="@($"Edit {field.NameLabel}")" value="@field.Name"
+                disabled="@Session.Current.IsEnded"
+                @oninput="args => field.EditName(args.Value?.ToString() ?? string.Empty)" />;
 
     private static string GroupProperties(Talewright.Core.State.ItemGroupSnapshot group) =>
         string.Join(", ", group.Properties.Select(property =>

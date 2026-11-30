@@ -102,7 +102,7 @@ public static class StateChanges
             return [];
 
         var groups = state.GetItemGroups(character, reference.Item);
-        var index = reference.FindGroup(groups);
+        var index = reference.FindGroup(groups, state.World.Items[reference.Item].Name);
         if (index < 0)
             return [];
         var requested = ExactNumber.FromInteger(quantity.ToInt32RoundedAwayFromZero());
@@ -145,6 +145,19 @@ public static class StateChanges
         var current = groups[0].Properties.GetValueOrDefault(property, declaredValue);
         return current == value ? [] :
             [new ItemPropertyChanged(character, item, snapshot.Key, snapshot.Kind, snapshot.Value)];
+    }
+
+    public static IEnumerable<GameEvent> SetItemName(IGameStateView state, EntityId character, ItemId item, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!state.World.Items.TryGetValue(item, out var definition))
+            throw new KeyNotFoundException($"Unknown item '{item}'.");
+        if (state.World.TalemarkVersion != 2 || definition.Divisible)
+            throw new InvalidOperationException($"Item '{item}' has no individual copies.");
+        var groups = state.GetItemGroups(character, item);
+        return groups.Count == 0 || string.Equals(groups[0].Name, name, StringComparison.Ordinal)
+            ? []
+            : [new ItemNameChanged(character, item, name)];
     }
 
     public static IEnumerable<GameEvent> SetStanding(IGameStateView state, FactionId faction, int value)

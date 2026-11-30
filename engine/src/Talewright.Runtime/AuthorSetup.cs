@@ -262,7 +262,7 @@ public sealed record AuthorSetup
             var groups = state.GetItemGroups(value.Character, value.Item).Select(group => new ItemGroupSnapshot(
                 group.Quantity.ToCanonicalString(),
                 Array.AsReadOnly(group.Properties.Select(property =>
-                    ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()))).ToArray();
+                    ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()), group.Name)).ToArray();
             yield return new($"inventory-groups:{value.Character}:{value.Item}",
                 System.Text.Json.JsonSerializer.Serialize(groups));
         }

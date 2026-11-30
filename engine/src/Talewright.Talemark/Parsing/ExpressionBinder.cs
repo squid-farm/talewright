@@ -152,11 +152,14 @@ internal sealed class ExpressionBinder
                 PronounRef pronoun => symbols.World.Characters[pronoun.Character].Pronouns.Agreement == GrammaticalNumber.Plural,
                 ItemNameRef item => item.Item is FixedItemOperand fixedItem
                     && symbols.World.Items[fixedItem.Item].NameAgreement == GrammaticalNumber.Plural,
+                InventoryItemNameRef item => item.Item is FixedItemOperand fixedItem
+                    && symbols.World.Items[fixedItem.Item].NameAgreement == GrammaticalNumber.Plural,
                 _ => false,
             };
             var substitution = new SubstitutionTemplate(value, modifiers, isPlural)
             {
-                UseItemGrammar = value is not ItemNameRef { Item: ResolvedItemOperand },
+                UseItemGrammar = value is not (ItemNameRef { Item: ResolvedItemOperand }
+                    or InventoryItemNameRef { Item: ResolvedItemOperand }),
             };
             return style == TextStyle.None ? substitution : new StyledTemplate(style, [substitution]);
         }
@@ -476,8 +479,11 @@ internal sealed class ExpressionBinder
 
     private Expr BindInventoryItemName(InventoryItemNameExpressionNode reference)
     {
-        _ = InventoryCharacter(reference.Character);
-        return new ItemNameRef(ItemValue(reference.Item, inventory: true));
+        var character = InventoryCharacter(reference.Character);
+        var item = ItemValue(reference.Item, inventory: true);
+        return _symbols.World.TalemarkVersion == 2
+            ? new InventoryItemNameRef(character, item)
+            : new ItemNameRef(item);
     }
 
     private PronounForm ParsePronounForm(string property, string? subMember, ReferenceExpressionNode reference)
@@ -725,9 +731,24 @@ internal sealed class ExpressionBinder
         var property = Text(effect.Property);
         if (property == ExpressionVocabulary.Name)
         {
-            Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                "Item display names are read-only.",
-                new ExpressionSpan(effect.Character.Start, effect.Property.End - effect.Character.Start));
+            var nameDefinition = _symbols.World.Items[item];
+            if (effect.Operator != AssignOp.Set)
+            {
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Text held item names support '{ExpressionVocabulary.Spelling(AssignOp.Set)}' only.",
+                    effect.Property);
+            }
+            RequireHeldItemProperty(nameDefinition, property, effect.Property);
+
+            var name = Bind(effect.Amount);
+            if (name.Type != ExprType.Text)
+            {
+                Fail(CompilerDiagnosticCodes.TypeMismatch,
+                    $"Item property '{property}' needs a text expression, not {Describe(name.Type)}.",
+                    TypeMismatchSpan(effect.Amount));
+            }
+
+            return new ChangeItemProperty(character, item, property, effect.Operator, name);
         }
 
         if (property == ExpressionVocabulary.Count)

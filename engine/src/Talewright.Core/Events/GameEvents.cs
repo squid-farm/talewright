@@ -35,6 +35,8 @@ public sealed record ExactItemsRemoved(EntityId Character, ItemId Item, string Q
 public sealed record ItemPropertyChanged(EntityId Character, ItemId Item, string Property,
     ItemPropertyValueKind Kind, string NewValue) : GameEvent;
 
+public sealed record ItemNameChanged(EntityId Character, ItemId Item, string NewName) : GameEvent;
+
 /// <summary>
 /// Replaces a character's held groups for an item: when rebuilding a continuation checkpoint, or after taking copies
 /// from a group that is not at the front.

@@ -162,10 +162,21 @@ public static class ExpressionEvaluator
         var state = context.State;
         if (expr is ItemNameRef itemName)
         {
-            var item = ResolveItemOperand(itemName.Item, context, out childTrace);
-            return item is { } itemNameId && state.World.Items.TryGetValue(itemNameId, out var definition)
-                ? Value.Of(definition.Name)
-                : Value.Of(string.Empty);
+            var reference = ResolveItemReference(itemName.Item, context, out childTrace);
+            return Value.Of(ItemName(reference, state));
+        }
+        if (expr is InventoryItemNameRef inventoryItemName)
+        {
+            var reference = ResolveItemReference(inventoryItemName.Item, context, out childTrace);
+            if (reference?.Resolve(state) is not { } item)
+                return Value.Of(string.Empty);
+            if (reference.Holder is { } holder)
+            {
+                var groups = state.GetItemGroups(holder, item);
+                var index = reference.FindGroup(groups, state.World.Items[item].Name);
+                return Value.Of(index >= 0 ? groups[index].Name : string.Empty);
+            }
+            return Value.Of(state.GetItemName(inventoryItemName.Character, item));
         }
         if (expr is HasItem hasItem)
             return Value.Of(HeldQuantity(hasItem.Character, hasItem.Item, context, out childTrace) > 0);
@@ -218,6 +229,17 @@ public static class ExpressionEvaluator
     private static ItemId? ResolveItemOperand(ItemOperand item, EvaluationContext context,
         out ExpressionTrace? trace) => ResolveItemReference(item, context, out trace)?.Resolve(context.State);
 
+    private static string ItemName(ItemReference? reference, IGameStateView state)
+    {
+        if (reference?.Resolve(state) is not { } item)
+            return string.Empty;
+        if (reference.Holder is not { } holder)
+            return state.World.Items[item].Name;
+        var groups = state.GetItemGroups(holder, item);
+        var index = reference.FindGroup(groups, state.World.Items[item].Name);
+        return index >= 0 ? groups[index].Name : string.Empty;
+    }
+
     private static ItemReference? ResolveItemReference(ItemOperand item, EvaluationContext context,
         out ExpressionTrace? trace)
     {
@@ -244,7 +266,7 @@ public static class ExpressionEvaluator
         if (reference.Holder != character)
             return ExactNumber.Zero;
         var groups = context.State.GetItemGroups(character, reference.Item);
-        var index = reference.FindGroup(groups);
+        var index = reference.FindGroup(groups, context.State.World.Items[reference.Item].Name);
         return index >= 0 ? groups[index].Quantity : ExactNumber.Zero;
     }
 
@@ -257,7 +279,8 @@ public static class ExpressionEvaluator
             if (reference.Holder is { } holder)
             {
                 var groups = state.GetItemGroups(holder, item);
-                groups[reference.FindGroup(groups)].Properties.TryGetValue(read.Property, out value);
+                groups[reference.FindGroup(groups, state.World.Items[item].Name)]
+                    .Properties.TryGetValue(read.Property, out value);
             }
             else
             {
