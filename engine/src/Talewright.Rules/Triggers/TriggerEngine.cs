@@ -41,6 +41,7 @@ public sealed class TriggerEngine
     private readonly NamedPredicateRegistry _predicates;
     private readonly Action<RuleDecision>? _observer;
     private readonly Func<SkillCheckExpr, Value>? _resolveSkillCheck;
+    private readonly Func<PlainTextTemplate, EvaluationContext, string>? _renderPlainText;
     private readonly HashSet<string> _currentlyTrue = [];
 
     /// <summary>Snapshot of rising-edge memory, without evaluating conditions again.</summary>
@@ -54,19 +55,23 @@ public sealed class TriggerEngine
 
     public TriggerEngine(IReadOnlyList<TriggerDefinition> triggers, NamedPredicateRegistry predicates,
         IGameStateView initialState, Action<RuleDecision>? observer, int? eventIndex = null,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck = null, IReadOnlyList<string>? edgeMemory = null)
-        : this(triggers, predicates, initialState, observer, eventIndex, resolveSkillCheck, edgeMemory, prime: true)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck = null, IReadOnlyList<string>? edgeMemory = null,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
+        : this(triggers, predicates, initialState, observer, eventIndex, resolveSkillCheck, edgeMemory,
+            renderPlainText, prime: true)
     {
     }
 
     private TriggerEngine(IReadOnlyList<TriggerDefinition> triggers, NamedPredicateRegistry predicates,
         IGameStateView initialState, Action<RuleDecision>? observer, int? eventIndex,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck, IReadOnlyList<string>? edgeMemory, bool prime)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck, IReadOnlyList<string>? edgeMemory,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText, bool prime)
     {
         _triggers = triggers;
         _predicates = predicates;
         _observer = observer;
         _resolveSkillCheck = resolveSkillCheck;
+        _renderPlainText = renderPlainText;
         if (prime)
         {
             Prime(initialState, eventIndex);
@@ -83,9 +88,10 @@ public sealed class TriggerEngine
         }
     }
 
-    internal TriggerEngine Fork(IGameStateView state, Func<SkillCheckExpr, Value>? resolveSkillCheck) =>
+    internal TriggerEngine Fork(IGameStateView state, Func<SkillCheckExpr, Value>? resolveSkillCheck,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null) =>
         new(_triggers, _predicates, state, _observer, eventIndex: null, resolveSkillCheck,
-            CaptureEdgeMemory(), prime: false);
+            CaptureEdgeMemory(), renderPlainText ?? _renderPlainText, prime: false);
 
     /// <summary>
     /// Records which conditions are already true so they do not fire immediately (e.g. after loading a save).
@@ -96,7 +102,7 @@ public sealed class TriggerEngine
     private void Prime(IGameStateView state, int? eventIndex)
     {
         _currentlyTrue.Clear();
-        var context = new EvaluationContext(state, _predicates);
+        var context = new EvaluationContext(state, _predicates) { RenderPlainText = _renderPlainText };
         foreach (var trigger in _triggers)
         {
             if (RuleObservation.Test(trigger.When, context, _observer is not null, out var trace))
@@ -128,7 +134,8 @@ public sealed class TriggerEngine
             foreach (var trigger in _triggers)
             {
                 var start = log.Events.Count;
-                var isTrue = RuleObservation.Test(trigger.When, new EvaluationContext(log.State, _predicates),
+                var isTrue = RuleObservation.Test(trigger.When,
+                    new EvaluationContext(log.State, _predicates) { RenderPlainText = _renderPlainText },
                     _observer is not null, out var trace);
                 var wasTrue = _currentlyTrue.Contains(trigger.Id);
                 if (!isTrue)
@@ -167,7 +174,8 @@ public sealed class TriggerEngine
                     };
                 }
 
-                EffectExecutor.ExecuteAll(trigger.Effects, log, _predicates, _resolveSkillCheck, observeExpression);
+                EffectExecutor.ExecuteAll(trigger.Effects, log, _predicates, _resolveSkillCheck, observeExpression,
+                    _renderPlainText);
                 if (_observer is { } observe && divisionsByZero is { } observedTraces)
                 {
                     foreach (var effectTrace in observedTraces)

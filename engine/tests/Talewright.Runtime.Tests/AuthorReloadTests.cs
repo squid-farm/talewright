@@ -926,6 +926,41 @@ public sealed class AuthorReloadTests
     }
 
     [Fact]
+    public void Custom_modifiers_inside_expression_strings_are_rejected_before_author_reload()
+    {
+        var calls = 0;
+        var modifiers = TextModifierRegistry.CreateDefault().Register(new DelegateTextModifier("upper", (text, _) =>
+        {
+            calls++;
+            return text;
+        }));
+        var options = new CompilerOptions { Modifiers = modifiers };
+        var yaml = Yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
+        var original = Compile(Tale, yaml, options);
+        var session = AuthorSession.Create(original, new("start"), seed: 42);
+        session.Reload(original);
+        var candidate = Compile(Tale.Replace("Old passage.",
+            """~ var:label = "{player:first-name#upper}" """), yaml, options);
+        var error = Assert.Throws<AuthorReloadException>(() => session.Reload(candidate));
+        Assert.Contains("custom text modifiers", error.Message);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Interpolated_expression_reloads_preserve_replayed_state()
+    {
+        var yaml = Yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
+        var tale = Tale.Replace("~ set flag:ready",
+            "~ set flag:ready\n~ var:label = \"Count: {var:count}\"");
+        var session = AuthorSession.Create(Compile(tale, yaml), new("start"), seed: 42);
+        session.Choose("c0");
+        var before = session.State.GetTextVariable(new("label"));
+        var updated = session.Reload(Compile(tale.Replace("Old passage.", "Updated."), yaml));
+        Assert.Equal(before, updated.State.GetTextVariable(new("label")));
+        Assert.Contains("Updated.", updated.Current.Document.ToPlainText());
+    }
+
+    [Fact]
     public void Engine_owned_builtin_modifiers_from_separate_registries_remain_reloadable()
     {
         var tale = Tale.Replace("~ set flag:ready", "~ set flag:ready\n{player:first-name#upper}");

@@ -1,5 +1,4 @@
 using System.Text;
-using Talewright.Narrative.Templates;
 using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
@@ -19,39 +18,6 @@ internal static class QuotedStringSyntax
         int UnclosedBraceOffset = -1, int NestingLimitOffset = -1);
 
     internal readonly record struct Unit(char Character, int Start, int End, bool Escaped, bool ClosingQuote);
-
-    internal static bool IsOneManyArgument(string text, int quote, int previousQuoteStart, int previousQuoteEnd)
-    {
-        var before = quote - 1;
-        while (before >= 0 && char.IsWhiteSpace(text[before]))
-            before--;
-        if (before >= 0 && text[before] == ExpressionVocabulary.ArgumentSeparator)
-        {
-            before--;
-            while (before >= 0 && char.IsWhiteSpace(text[before]))
-                before--;
-            return previousQuoteStart >= 0 && before + 1 == previousQuoteEnd &&
-                IsFirstOneManyArgument(text, previousQuoteStart);
-        }
-
-        return IsFirstOneManyArgument(text, quote);
-    }
-
-    private static bool IsFirstOneManyArgument(string text, int quote)
-    {
-        var before = quote - 1;
-        while (before >= 0 && char.IsWhiteSpace(text[before]))
-            before--;
-        if (before < 0 || text[before] != ExpressionVocabulary.OpenParen)
-            return false;
-        before--;
-        while (before >= 0 && char.IsWhiteSpace(text[before]))
-            before--;
-        var name = OneManyTextModifier.ModifierName;
-        var start = before - name.Length + 1;
-        return start > 0 && text[start - 1] == ExpressionVocabulary.ModifierMarker &&
-            text.AsSpan(start, name.Length).SequenceEqual(name);
-    }
 
     internal static Result Read(string text, int start, int end, ICollection<int>? positions = null,
         CancellationToken cancellationToken = default, int talemarkVersion = 1)
@@ -79,8 +45,6 @@ internal static class QuotedStringSyntax
         var braceDepth = 0;
         var maximumBraceDepth = 0;
         var nestingLimitOffset = -1;
-        var previousQuoteStart = -1;
-        var previousQuoteEnd = -1;
         var nextCancellationCheck = i;
         var workUnits = 0;
         positions?.Add(i);
@@ -100,12 +64,10 @@ internal static class QuotedStringSyntax
                 if (braceDepth == 0)
                     return new(i + 1, true, error, errorOffset, workUnits, NestingLimitOffset: nestingLimitOffset);
 
-                var nestedVersion = talemarkVersion == 2 &&
-                    IsOneManyArgument(text, i, previousQuoteStart, previousQuoteEnd) ? 2 : 1;
                 if (nestingDepth + braceDepth >= ExpressionSyntaxParser.MaximumNestingDepth)
                     return new(i, false, "Expression nesting limit exceeded.", i, workUnits,
                         interpolationStart, i);
-                var nested = Scan(text, i, end, talemarkVersion: nestedVersion, cancellationToken: cancellationToken,
+                var nested = Scan(text, i, end, talemarkVersion: talemarkVersion, cancellationToken: cancellationToken,
                     checkpoint: checkpoint, nestingDepth: nestingDepth + braceDepth);
                 workUnits += nested.WorkUnits;
                 if (nested.NestingLimitOffset >= 0)
@@ -127,8 +89,6 @@ internal static class QuotedStringSyntax
                         positions?.Add(raw + 1);
                     }
                 }
-                previousQuoteStart = i;
-                previousQuoteEnd = nested.End;
                 i = nested.End;
                 continue;
             }

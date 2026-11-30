@@ -1,5 +1,6 @@
 using Talewright.Core.Events;
 using Talewright.Narrative.Rendering;
+using Talewright.Narrative.Templates;
 using Talewright.Runtime.Saves;
 using Talewright.Talemark.Compilation;
 using Talewright.Testing;
@@ -8,6 +9,76 @@ namespace Talewright.Runtime.Tests;
 
 public class TextVariableTests
 {
+    [Fact]
+    public void Interpolated_expressions_keep_the_modifier_registered_when_compiled()
+    {
+        var modifiers = TextModifierRegistry.CreateDefault()
+            .Register(new DelegateTextModifier("custom", (_, _) => "original"));
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: modifiers, title: Modifiers, start: start, talemark: 2 }
+                characters: { player: { first-name: Ada } }
+                vars: { label: "" }
+                """,
+            ["main.tale"] = """
+                === start
+                ~ var:label = "{player:first-name#custom}"
+                {var:label}
+                -> END
+                """,
+        }), new CompilerOptions { Modifiers = modifiers });
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        modifiers.Register(new DelegateTextModifier("custom", (_, _) => "replacement"));
+        var history = new StoryHistory(result.Story!, 42);
+        Assert.Equal("original", history.State.GetTextVariable(new("label")));
+    }
+
+    [Fact]
+    public void Interpolated_text_effects_and_trigger_conditions_survive_replay_and_checkpoint()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: interpolated-text, title: Interpolated text, start: start, talemark: 2 }
+                characters: { player: { first-name: Ada } }
+                vars: { bullets: 3, label: "" }
+                flags: [label-ready]
+                triggers:
+                  - id: label-ready
+                    when: >-
+                      var:label == "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+                    do: set flag:label-ready
+                    once: true
+                """,
+            ["main.tale"] = """
+                === start
+                ~ var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+                {var:label}
+                * [Update] { var:bullets = 1; var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})" } -> next
+                === next
+                {var:label}
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var history = new StoryHistory(story, 42);
+        Assert.Equal("M16 (3 bullets)", history.State.GetTextVariable(new("label")));
+        Assert.True(history.State.GetFlag(new("label-ready")));
+        history.Choose("c0");
+        Assert.Equal("M16 (1 bullet)", history.State.GetTextVariable(new("label")));
+        var saved = history.Save();
+        var replay = StoryHistory.Restore(story, saved);
+        Assert.Equal(history.Events, replay.Events);
+        foreach (var restored in new[] { replay, StoryHistory.RestoreFromCheckpoint(story, saved) })
+        {
+            Assert.Equal("M16 (1 bullet)", restored.State.GetTextVariable(new("label")));
+            Assert.True(restored.State.GetFlag(new("label-ready")));
+            Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        }
+    }
+
     [Fact]
     public void One_many_argument_substitutions_survive_replay_and_checkpoint()
     {

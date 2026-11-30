@@ -1,4 +1,5 @@
 using Talewright.Narrative.Templates;
+using Talewright.Rules.Expressions;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Vocabulary;
 
@@ -62,19 +63,13 @@ internal static class PlainTextTemplateSyntax
     internal static int FindClose(string text, int open)
     {
         var depth = 1;
-        var previousQuoteStart = -1;
-        var previousQuoteEnd = -1;
         for (var index = open + 1; index < text.Length; index++)
         {
             if (text[index] == TextVocabulary.QuoteMark)
             {
-                var version = QuotedStringSyntax.IsOneManyArgument(text, index, previousQuoteStart, previousQuoteEnd)
-                    ? 2 : 1;
-                var quoted = QuotedStringSyntax.Scan(text, index, text.Length, talemarkVersion: version);
+                var quoted = QuotedStringSyntax.Scan(text, index, text.Length, talemarkVersion: 2);
                 if (!quoted.Closed)
                     return -1;
-                previousQuoteStart = index;
-                previousQuoteEnd = quoted.End;
                 index = quoted.End - 1;
             }
             else if (text[index] == SceneVocabulary.InlineOpen)
@@ -85,4 +80,32 @@ internal static class PlainTextTemplateSyntax
 
         return -1;
     }
+
+    internal static PlainTextTemplate ToExpressionTemplate(IReadOnlyList<TemplateInline> inlines) =>
+        new(inlines.Select(inline => inline switch
+        {
+            TextTemplate literal => (PlainTextPart)new PlainTextLiteralPart(literal.Text),
+            SubstitutionTemplate substitution => new PlainTextSubstitutionPart(substitution.Value,
+                substitution.Modifiers.Select(ToPlainModifier).ToArray(), substitution.IsPlural,
+                substitution.UseItemGrammar),
+            _ => throw new InvalidOperationException("Unsupported plain-text template content."),
+        }).ToArray());
+
+    internal static bool UsesCustomModifiers(PlainTextTemplate template) =>
+        template.Parts.OfType<PlainTextSubstitutionPart>().Any(part =>
+            part.Modifiers.Any(modifier => !modifier.IsBuiltIn ||
+                modifier.Singular is { } singular && UsesCustomModifiers(singular) ||
+                modifier.Plural is { } plural && UsesCustomModifiers(plural)));
+
+    private static PlainTextModifier ToPlainModifier(ITextModifier modifier) => modifier switch
+    {
+        OneManyTextModifier { SingularTemplate: { } singular, PluralTemplate: { } plural } =>
+            new(OneManyTextModifier.ModifierName, ToExpressionTemplate(singular), ToExpressionTemplate(plural),
+                IsBuiltIn: true),
+        OneManyTextModifier selector =>
+            new(OneManyTextModifier.ModifierName,
+                new PlainTextTemplate([new PlainTextLiteralPart(selector.Singular)]),
+                new PlainTextTemplate([new PlainTextLiteralPart(selector.Plural)]), IsBuiltIn: true),
+        _ => new PlainTextModifier(modifier.Name, IsBuiltIn: TextModifierRegistry.IsBuiltIn(modifier)),
+    };
 }

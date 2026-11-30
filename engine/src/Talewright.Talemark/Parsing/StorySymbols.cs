@@ -31,4 +31,5 @@ internal sealed class StorySymbols
     public required IReadOnlySet<SceneId> Scenes { get; init; }
     public required NamedPredicateRegistry Predicates { get; init; }
     public required TextModifierRegistry Modifiers { get; init; }
+    public bool UsesCustomInterpolatedModifiers { get; set; }
 }

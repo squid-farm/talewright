@@ -239,6 +239,8 @@ public static class StoryCompiler
             Triggers = triggers,
             TriggerSources = triggerSources,
             Predicates = options.Predicates,
+            Modifiers = options.Modifiers.Snapshot(),
+            UsesCustomInterpolatedModifiers = symbols.UsesCustomInterpolatedModifiers,
             Reachability = reachability,
             ReplayIdentities = replayIdentities,
         };

@@ -387,6 +387,10 @@ internal static class ChoiceReplayIdentity
                 writer.WriteStringValue("text");
                 writer.WriteStringValue(value.Value);
                 break;
+            case InterpolatedTextExpr value:
+                writer.WriteStringValue("interpolated-text");
+                WritePlainTextTemplate(writer, value.Template);
+                break;
             case TierLiteral value:
                 writer.WriteStringValue(ExpressionVocabulary.Tier);
                 writer.WriteStringValue(value.Tier.Id);
@@ -517,6 +521,48 @@ internal static class ChoiceReplayIdentity
                 break;
             default:
                 throw new NotSupportedException($"Unknown choice expression '{expression.GetType().Name}'.");
+        }
+        writer.WriteEndArray();
+    }
+
+    private static void WritePlainTextTemplate(Utf8JsonWriter writer, PlainTextTemplate template)
+    {
+        writer.WriteStartArray();
+        foreach (var part in template.Parts)
+        {
+            writer.WriteStartArray();
+            switch (part)
+            {
+                case PlainTextLiteralPart literal:
+                    writer.WriteStringValue("literal");
+                    writer.WriteStringValue(literal.Text);
+                    break;
+                case PlainTextSubstitutionPart substitution:
+                    writer.WriteStringValue("substitution");
+                    WriteExpr(writer, substitution.Value);
+                    writer.WriteBooleanValue(substitution.IsPlural);
+                    writer.WriteBooleanValue(substitution.UseItemGrammar);
+                    writer.WriteStartArray();
+                    foreach (var modifier in substitution.Modifiers)
+                    {
+                        writer.WriteStartArray();
+                        writer.WriteStringValue(modifier.Name);
+                        if (modifier.Singular is null)
+                            writer.WriteNullValue();
+                        else
+                            WritePlainTextTemplate(writer, modifier.Singular);
+                        if (modifier.Plural is null)
+                            writer.WriteNullValue();
+                        else
+                            WritePlainTextTemplate(writer, modifier.Plural);
+                        writer.WriteEndArray();
+                    }
+                    writer.WriteEndArray();
+                    break;
+                default:
+                    throw new NotSupportedException($"Unknown plain-text template part '{part.GetType().Name}'.");
+            }
+            writer.WriteEndArray();
         }
         writer.WriteEndArray();
     }

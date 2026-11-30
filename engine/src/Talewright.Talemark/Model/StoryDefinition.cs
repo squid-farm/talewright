@@ -3,6 +3,8 @@ using Talewright.Core.Identity;
 using Talewright.Core.Randomness;
 using Talewright.Core.State;
 using Talewright.Core.World;
+using Talewright.Narrative.Grammar;
+using Talewright.Narrative.Rendering;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Checks;
 using Talewright.Rules.Effects;
@@ -53,6 +55,12 @@ public sealed class StoryDefinition
     /// <summary>Predicates referenced by <c>@Name</c> expressions; the runtime evaluates with the same registry.</summary>
     public required NamedPredicateRegistry Predicates { get; init; }
 
+    /// <summary>Text modifiers used by compiled substitutions and interpolated expression strings.</summary>
+    public TextModifierRegistry Modifiers { get; init; } = TextModifierRegistry.CreateDefault();
+
+    /// <summary>Whether interpolated expressions use project-defined text modifiers.</summary>
+    public bool UsesCustomInterpolatedModifiers { get; init; }
+
     /// <summary>Whether a declared stat is currently visible to the player.</summary>
     public bool IsStatVisible(StatId stat, IGameStateView state)
     {
@@ -67,8 +75,11 @@ public sealed class StoryDefinition
             return false;
         }
 
-        return !CharacterSheet.StatRules.TryGetValue(stat, out var condition)
-            || ExpressionEvaluator.IsTrue(condition, new EvaluationContext(state, Predicates));
+        if (!CharacterSheet.StatRules.TryGetValue(stat, out var condition))
+            return true;
+        var renderer = new TemplateRenderer(EnglishGrammar.Instance, Predicates, Modifiers);
+        return ExpressionEvaluator.IsTrue(condition,
+            renderer.WithPlainTextRenderer(new EvaluationContext(state, Predicates)));
     }
 
     /// <summary>Creation options visible before selection, presets, or story effects are applied.</summary>

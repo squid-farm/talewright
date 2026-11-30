@@ -110,7 +110,7 @@ public sealed class StoryCondition
             _ => ExpressionFormatter.Format(parts.Skip(1).Aggregate(parts[0],
                 (combined, part) => new BinaryExpr(BinaryOp.And, combined, part))),
         };
-        return new StoryCondition(parts.Select(ExpressionFormatter.Format).ToArray(), text, reads.ToArray());
+        return new StoryCondition(parts.Select(part => ExpressionFormatter.Format(part)).ToArray(), text, reads.ToArray());
     }
 
     private static void AddReads(Expr expression, List<StoryStateRead> reads, HashSet<StoryStateRead> seen)
@@ -122,6 +122,9 @@ public sealed class StoryCondition
             switch (current)
             {
                 case NumberLiteral or BoolLiteral or TextLiteral or TierLiteral:
+                    continue;
+                case InterpolatedTextExpr interpolated:
+                    PushPlainTextExpressions(interpolated.Template, pending);
                     continue;
                 case SkillCheckExpr value:
                     var checkRead = new StoryStateRead(StoryStateReadKind.SkillCheck,
@@ -179,6 +182,21 @@ public sealed class StoryCondition
                 pending.Push(comparisonOperand.Expression);
             else if (current is ItemReferencePropertyRef { Item: ResolvedItemOperand propertyOperand })
                 pending.Push(propertyOperand.Expression);
+        }
+
+        static void PushPlainTextExpressions(PlainTextTemplate template, Stack<Expr> pending)
+        {
+            foreach (var part in template.Parts.OfType<PlainTextSubstitutionPart>())
+            {
+                pending.Push(part.Value);
+                foreach (var modifier in part.Modifiers)
+                {
+                    if (modifier.Singular is { } singular)
+                        PushPlainTextExpressions(singular, pending);
+                    if (modifier.Plural is { } plural)
+                        PushPlainTextExpressions(plural, pending);
+                }
+            }
         }
     }
 

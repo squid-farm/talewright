@@ -103,6 +103,23 @@ public sealed record TextLiteral(string Value) : Expr
     public override ExprType Type => ExprType.Text;
 }
 
+public sealed record PlainTextTemplate(IReadOnlyList<PlainTextPart> Parts);
+
+public abstract record PlainTextPart;
+
+public sealed record PlainTextLiteralPart(string Text) : PlainTextPart;
+
+public sealed record PlainTextSubstitutionPart(Expr Value, IReadOnlyList<PlainTextModifier> Modifiers,
+    bool IsPlural, bool UseItemGrammar) : PlainTextPart;
+
+public sealed record PlainTextModifier(string Name, PlainTextTemplate? Singular = null,
+    PlainTextTemplate? Plural = null, bool IsBuiltIn = false);
+
+public sealed record InterpolatedTextExpr(PlainTextTemplate Template) : Expr
+{
+    public override ExprType Type => ExprType.Text;
+}
+
 public sealed record TierLiteral(ReputationTier Tier) : Expr
 {
     public override ExprType Type => ExprType.Tier;

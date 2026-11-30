@@ -155,10 +155,10 @@ public sealed class StorySession : IStorySession
         _observer = observer;
         _beforeEntry = beforeEntry;
         _afterEntry = afterEntry;
-        _triggers = triggerEngine?.Fork(_log.State, ResolveTriggerSkillCheck)
+        var renderer = new TemplateRenderer(grammar ?? new EnglishGrammar(), story.Predicates, story.Modifiers);
+        _triggers = triggerEngine?.Fork(_log.State, ResolveTriggerSkillCheck, renderer.RenderPlainText)
             ?? new TriggerEngine(story.Triggers, story.Predicates, _log.State, observer,
-                _log.Events.Count, ResolveTriggerSkillCheck, triggerEdges);
-        var renderer = new TemplateRenderer(grammar ?? new EnglishGrammar(), story.Predicates);
+                _log.Events.Count, ResolveTriggerSkillCheck, triggerEdges, renderer.RenderPlainText);
         _executor = new SceneExecutor(story, _log, renderer, AfterBatch, observer, _captureEntry, MakeChoice, NotesSince);
     }
 

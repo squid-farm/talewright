@@ -143,4 +143,13 @@ public sealed class TextModifierRegistry
     public bool TryGet(string name, out ITextModifier modifier) => _modifiers.TryGetValue(name, out modifier!);
 
     public IEnumerable<string> Names => _modifiers.Keys;
+
+    /// <summary>Copies the registrations while retaining the registered modifier instances.</summary>
+    public TextModifierRegistry Snapshot()
+    {
+        var snapshot = new TextModifierRegistry();
+        foreach (var modifier in _modifiers.Values)
+            snapshot.Register(modifier);
+        return snapshot;
+    }
 }

@@ -1192,20 +1192,24 @@ Talemark expression strings decode `\"` and `\\` exactly once:
 ```tale
 ~ var:nickname = "Joel \"big buck\" Bennet"
 ~ var:path = "C:\\stories"
+~ var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+~ player:inventory:m16:name = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+{if var:label == "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"}Loaded.{/if}
 ```
 
-Those values contain ordinary quotes and a single backslash. Spell every literal backslash
-as `\\`. Other escapes such as `\n` are errors;
-this does not change YAML quoting or ordinary dialogue. Punctuation inside the quotes,
-including braces, commas and `#`, remains text. See the
+The first two values contain ordinary quotes and a single backslash. In the interpolated examples,
+the substitutions are evaluated when the expression is evaluated; `#one-many` chooses its first
+argument only for the value 1. Use `\{` and `\}` for literal braces inside a Talemark 2 expression
+string or `#one-many` argument. A Talemark 2 quoted string with no substitutions remains a
+literal `Text` value. These interpolations produce plain text: `#bold`, `#italic` and
+`{image(...)}` are compile errors inside them. Other escapes such as `\n` are errors; this does not
+change YAML quoting or ordinary dialogue. Image paths do not interpolate. See the
 [operator registry](talemark-operators.md#reader-text-quotes-and-escapes) and runnable
 [TextVariables example](../../examples/TextVariables).
 
 In Talemark 2, `#one-many` arguments can also contain plain-text substitutions:
-`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Write `\{` and `\}`
-for literal braces. Formatting manipulators and images are not allowed inside the arguments.
-Talemark 1 arguments remain literal. Expression strings remain literal in both versions;
-expression-string substitutions are tracked in [#903](https://github.com/squid-farm/talewright/issues/903).
+`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Talemark 1 expression
+strings and `#one-many` arguments remain literal.
 
 Separate effects with `;` on a `~` line or inside a choice/outcome's `{ }`.
 Triggers and leveling settle after the whole batch, before the next line. For example,

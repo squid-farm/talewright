@@ -59,29 +59,32 @@ public static class EffectExecutor
 {
     public static void ExecuteAll(IEnumerable<Effect> effects, EventLog log, NamedPredicateRegistry predicates,
         Func<SkillCheckExpr, Value>? resolveSkillCheck = null) =>
-        ExecuteAll(effects, log, predicates, resolveSkillCheck, observeExpression: null);
+        ExecuteAll(effects, log, predicates, resolveSkillCheck, observeExpression: null, renderPlainText: null);
 
     public static void ExecuteAll(IEnumerable<Effect> effects, EventLog log, NamedPredicateRegistry predicates,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
     {
         foreach (var effect in effects)
         {
-            Execute(effect, log, predicates, resolveSkillCheck, observeExpression);
+            Execute(effect, log, predicates, resolveSkillCheck, observeExpression, renderPlainText);
         }
     }
 
     public static void Execute(Effect effect, EventLog log, NamedPredicateRegistry predicates,
         Func<SkillCheckExpr, Value>? resolveSkillCheck = null) =>
-        Execute(effect, log, predicates, resolveSkillCheck, observeExpression: null);
+        Execute(effect, log, predicates, resolveSkillCheck, observeExpression: null, renderPlainText: null);
 
     public static void Execute(Effect effect, EventLog log, NamedPredicateRegistry predicates,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
     {
         var state = log.State;
         var context = new EvaluationContext(state, predicates)
         {
             ResolveSkillCheck = resolveSkillCheck,
             Trace = observeExpression,
+            RenderPlainText = renderPlainText,
         };
         var integerArithmetic = state.World.TalemarkVersion == 1;
         ExactNumber Eval(Expr e) => ExpressionEvaluator.EvaluateExactNumber(e, context);

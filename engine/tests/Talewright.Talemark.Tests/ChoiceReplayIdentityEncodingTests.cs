@@ -58,6 +58,10 @@ public sealed class ChoiceReplayIdentityEncodingTests
             """["number","1/4"]""" },
         { "bool", new BoolLiteral(false), """["bool",false]""" },
         { "escaped text", new TextLiteral("Joel \"big\" <&>"), """["text","Joel \u0022big\u0022 \u003C\u0026\u003E"]""" },
+        { "interpolated text", new InterpolatedTextExpr(new PlainTextTemplate([
+            new PlainTextLiteralPart("Hi "),
+            new PlainTextSubstitutionPart(new VarRef(Gold), [], false, false),
+        ])), """["interpolated-text",[["literal","Hi "],["substitution",["variable-ref","gold"],false,false,[]]]]""" },
         { "tier", new TierLiteral(new ReputationTier("trusted", "Trusted", 10)), """["tier","trusted"]""" },
         { "stat", new StatRef(Player, Hp), """["stat-ref","player","hp"]""" },
         { "standing", new StandingRef(Guild), """["standing-ref","guild"]""" },
