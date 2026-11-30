@@ -73,10 +73,13 @@ public sealed class TemplateRenderer
             ResolveSkillCheck = resolveSkillCheck,
         };
 
-    public EvaluationContext WithPlainTextRenderer(EvaluationContext context) =>
-        ReferenceEquals(context.Predicates, _predicates)
+    public EvaluationContext WithPlainTextRenderer(EvaluationContext context)
+    {
+        var predicates = context.Predicates.WithPlainTextRenderer(_plainTextRenderer);
+        return ReferenceEquals(context.Predicates, predicates)
             ? context
-            : context with { Predicates = _predicates };
+            : context with { Predicates = predicates };
+    }
 
     public string RenderPlainText(PlainTextTemplate template, EvaluationContext context)
     {
