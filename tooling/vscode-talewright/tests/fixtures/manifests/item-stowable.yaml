@@ -1,6 +1,6 @@
 game:
-  id: item-properties-reserved-key
-  title: Reserved item property key
+  id: item-stowable
+  title: Non-stowable item
   start: beginning
   talemark: 1
 characters:

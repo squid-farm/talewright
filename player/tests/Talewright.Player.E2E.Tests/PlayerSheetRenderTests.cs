@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
+using Talewright.Core.Identity;
+using Talewright.Core.State;
 using Talewright.Player.Components;
 using Talewright.Player.Preferences;
 using Talewright.Talemark.Model;
@@ -79,6 +81,66 @@ public sealed class PlayerSheetRenderTests
         Assert.Contains("Credits", sheet);
         Assert.Contains("0.5", sheet);
         Assert.DoesNotContain("Nothing.", sheet);
+    }
+
+    [Theory]
+    [InlineData("player")]
+    [InlineData("guide")]
+    public async Task Sheet_filters_non_stowable_items_for_each_character(string character)
+    {
+        var story = new StoryFixture("stowable-items", """
+            game: { id: stowable-items, title: Inventory, talemark: 2, start: start }
+            items:
+              ship: { name: Ebon Hawk, stowable: false }
+              hidden-credits: { name: Hidden credits, divisible: true, stowable: false }
+              credits: { name: Visible credits, divisible: true }
+            characters:
+              player: { first-name: Alex, inventory: { ship: 1, hidden-credits: .25, credits: .5 } }
+              guide: { first-name: Bea, inventory: { ship: 1, hidden-credits: .25, credits: .5 } }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var state = new EventLog(story.World, 42).State;
+        var html = await RenderSheetAsync(story, state, new EntityId(character));
+
+        Assert.Contains("Visible credits", html);
+        Assert.Contains("0.5", html);
+        Assert.DoesNotContain("Ebon Hawk", html);
+        Assert.DoesNotContain("Hidden credits", html);
+    }
+
+    [Theory]
+    [InlineData("player")]
+    [InlineData("guide")]
+    public async Task Only_non_stowable_items_hide_inventory_and_empty_sheet(string character)
+    {
+        var story = new StoryFixture("hidden-inventory", """
+            game: { id: hidden-inventory, title: Inventory, talemark: 2, start: start }
+            items: { ship: { name: Ebon Hawk, stowable: false } }
+            characters:
+              player: { first-name: Alex, inventory: [ship] }
+              guide: { first-name: Bea, inventory: [ship] }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var state = new EventLog(story.World, 42).State;
+        var characterId = new EntityId(character);
+        Assert.False(CharacterSheet.HasSections(story, state, characterId));
+        var html = await RenderPlayerAsync(story);
+        Assert.DoesNotContain("aria-label=\"Character sheet\"", html);
+        Assert.Contains("tw-columns--full", html);
+        Assert.DoesNotContain("<h3>Inventory</h3>", await RenderSheetAsync(story, state, characterId));
+    }
+
+    [Fact]
+    public async Task Only_non_stowable_items_leave_other_sheet_sections_visible()
+    {
+        var story = new StoryFixture("hidden-inventory-stats", """
+            game: { id: hidden-inventory-stats, title: Inventory, talemark: 2, start: start, ruleset: rpg }
+            items: { ship: { name: Ebon Hawk, stowable: false, modifiers: { hp: 2 } } }
+            characters: { player: { first-name: Alex, stats: { hp: 10 }, inventory: [ship] } }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var html = SheetHtml(await RenderPlayerAsync(story));
+        Assert.Contains("<h3>Resources</h3>", html);
+        Assert.Contains("Base 10", html);
+        Assert.DoesNotContain("<h3>Inventory</h3>", html);
+        Assert.DoesNotContain("Ebon Hawk", html);
     }
 
     [Fact]
@@ -204,6 +266,22 @@ public sealed class PlayerSheetRenderTests
             });
             var component = await renderer.RenderComponentAsync<StoryPlayer>(parameters);
             return component.ToHtmlString();
+        });
+    }
+
+    private static async Task<string> RenderSheetAsync(StoryDefinition story, IGameStateView state, EntityId character)
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CharacterSheet.Story)] = story,
+                [nameof(CharacterSheet.State)] = state,
+                [nameof(CharacterSheet.CharacterId)] = character,
+            });
+            return (await renderer.RenderComponentAsync<CharacterSheet>(parameters)).ToHtmlString();
         });
     }
 

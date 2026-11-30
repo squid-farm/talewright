@@ -169,6 +169,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             var nameAgreement = GrammaticalNumber.Singular;
             var uncountable = false;
             var divisible = false;
+            var stowable = true;
             var customProperties = new Dictionary<string, ItemPropertyValue>(StringComparer.Ordinal);
             if (value is YamlMappingNode body)
             {
@@ -178,14 +179,6 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                     {
                         _yaml.Diagnostics.Error(CompilerDiagnosticCodes.UnknownConfigurationKey,
                             "Configuration keys must be scalar values. Expected item engine keys or custom property names.",
-                            _yaml.At(propertyKey));
-                        continue;
-                    }
-
-                    if (propertyName == ManifestVocabulary.Stowable)
-                    {
-                        _yaml.Diagnostics.Error(CompilerDiagnosticCodes.UnknownConfigurationKey,
-                            $"Unknown key '{propertyName}'. This engine setting is not supported yet.",
                             _yaml.At(propertyKey));
                         continue;
                     }
@@ -215,6 +208,8 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                     uncountable = _yaml.Boolean(mass, ManifestVocabulary.Uncountable, false);
                 if (Get(body, ManifestVocabulary.Divisible) is { } division)
                     divisible = _yaml.Boolean(division, ManifestVocabulary.Divisible, false);
+                if (Get(body, ManifestVocabulary.Stowable) is { } storage)
+                    stowable = _yaml.Boolean(storage, ManifestVocabulary.Stowable, true);
             }
             else if (Scalar(value) is { Length: > 0 } shortName)
             {
@@ -222,7 +217,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             }
 
             items[id] = new ItemDefinition(id, name, modifiers, nameAgreement, uncountable, divisible)
-                { ExactModifiers = exactModifiers, CustomProperties = customProperties };
+                { Stowable = stowable, ExactModifiers = exactModifiers, CustomProperties = customProperties };
         }
 
         return items;

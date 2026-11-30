@@ -547,10 +547,6 @@
         "$ref": "#/definitions/identifier",
         "description": "Engine and custom property keys use the shared identifier rules."
       },
-      "not": {
-        "required": ["stowable"],
-        "description": "stowable is reserved for an engine setting that is not supported yet."
-      },
       "properties": {
         "name": {
           "type": "string",
@@ -573,8 +569,9 @@
           "description": "In Talemark 2, retain exact fractional quantities. Independent of name agreement and uncountable."
         },
         "stowable": {
-          "type": "boolean",
-          "description": "Reserved engine key; not supported yet."
+          "$ref": "#/definitions/booleanScalar",
+          "default": true,
+          "description": "Whether the item appears in the character sheet inventory list. Ownership and modifiers are unchanged."
         },
         "modifiers": {
           "$ref": "#/definitions/statMap",

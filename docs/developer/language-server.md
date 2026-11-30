@@ -128,8 +128,7 @@ results or CLI validation and lint output.
 
 Custom item keys within one or two Damerau-Levenshtein edits of an engine item
 setting remain valid custom properties but receive a non-blocking Hint and a
-quick fix to the engine spelling. `stowable` is reserved but unsupported, so
-choosing that spelling still produces a configuration error.
+quick fix to the engine spelling.
 
 ### Semantic completion
 

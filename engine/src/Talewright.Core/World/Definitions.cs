@@ -39,6 +39,9 @@ public sealed record ItemDefinition(
     bool Uncountable = false,
     bool Divisible = false)
 {
+    /// <summary>Whether this item appears in the character sheet inventory list.</summary>
+    public bool Stowable { get; init; } = true;
+
     /// <summary>Exact modifiers override matching entries in <see cref="Modifiers"/>.</summary>
     public IReadOnlyDictionary<StatId, ExactNumber>? ExactModifiers { get; init; }
 

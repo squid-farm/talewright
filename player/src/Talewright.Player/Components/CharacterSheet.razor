@@ -38,7 +38,7 @@
 
     @if (ShowsInventory)
     {
-        var inventory = State.GetExactInventory(CharacterId).ToList();
+        var inventory = State.GetExactInventory(CharacterId).Where(entry => IsStowable(State, entry.Key)).ToList();
         <h3>Inventory</h3>
         @if (inventory.Count == 0)
         {
@@ -84,7 +84,7 @@
     /// <summary>Whether a sheet for <paramref name="character"/> has any section to show.</summary>
     public static bool HasSections(StoryDefinition story, IGameStateView state, EntityId character) =>
         story.World.Ruleset.Stats.Any(stat => story.IsStatVisible(stat.Id, state))
-        || story.CharacterSheet.Inventory && story.World.Items.Count > 0
+        || ShowsInventoryFor(story, state, character)
         || story.CharacterSheet.Standing && character == EntityId.Player && story.World.Factions.Count > 0;
 
     private bool ShowsStats => VisibleStats.Any();
@@ -92,7 +92,18 @@
     private IEnumerable<StatDefinition> VisibleStats =>
         Ruleset.Stats.Where(stat => Story.IsStatVisible(stat.Id, State));
 
-    private bool ShowsInventory => Story.CharacterSheet.Inventory && State.World.Items.Count > 0;
+    private bool ShowsInventory => ShowsInventoryFor(Story, State, CharacterId);
+
+    private static bool ShowsInventoryFor(StoryDefinition story, IGameStateView state, EntityId character)
+    {
+        if (!story.CharacterSheet.Inventory || state.World.Items.Count == 0)
+            return false;
+        var inventory = state.GetExactInventory(character).ToList();
+        return inventory.Count == 0 || inventory.Any(entry => IsStowable(state, entry.Key));
+    }
+
+    private static bool IsStowable(IGameStateView state, ItemId item) =>
+        !state.World.Items.TryGetValue(item, out var definition) || definition.Stowable;
 
     private bool ShowsStanding => Story.CharacterSheet.Standing
         && CharacterId == EntityId.Player && State.World.Factions.Count > 0;
