@@ -69,6 +69,50 @@ public sealed class HeldItemPropertySaveTests
     }
 
     [Fact]
+    public void Divisible_tally_properties_and_fractional_quantity_survive_history_save_load_and_replay()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: divisible-water, title: Water, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items:
+                  water: {name: water, divisible: true, contaminated: false, taste: clear}
+                """,
+            ["main.tale"] = """
+                === start
+                ~ give player water 1.5
+                ~ player:inventory:water:contaminated = true
+                ~ player:inventory:water:taste = "murky"
+                ~ player:inventory:water:name = "murky water"
+                ~ give player water 0.5
+                * [Continue] -> next
+                === next
+                Ready.
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var story = result.Story!;
+        var original = new StoryHistory(story, 42);
+        var bytes = original.Save();
+        var restored = StoryHistory.Restore(story, bytes);
+        var replayed = StoryHistory.Restore(story, restored.Save());
+
+        foreach (var history in new[] { original, restored, replayed })
+        {
+            var group = Assert.Single(history.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+            Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+            Assert.Equal("murky water", group.Name);
+            Assert.Equal(new ItemPropertyValue.Boolean(true), group.Properties["contaminated"]);
+            Assert.Equal(new ItemPropertyValue.Text("murky"), group.Properties["taste"]);
+        }
+        Assert.Equal(original.Events, restored.Events);
+        Assert.Equal(original.Events, replayed.Events);
+    }
+
+    [Fact]
     public void Item_variables_survive_save_load_replay_and_subsequent_crafting()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

@@ -729,7 +729,7 @@ public sealed class AuthorReloadTests
         var sword = change switch
         {
             "removed-item" => "",
-            "divisible" => "sword: {divisible: true}",
+            "divisible" => "sword: {divisible: true, sharpness: 5}",
             "removed-property" => "sword: {}",
             "retyped-property" => "sword: {sharpness: keen}",
             _ => "sword: {sharpness: 5}",
@@ -756,7 +756,8 @@ public sealed class AuthorReloadTests
         var setup = original.Checkpoint!.ContinueInPlace(candidate).Setup;
 
         setup.Validate(candidate);
-        Assert.Equal(change == "unchanged", setup.ItemGroups.Any(value => value.Item == new ItemId("sword")));
+        Assert.Equal(change is "unchanged" or "divisible",
+            setup.ItemGroups.Any(value => value.Item == new ItemId("sword")));
         Assert.Equal(version == 2, setup.ItemGroups.Any(value => value.Item == new ItemId("shield")));
     }
 

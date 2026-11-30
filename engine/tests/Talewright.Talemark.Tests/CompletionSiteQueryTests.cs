@@ -19,6 +19,7 @@ public sealed class CompletionSiteQueryTests
             pronouns: she
         items:
           lantern: { name: lantern, color: blue, weight: 1.25, fragile: false }
+          water: { name: water, divisible: true, purity: 1, clear: true }
         flags: [met]
         vars: { gold: 3 }
         triggers:
@@ -83,6 +84,19 @@ public sealed class CompletionSiteQueryTests
         Assert.Contains("weight", numericSite.Keywords);
         Assert.DoesNotContain("color", numericSite.Keywords);
         Assert.DoesNotContain("fragile", numericSite.Keywords);
+    }
+
+    [Fact]
+    public void Divisible_item_property_completions_include_declared_keys()
+    {
+        var version2Manifest = Manifest.Replace("start: start", "start: start\n  talemark: 2", StringComparison.Ordinal);
+        var (analysis, position) = Analyze("=== start\n{player:inventory:water:|}\n-> END",
+            manifest: version2Manifest);
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+
+        Assert.Contains("purity", site.Keywords);
+        Assert.Contains("clear", site.Keywords);
+        Assert.Contains("name", site.Keywords);
     }
 
     [Theory]

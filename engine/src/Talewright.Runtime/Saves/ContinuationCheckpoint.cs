@@ -111,7 +111,7 @@ internal sealed class ContinuationCheckpoint
                     var total = ExactNumber.Zero;
                     foreach (var group in item.Groups)
                     {
-                        if (group is null || !IsPositiveInteger(group.Quantity) || group.Properties is null)
+                        if (group is null || !IsPositiveQuantity(group.Quantity) || group.Properties is null)
                             throw new InvalidDataException(SaveFormat.MalformedMessage);
                         var propertyIds = new HashSet<string>(StringComparer.Ordinal);
                         foreach (var property in group.Properties)
@@ -185,9 +185,13 @@ internal sealed class ContinuationCheckpoint
         value.Length > 0 && value.All(c => char.IsAsciiDigit(c) || c is '-' or '/')
         && ExactNumber.TryParse(value, out var number) && number.ToCanonicalString() == value;
 
-    private static bool IsPositiveInteger(string value) =>
+    private static bool IsPositiveQuantity(string value) =>
         IsCanonical(value) && ExactNumber.TryParse(value, out var number)
-        && number > ExactNumber.Zero && number.Denominator.IsOne;
+        && number > ExactNumber.Zero;
+
+    private static bool IsPositiveInteger(string value) =>
+        IsPositiveQuantity(value) && ExactNumber.TryParse(value, out var number)
+        && number.Denominator.IsOne;
 
     private static bool IsValidProperty(ItemPropertyPayload property) => property.Kind switch
     {
@@ -260,7 +264,7 @@ internal sealed class ContinuationCheckpoint
                         ? new NamedValuePayload(item.Key.Value, item.Value)
                         : new NamedValuePayload(item.Key.Value, item.Value.ToInt32RoundedAwayFromZero())).ToList(),
                 ItemGroups = world.TalemarkVersion == 2
-                    ? world.Items.Values.Where(item => !item.Divisible)
+                    ? world.Items.Values
                         .OrderBy(item => item.Id.Value, StringComparer.Ordinal)
                         .Select(item => (Item: item.Id, Groups: state.GetItemGroups(id, item.Id)))
                         .Where(item => item.Groups.Count > 0)
@@ -426,19 +430,28 @@ internal sealed class ContinuationCheckpoint
                 else if (after != before)
                     events.Add(new ItemsRemoved(id, item, (before - after).ToInt32RoundedAwayFromZero()));
 
-                if (world.TalemarkVersion == 2 && !world.Items[item].Divisible
+                if (world.TalemarkVersion == 2
                     && savedCharacter.ItemGroups is not null && knownItems.Contains(item.Value) && after > 0)
                 {
-                    if (!savedItemGroups.TryGetValue(item.Value, out var savedGroups))
+                    if (savedItemGroups.TryGetValue(item.Value, out var savedGroups))
+                    {
+                        if (world.Items[item].Divisible
+                            ? savedGroups.Groups.Count > 1
+                            : savedGroups.Groups.Any(group => !IsPositiveInteger(group.Quantity)))
+                            throw new InvalidDataException(SaveFormat.MalformedMessage);
+                        var groups = savedGroups.Groups.Select(group => new ItemGroupSnapshot(group.Quantity,
+                            group.Properties.Select(property => new ItemPropertySnapshot(property.Key,
+                                (ItemPropertyValueKind)property.Kind, property.Value)).ToArray(), group.Name)).ToArray();
+                        var total = groups.Aggregate(ExactNumber.Zero,
+                            (sum, group) => sum + ExactNumber.Parse(group.Quantity));
+                        if (total != after)
+                            throw new InvalidDataException(SaveFormat.MalformedMessage);
+                        events.Add(new ItemGroupsRestored(id, item, groups));
+                    }
+                    else if (!world.Items[item].Divisible)
+                    {
                         throw new InvalidDataException(SaveFormat.MalformedMessage);
-                    var groups = savedGroups.Groups.Select(group => new ItemGroupSnapshot(group.Quantity,
-                        group.Properties.Select(property => new ItemPropertySnapshot(property.Key,
-                            (ItemPropertyValueKind)property.Kind, property.Value)).ToArray(), group.Name)).ToArray();
-                    var total = groups.Aggregate(ExactNumber.Zero,
-                        (sum, group) => sum + ExactNumber.Parse(group.Quantity));
-                    if (total != after)
-                        throw new InvalidDataException(SaveFormat.MalformedMessage);
-                    events.Add(new ItemGroupsRestored(id, item, groups));
+                    }
                 }
             }
 

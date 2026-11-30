@@ -49,11 +49,13 @@ public sealed class SetupNumber
     }
 }
 
-public sealed class SetupItemGroup(string character, string item, int position, ItemGroupSnapshot snapshot)
+public sealed class SetupItemGroup(string character, string item, int position, ItemGroupSnapshot snapshot,
+    bool divisible)
 {
     public string Character { get; } = character;
     public string Item { get; } = item;
     public int Position { get; } = position;
+    public bool Divisible { get; } = divisible;
     public ItemGroupSnapshot Snapshot { get; } = snapshot;
     public string Label => $"{Character} inventory:{Item} group {Position + 1} quantity";
     public string NameLabel => $"{Character} inventory:{Item} group {Position + 1} name";
@@ -788,16 +790,27 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
             .GroupBy(field => (field.Character, field.Item))
             .Select(fields =>
             {
+                var divisible = story.World.Items[new(fields.Key.Item)].Divisible;
                 var groups = fields.OrderBy(field => field.Position).Select(field =>
                 {
-                    if (!int.TryParse(field.Value, NumberStyles.AllowLeadingSign,
-                            CultureInfo.InvariantCulture, out var quantity) || quantity < 0)
+                    ExactNumber quantity;
+                    if (divisible)
+                    {
+                        if (!ExactNumber.TryParse(field.Value, out quantity) || quantity < 0)
+                            throw new ArgumentException($"{field.Label} requires a nonnegative decimal number.");
+                    }
+                    else if (int.TryParse(field.Value, NumberStyles.AllowLeadingSign,
+                                 CultureInfo.InvariantCulture, out var wholeQuantity) && wholeQuantity >= 0)
+                    {
+                        quantity = ExactNumber.FromInteger(wholeQuantity);
+                    }
+                    else
                     {
                         throw new ArgumentException($"{field.Label} requires a nonnegative 32-bit integer.");
                     }
                     return quantity == 0 ? null : field.Snapshot with
                     {
-                        Quantity = ExactNumber.FromInteger(quantity).ToCanonicalString(),
+                        Quantity = quantity.ToCanonicalString(),
                         Name = field.Name,
                     };
                 }).Where(group => group is not null).Select(group => group!).ToArray();
@@ -865,7 +878,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
         EditItemGroups = Inspection?.Characters
             .SelectMany(character => character.Inventory.SelectMany(item =>
                 item.Groups?.Select((group, position) => new SetupItemGroup(character.Id.Value, item.Id.Value,
-                    position, group)) ?? []))
+                    position, group, session.Story.World.Items[item.Id].Divisible)) ?? []))
             .ToArray() ?? [];
         EditFlags = Flags.Select(flag => new SetupFlag(flag.Id, state.GetFlag(flag.Id))).ToArray();
         EditTexts = Texts.Select(field => new SetupText(field.Id, state.GetTextVariable(field.Id))).ToArray();

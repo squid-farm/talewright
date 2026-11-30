@@ -122,7 +122,7 @@ internal static class ExpressionCompletion
                      HasSymbol(symbols, AuthoringSymbolKind.Item, item))
             {
                 var definition = world?.Items.GetValueOrDefault(new ItemId(item.Text.ToString()));
-                var availableProperties = talemarkVersion == 2 && definition is { Divisible: false }
+                var availableProperties = talemarkVersion == 2 && definition is not null
                     ? definition.CustomProperties
                         .Where(property => property.Key != Count && property.Key != Name &&
                                            (kind != ExpressionContextKind.Number || property.Value is ItemPropertyValue.Number))

@@ -638,8 +638,9 @@ Every property separator is `:`. For example, use `faction:explorers-guild:stand
 references show the faction name; use `:standing` for a number and `:tier` for a reputation tier.
 `faction:<id>:name` and `item:<id>:name` are explicit display-name forms.
 `character:inventory:<item>` and `character:inventory:<item>:name` are equivalent item-name
-references. In Talemark 2 they read the front held group's display name, falling back to the
-declared item name when unheld; Talemark 1 always reads the declared name. The item definition's
+references. In Talemark 2 they read the held display name, falling back to the declared item name
+when unheld. A divisible item has one held tally; a non-divisible item reads its front group.
+Talemark 1 always reads the declared name. The item definition's
 `name-agreement` and `uncountable` settings still control item grammar. After a character ID,
 `inventory` is reserved for this namespace rather than a character property. The bare
 `character:inventory` namespace has no printable value. `item:<id>` and `item:<id>:name` always
@@ -929,8 +930,8 @@ Item names and engine keys remain read-only.
 
 ### Changing a held item property
 
-Talemark 2 can read or change a declared custom property on the front held copy, or change its
-display name:
+Talemark 2 can read or change a declared custom property on a held item, or change its display
+name:
 
 ```tale
 === blacksmith
@@ -943,31 +944,34 @@ Your blade is chipped.
 {/if}
 ```
 
-Changing a number with `=`, `+=` or `-=` affects one copy from the front group. That copy's
-resulting group moves to the front, so the next change affects it again and the next `take` removes
-it. Boolean and text properties accept `=` only. The held `name` is a text property with the same
-rules:
+For a non-divisible item, changing a number with `=`, `+=` or `-=` affects one copy from the front
+group. That copy's resulting group moves to the front, so the next change affects it again and the
+next `take` removes it. For a divisible item, the change applies to its entire held tally without
+splitting it. Boolean and text properties accept `=` only. The held `name` is a text property with
+the same rules:
 
 ```tale
-// If the player holds three bottles, this renames only the front copy.
+// On a non-divisible item, this renames only the front copy.
 ~ player:inventory:bottle:name = "glass bottle (75% full)"
 {player:inventory:bottle} / {player:inventory:bottle:name}
 ```
 
-Changing the name splits one copy from the front group and moves it to the front, just like another
-held-property change. Newly given copies use the declared item name; a later `give` joins a group
-only when both its name and custom properties match. Reading uses the front group's value. When the
-item is not held, custom-property reads use the current definition value, name reads use the
-declared name, and a change is a no-op. `item:<id>:name` stays read-only and always reads the
-declaration.
+Changing a non-divisible item's name splits one copy from the front group and moves it to the front,
+just like another held-property change. A divisible item's name changes on its single tally.
+Initially, a held tally uses the item's current definition properties and name. Further `give`
+commands add to a divisible tally without replacing its properties or name; non-divisible copies
+join a group only when both its name and custom properties match. Reading uses the held value (or
+the front group's value for a non-divisible item). When unheld, custom-property reads use the
+current definition value, name reads use the declared name, and a change is a no-op.
+`item:<id>:name` stays read-only and always reads the declaration.
 
-This syntax is available only in Talemark 2 and only for non-divisible items: divisible items have
-no individual copies. The existing `:count` suffix still means inventory quantity. On a
-character-sheet inventory, Talemark 2 shows each distinct non-divisible held group on its own line,
-using the group's display name and adding a quantity for counts other than one. Talemark 1 and
-divisible items remain one line per item. Other custom property keys must be declared on the item.
+This syntax is available only in Talemark 2. The existing `:count` suffix still means inventory
+quantity. On a character-sheet inventory, Talemark 2 shows each distinct non-divisible held group
+on its own line, using the group's display name and adding a quantity for counts other than one.
+Divisible items remain one line per item, using the tally's held name and fractional quantity.
+Talemark 1 also remains one line per item. Other custom property keys must be declared on the item.
 Unknown keys report TW2001, incompatible value types and `+=`/`-=` on text names report TW2003,
-and Talemark 1 or divisible-item name assignments report TW2008.
+and Talemark 1 held-property or name assignments report TW2008.
 
 ### Images
 

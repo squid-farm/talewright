@@ -74,7 +74,7 @@ public sealed partial class ServerTests
     }
 
     [Fact]
-    public async Task Held_item_completion_matches_declared_properties_and_excludes_divisible_properties()
+    public async Task Held_item_completion_matches_declared_properties_for_divisible_and_non_divisible_items()
     {
         await using var client = new Client();
         File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
@@ -101,7 +101,7 @@ public sealed partial class ServerTests
 
         Assert.Equal(new[] { "count", "material", "name", "sharpness" }, heldLabels);
         Assert.Equal(new[] { "material", "name", "sharpness" }, declaredLabels);
-        Assert.DoesNotContain("purity", divisibleLabels);
+        Assert.Collection(divisibleLabels, label => Assert.Equal("purity", label));
     }
 
     [Fact]

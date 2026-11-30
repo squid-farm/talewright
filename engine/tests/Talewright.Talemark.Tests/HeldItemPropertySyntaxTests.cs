@@ -24,6 +24,7 @@ public sealed class HeldItemPropertySyntaxTests
           ruleset: rpg
         characters:
           player: { first-name: Ada }
+          npc: { first-name: Bea }
         items:
           sword:
             name: sword
@@ -36,6 +37,12 @@ public sealed class HeldItemPropertySyntaxTests
             name: coin
             divisible: true
             weight: 1
+          water:
+            name: water
+            divisible: true
+            weight: 1
+            material: clear
+            contaminated: false
         """;
 
     [Fact]
@@ -246,19 +253,84 @@ public sealed class HeldItemPropertySyntaxTests
         Assert.Equal(code, diagnostic.Code);
     }
 
-    [Theory]
-    [InlineData("{player:inventory:coin:weight}", "Divisible items have no individual copies")]
-    [InlineData("~ player:inventory:coin:weight = 2", "Divisible items have no individual copies")]
-    [InlineData("~ player:inventory:coin:name = \"Coin\"", "Divisible items have no individual copies")]
-    public void Divisible_item_properties_report_the_lack_of_individual_copies(string source, string message)
+    [Fact]
+    public void Divisible_item_properties_mutate_one_tally_and_future_grants_preserve_it()
     {
-        var result = Compile($"=== start\n{source}\n-> END");
-        var diagnostic = Assert.Single(result.Errors);
+        var result = Compile("""
+            === start
+            ~ give npc water 1.5
+            ~ give player water 1.5
+            ~ player:inventory:water:weight = 2
+            ~ player:inventory:water:weight += 1
+            ~ player:inventory:water:weight -= 0.5
+            ~ player:inventory:water:material = "murky"
+            ~ player:inventory:water:contaminated = true
+            ~ player:inventory:water:name = "murky water"
+            ~ give player water 0.5
+            ~ item:water:weight = 7
+            ~ item:water:material = "fresh"
+            ~ take player water 2
+            ~ give player water 1
+            Values: {player:inventory:water} {player:inventory:water:weight} {player:inventory:water:material}.
+            -> END
+            """);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
 
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-        Assert.Contains(message, diagnostic.Message);
-        Assert.Equal(new SourceLocation("main.tale", 2, source.Contains("~ ", StringComparison.Ordinal) ? 25 : 24),
-            diagnostic.Location);
+        var story = result.Story!;
+        var scene = story.GetScene(new SceneId("start"));
+        var effects = scene.Steps.OfType<EffectStep>().SelectMany(step => step.Effects).ToArray();
+        var log = new EventLog(story.World, 1);
+        foreach (var effect in effects.Take(9))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+
+        var held = Assert.Single(log.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+        Assert.Equal(ExactNumber.FromInteger(2), held.Quantity);
+        Assert.Equal("murky water", held.Name);
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.FromFraction(5, 2)), held.Properties["weight"]);
+        Assert.Equal(new ItemPropertyValue.Text("murky"), held.Properties["material"]);
+        Assert.Equal(new ItemPropertyValue.Boolean(true), held.Properties["contaminated"]);
+        Assert.Equal(ExactNumber.FromFraction(3, 2),
+            Assert.Single(log.State.GetItemGroups(new EntityId("npc"), new ItemId("water"))).Quantity);
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.One),
+            log.State.GetItemDefinitionProperty(new ItemId("water"), "weight"));
+        Assert.Equal(new ItemPropertyValue.Boolean(false),
+            log.State.GetItemProperty(new EntityId("npc"), new ItemId("water"), "contaminated"));
+
+        foreach (var effect in effects.Skip(9).Take(3))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+
+        Assert.Empty(log.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+        foreach (var effect in effects.Skip(12))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+
+        var fresh = Assert.Single(log.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+        Assert.Equal(ExactNumber.One, fresh.Quantity);
+        Assert.Equal("water", fresh.Name);
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.FromInteger(7)), fresh.Properties["weight"]);
+        Assert.Equal(new ItemPropertyValue.Text("fresh"), fresh.Properties["material"]);
+        Assert.Equal(new ItemPropertyValue.Boolean(false), fresh.Properties["contaminated"]);
+        Assert.Equal(new ItemPropertyValue.Text("fresh"),
+            log.State.GetItemDefinitionProperty(new ItemId("water"), "material"));
+        Assert.Contains("Values: water 7 fresh.", new TemplateRenderer()
+            .Render(CompilerTests.Templates(scene), log.State).ToPlainText());
+        Assert.Equal(log.State.GetItemGroups(EntityId.Player, new ItemId("water")).Select(group =>
+                (group.Quantity, group.Name, Properties: group.Properties.OrderBy(property => property.Key)
+                    .Select(property => property.Value).ToArray())),
+            EventLog.Replay(story.World, 1, log.Events).State
+                .GetItemGroups(EntityId.Player, new ItemId("water")).Select(group =>
+                    (group.Quantity, group.Name, Properties: group.Properties.OrderBy(property => property.Key)
+                        .Select(property => property.Value).ToArray())));
+    }
+
+    [Theory]
+    [InlineData("{player:inventory:coin:weight}")]
+    [InlineData("~ player:inventory:coin:weight = 2")]
+    [InlineData("~ player:inventory:coin:name = \"Coin\"")]
+    public void Divisible_item_properties_remain_unsupported_in_talemark_1(string source)
+    {
+        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
+        var result = Compile($"=== start\n{source}\n-> END", manifest);
+        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, Assert.Single(result.Errors).Code);
     }
 
     [Fact]

@@ -215,12 +215,16 @@
     private RenderFragment NumberInput(SetupNumber? field, string label) => field is null
         ? @<span class="state-muted">—</span>
         : @<input class="state-number" aria-label="@($"Edit {label}")"
-                  inputmode="@(field.Kind == SetupNumberKind.Variable && Model.Story?.TalemarkVersion == 2 ? "decimal" : "numeric")"
+                  inputmode="@(field.Kind == SetupNumberKind.Variable && Model.Story?.TalemarkVersion == 2 ||
+                               field.Kind == SetupNumberKind.Inventory &&
+                               Model.Story?.World.Items.GetValueOrDefault(new(field.Id))?.Divisible == true
+                      ? "decimal" : "numeric")"
                   value="@field.Value"
                   disabled="@Session.Current.IsEnded" @oninput="args => field.Edit(args.Value?.ToString() ?? string.Empty)" />;
 
     private RenderFragment GroupNumberInput(SetupItemGroup field) =>
-        @<input class="state-number" aria-label="@($"Edit {field.Label}")" inputmode="numeric"
+        @<input class="state-number" aria-label="@($"Edit {field.Label}")"
+                inputmode="@(field.Divisible ? "decimal" : "numeric")"
                 value="@field.Value" disabled="@Session.Current.IsEnded"
                 @oninput="args => field.Edit(args.Value?.ToString() ?? string.Empty)" />;
 

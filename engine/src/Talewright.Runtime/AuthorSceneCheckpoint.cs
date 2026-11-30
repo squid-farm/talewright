@@ -82,7 +82,8 @@ public sealed class AuthorSceneCheckpoint
             Inventory = _setup.Inventory.Where(value => world.Items.ContainsKey(value.Item)).ToArray(),
             ItemGroups = _setup.ItemGroups.Where(value => world.TalemarkVersion == 2
                 && world.Characters.ContainsKey(value.Character)
-                && world.Items.TryGetValue(value.Item, out var item) && !item.Divisible
+                && world.Items.TryGetValue(value.Item, out var item)
+                && (!item.Divisible || value.Groups.Count <= 1)
                 && value.Groups.All(group => group.Properties.All(property =>
                     item.CustomProperties.TryGetValue(property.Key, out var declared)
                     && ItemPropertySnapshot.KindOf(declared) == property.Kind))).ToArray(),
@@ -126,9 +127,10 @@ public sealed class AuthorSceneCheckpoint
                 && definition.CustomProperties.TryGetValue(changed.Property, out var declared)
                 && ItemPropertySnapshot.KindOf(declared) == changed.Kind,
             ItemNameChanged changed => world.TalemarkVersion == 2
-                && world.Items.TryGetValue(changed.Item, out var namedItem) && !namedItem.Divisible,
+                && world.Items.ContainsKey(changed.Item),
             ItemGroupsRestored changed => world.TalemarkVersion == 2
-                && world.Items.TryGetValue(changed.Item, out var grouped) && !grouped.Divisible
+                && world.Items.TryGetValue(changed.Item, out var grouped)
+                && (!grouped.Divisible || changed.Groups.Count <= 1)
                 && changed.Groups.All(group => group.Properties.All(property =>
                     !grouped.CustomProperties.TryGetValue(property.Key, out var declared)
                     || ItemPropertySnapshot.KindOf(declared) == property.Kind)),
@@ -142,7 +144,7 @@ public sealed class AuthorSceneCheckpoint
         {
             foreach (var (id, previous) in _story.World.Items)
             {
-                if (previous.Divisible || !world.Items.TryGetValue(id, out var current) || current.Divisible
+                if (!world.Items.TryGetValue(id, out var current) || previous.Divisible != current.Divisible
                     || previous.CustomProperties.Keys.ToHashSet(StringComparer.Ordinal)
                         .SetEquals(current.CustomProperties.Keys))
                     continue;
