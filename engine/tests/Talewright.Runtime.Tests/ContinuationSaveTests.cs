@@ -151,11 +151,33 @@ public sealed class ContinuationSaveTests
     }
 
     [Fact]
+    public void Divisible_tally_properties_and_fractional_quantity_survive_checkpoint_continuation()
+    {
+        var story = CompileGroupedItems();
+        var water = new ItemId("water");
+        var log = new EventLog(story.World, 42);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, water, ExactNumber.FromFraction(3, 2)));
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, water, "clarity",
+            new ItemPropertyValue.Text("murky")));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, water, "murky water"));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, water, ExactNumber.FromFraction(1, 2)));
+        var bytes = SaveCheckpoint(story, CaptureCheckpoint(story, log));
+
+        var restored = StoryHistory.RestoreFromCheckpoint(story, bytes);
+
+        var group = Assert.Single(restored.State.GetItemGroups(EntityId.Player, water));
+        Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+        Assert.Equal("murky water", group.Name);
+        Assert.Equal(new ItemPropertyValue.Text("murky"), group.Properties["clarity"]);
+    }
+
+    [Fact]
     public void Checkpoints_without_item_groups_load_as_one_group_per_held_item()
     {
         var story = CompileGroupedItems("blue");
         var log = new EventLog(story.World, 42);
         log.Append(new ItemsGranted(EntityId.Player, new ItemId("sword"), 3));
+        log.Append(new ExactItemsGranted(EntityId.Player, new ItemId("water"), "3/2"));
         var checkpoint = CaptureCheckpoint(story, log);
         checkpoint.Characters.Single(character => character.Id == "player").ItemGroups = null;
         var bytes = SaveCheckpoint(story, checkpoint);
@@ -170,6 +192,44 @@ public sealed class ContinuationSaveTests
                     group.Properties["durability"]);
                 Assert.Equal(new ItemPropertyValue.Text("blue"), group.Properties["color"]);
             });
+        var waterGroup = Assert.Single(restored.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+        Assert.Equal(ExactNumber.FromFraction(3, 2), waterGroup.Quantity);
+        Assert.Equal(new ItemPropertyValue.Text("clear"), waterGroup.Properties["clarity"]);
+
+        var savedCharacter = checkpoint.Characters.Single(character => character.Id == "player");
+        savedCharacter.ItemGroups =
+        [
+            new ItemGroupSetPayload
+            {
+                Item = "sword",
+                Groups = [new ItemGroupPayload
+                {
+                    Quantity = "3",
+                    Properties =
+                    [
+                        new ItemPropertyPayload
+                        {
+                            Key = "durability",
+                            Kind = (int)ItemPropertyValueKind.Number,
+                            Value = "100",
+                        },
+                        new ItemPropertyPayload
+                        {
+                            Key = "color",
+                            Kind = (int)ItemPropertyValueKind.Text,
+                            Value = "blue",
+                        },
+                    ],
+                    Name = "sword",
+                }],
+            },
+        ];
+        var legacyWithoutDivisibleGroups = StoryHistory.RestoreFromCheckpoint(
+            story, SaveCheckpoint(story, checkpoint));
+        var legacyWater = Assert.Single(legacyWithoutDivisibleGroups.State
+            .GetItemGroups(EntityId.Player, new ItemId("water")));
+        Assert.Equal(ExactNumber.FromFraction(3, 2), legacyWater.Quantity);
+        Assert.Equal(new ItemPropertyValue.Text("clear"), legacyWater.Properties["clarity"]);
     }
 
     [Fact]
@@ -1164,6 +1224,10 @@ public sealed class ContinuationSaveTests
                     name: sword
                     durability: 100
                     color: {{color ?? "blue"}}
+                  water:
+                    name: water
+                    divisible: true
+                    clarity: clear
                 """,
             ["main.tale"] = "=== start\n* [Next] -> next\n=== next\nReady.\n-> END",
         }));

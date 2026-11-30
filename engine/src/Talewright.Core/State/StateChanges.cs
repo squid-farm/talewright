@@ -145,8 +145,6 @@ public static class StateChanges
         ArgumentNullException.ThrowIfNull(value);
         if (!state.World.Items.TryGetValue(item, out var definition))
             throw new KeyNotFoundException($"Unknown item '{item}'.");
-        if (definition.Divisible)
-            throw new InvalidOperationException($"Divisible item '{item}' has no individual copies.");
         if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
             throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
 
@@ -166,7 +164,7 @@ public static class StateChanges
         ArgumentNullException.ThrowIfNull(name);
         if (!state.World.Items.TryGetValue(item, out var definition))
             throw new KeyNotFoundException($"Unknown item '{item}'.");
-        if (state.World.TalemarkVersion != 2 || definition.Divisible)
+        if (state.World.TalemarkVersion != 2)
             throw new InvalidOperationException($"Item '{item}' has no individual copies.");
         var groups = state.GetItemGroups(character, item);
         return groups.Count == 0 || string.Equals(groups[0].Name, name, StringComparison.Ordinal)

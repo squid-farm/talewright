@@ -377,8 +377,6 @@ public sealed class GameState : IGameStateView
     {
         if (!World.Items.TryGetValue(item, out var definition))
             throw new KeyNotFoundException($"Unknown item '{item}'.");
-        if (definition.Divisible)
-            throw new InvalidOperationException($"Divisible item '{item}' has no individual copies.");
         if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
             throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
         return Character(character).ItemGroups.TryGetValue(item, out var groups) && groups.Count > 0
@@ -438,8 +436,10 @@ public sealed class GameState : IGameStateView
 
     private void ChangeItemProperty(ItemPropertyChanged change)
     {
-        if (!IsGroupedItem(World, change.Item)
-            || !World.Items[change.Item].CustomProperties.TryGetValue(change.Property, out var declared))
+        if (!IsGroupedItem(World, change.Item))
+            throw new InvalidOperationException($"Item property '{change.Item}:{change.Property}' cannot be changed.");
+        var definition = World.Items[change.Item];
+        if (!definition.CustomProperties.TryGetValue(change.Property, out var declared))
             throw new InvalidOperationException($"Item property '{change.Item}:{change.Property}' cannot be changed.");
         var newValue = new ItemPropertySnapshot(change.Property, change.Kind, change.NewValue).ToValue();
         if (ItemPropertySnapshot.KindOf(declared) != change.Kind)
@@ -448,11 +448,19 @@ public sealed class GameState : IGameStateView
         var character = Character(change.Character);
         if (!character.ItemGroups.TryGetValue(change.Item, out var groups) || groups.Count == 0)
             throw new InvalidOperationException($"Character '{change.Character}' does not hold '{change.Item}'.");
+        if (definition.Divisible && groups.Count != 1)
+            throw new InvalidOperationException($"Divisible item '{change.Item}' must have one held tally.");
         var front = groups[0];
         if (!front.Properties.TryGetValue(change.Property, out var oldValue))
             throw new InvalidOperationException($"Held item '{change.Item}' is missing property '{change.Property}'.");
         if (oldValue == newValue)
             return;
+
+        if (definition.Divisible)
+        {
+            front.Properties[change.Property] = newValue;
+            return;
+        }
 
         var properties = new Dictionary<string, ItemPropertyValue>(front.Properties, StringComparer.Ordinal)
         {
@@ -484,9 +492,18 @@ public sealed class GameState : IGameStateView
         var groups = Character(change.Character).ItemGroups.GetValueOrDefault(change.Item);
         if (groups is null || groups.Count == 0)
             throw new InvalidOperationException($"Character '{change.Character}' does not hold '{change.Item}'.");
+        var definition = World.Items[change.Item];
+        if (definition.Divisible && groups.Count != 1)
+            throw new InvalidOperationException($"Divisible item '{change.Item}' must have one held tally.");
         var front = groups[0];
         if (string.Equals(front.Name, change.NewName, StringComparison.Ordinal))
             return;
+
+        if (definition.Divisible)
+        {
+            front.Name = change.NewName;
+            return;
+        }
 
         front.Quantity -= ExactNumber.One;
         if (front.Quantity == ExactNumber.Zero)
@@ -512,11 +529,13 @@ public sealed class GameState : IGameStateView
             throw new InvalidOperationException($"Item '{restore.Item}' cannot have held-item groups.");
         ArgumentNullException.ThrowIfNull(restore.Groups);
         var definition = World.Items[restore.Item];
+        if (definition.Divisible && restore.Groups.Count > 1)
+            throw new InvalidOperationException($"Divisible item '{restore.Item}' cannot have multiple held tallies.");
         var groups = new List<ItemGroupState>(restore.Groups.Count);
         foreach (var snapshot in restore.Groups)
         {
             var quantity = ExactNumber.Parse(snapshot.Quantity);
-            if (quantity <= 0 || !quantity.Denominator.IsOne)
+            if (quantity <= 0 || (!definition.Divisible && !quantity.Denominator.IsOne))
                 throw new InvalidOperationException($"Item '{restore.Item}' has an invalid saved group quantity.");
             var properties = new Dictionary<string, ItemPropertyValue>(StringComparer.Ordinal);
             foreach (var property in snapshot.Properties)
@@ -545,14 +564,22 @@ public sealed class GameState : IGameStateView
     private void ChangeGroupQuantity(EntityId characterId, ItemId item, ExactNumber delta)
     {
         var character = Character(characterId);
-        if (!delta.Denominator.IsOne)
+        var divisible = World.Items.TryGetValue(item, out var definition) && definition.Divisible;
+        if (!delta.Denominator.IsOne && !divisible)
             throw new InvalidOperationException($"Non-divisible item '{item}' cannot have a fractional group.");
         if (delta > 0)
         {
-            if (!World.Items.TryGetValue(item, out var definition))
+            if (definition is null)
                 return;
             if (!character.ItemGroups.TryGetValue(item, out var groups))
                 character.ItemGroups[item] = groups = [];
+            if (divisible && groups.Count > 1)
+                throw new InvalidOperationException($"Divisible item '{item}' cannot have multiple held tallies.");
+            if (divisible && groups.Count == 1)
+            {
+                groups[0].Quantity += delta;
+                return;
+            }
             var effective = definition.CustomProperties.ToDictionary(
                 property => property.Key, property => GetItemDefinitionProperty(item, property.Key), StringComparer.Ordinal);
             var matching = groups.FindIndex(group => group.Name == definition.Name
@@ -574,6 +601,8 @@ public sealed class GameState : IGameStateView
             return;
         if (!character.ItemGroups.TryGetValue(item, out var existing))
             return;
+        if (divisible && existing.Count > 1)
+            throw new InvalidOperationException($"Divisible item '{item}' cannot have multiple held tallies.");
         var remaining = -delta;
         while (remaining > 0 && existing.Count > 0)
         {
@@ -627,7 +656,7 @@ public sealed class GameState : IGameStateView
             right.TryGetValue(property.Key, out var value) && value == property.Value);
 
     private static bool IsGroupedItem(WorldDefinition world, ItemId item) =>
-        world.TalemarkVersion == 2 && world.Items.TryGetValue(item, out var definition) && !definition.Divisible;
+        world.TalemarkVersion == 2 && world.Items.ContainsKey(item);
 
     private static ExactNumber Min(ExactNumber left, ExactNumber right) => left < right ? left : right;
     private static ExactNumber Max(ExactNumber left, ExactNumber right) => left > right ? left : right;

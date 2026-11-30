@@ -45,12 +45,12 @@ public sealed class CompilerDiagnosticCoverageTests
           player: {first-name: Ada}
         """;
 
-    private const string DivisibleItemsYaml = """
+    private const string Talemark1DivisibleItemsYaml = """
         game:
           id: coverage
           title: Coverage
           start: start
-          talemark: 2
+          talemark: 1
         characters:
           player: {first-name: Ada}
         items:
@@ -117,8 +117,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW2005", Scene("{if @Lucky}x{/if}\n-> END")),
         Error("TW2006", Scene("{player:name#shout}\n-> END")),
         Error("TW2007", Scene("~ var:x = var:y\n~ var:y = var:x\n-> END")),
-        Error("TW2008", Scene("{player:inventory:coin:weight}\n-> END", DivisibleItemsYaml),
-            new(MainFile, 2, 24), Scene("-> END", DivisibleItemsYaml)),
+        Error("TW2008", Scene("{player:inventory:coin:weight}\n-> END", Talemark1DivisibleItemsYaml),
+            new(MainFile, 2, 24), Scene("-> END", Talemark1DivisibleItemsYaml)),
         Error("TW2010", Scene("{image(\"../map.png\", \"Map\")}\n-> END")),
         Error("TW2011", Scene("{image(\"map.bmp\", \"Map\")}\n-> END", imagePaths: ["images/map.bmp"])),
         Error("TW2012", Scene("{image(\"missing.png\", \"Map\")}\n-> END")),

@@ -119,6 +119,56 @@ public class GameStateTests
     }
 
     [Fact]
+    public void Divisible_item_properties_and_names_mutate_the_single_fractional_tally()
+    {
+        var world = CreateGroupedWorld(divisible: true);
+        var log = new EventLog(world, 1);
+        var sword = new ItemId("sword");
+
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, ExactNumber.FromFraction(3, 2)));
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, sword, "durability",
+            new ItemPropertyValue.Number(ExactNumber.FromInteger(80))));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, sword, "worn sword"));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, ExactNumber.FromFraction(1, 2)));
+
+        var held = Assert.Single(log.State.GetItemGroups(EntityId.Player, sword));
+        Assert.Equal(ExactNumber.FromInteger(2), held.Quantity);
+        Assert.Equal("worn sword", held.Name);
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.FromInteger(80)), held.Properties["durability"]);
+        var replayed = Assert.Single(EventLog.Replay(world, 1, log.Events).State.GetItemGroups(EntityId.Player, sword));
+        Assert.Equal(held.Quantity, replayed.Quantity);
+        Assert.Equal(held.Name, replayed.Name);
+        Assert.Equal(held.Properties["durability"], replayed.Properties["durability"]);
+
+        log.AppendRange(StateChanges.TakeItem(log.State, EntityId.Player, sword, ExactNumber.FromInteger(2)));
+        Assert.Empty(log.State.GetItemGroups(EntityId.Player, sword));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, ExactNumber.One));
+
+        var fresh = Assert.Single(log.State.GetItemGroups(EntityId.Player, sword));
+        Assert.Equal(ExactNumber.One, fresh.Quantity);
+        Assert.Equal("sword", fresh.Name);
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.FromInteger(100)), fresh.Properties["durability"]);
+    }
+
+    [Fact]
+    public void Divisible_item_restore_accepts_fractional_tallies_but_rejects_multiple_groups()
+    {
+        var log = new EventLog(CreateGroupedWorld(divisible: true), 1);
+        var sword = new ItemId("sword");
+        var durability = ItemPropertySnapshot.From("durability",
+            new ItemPropertyValue.Number(ExactNumber.FromInteger(100)));
+
+        log.Append(new ItemGroupsRestored(EntityId.Player, sword, [new("3/2", [durability], "half sword")]));
+
+        Assert.Equal(ExactNumber.FromFraction(3, 2), log.State.GetExactItemCount(EntityId.Player, sword));
+        Assert.Throws<InvalidOperationException>(() => log.Append(new ItemGroupsRestored(EntityId.Player, sword,
+        [
+            new("1", [durability]),
+            new("1/2", [durability]),
+        ])));
+    }
+
+    [Fact]
     public void Non_divisible_item_changes_stay_at_the_front_and_are_removed_first()
     {
         var world = CreateGroupedWorld();
@@ -249,7 +299,7 @@ public class GameStateTests
     }
 
     [Fact]
-    public void Divisible_items_keep_a_tally_without_groups()
+    public void Divisible_items_keep_a_fractional_tally_and_support_property_changes()
     {
         var world = CreateGroupedWorld(divisible: true);
         var log = new EventLog(world, 1);
@@ -258,9 +308,12 @@ public class GameStateTests
         log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, item, ExactNumber.Parse("1/2")));
 
         Assert.Equal(ExactNumber.Parse("1/2"), log.State.GetExactItemCount(EntityId.Player, item));
-        Assert.Empty(log.State.GetItemGroups(EntityId.Player, item));
-        Assert.Throws<InvalidOperationException>(() => StateChanges.SetItemProperty(log.State, EntityId.Player,
-            item, "durability", new ItemPropertyValue.Number(ExactNumber.FromInteger(90))));
+        var group = Assert.Single(log.State.GetItemGroups(EntityId.Player, item));
+        Assert.Equal(ExactNumber.Parse("1/2"), group.Quantity);
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, item, "durability",
+            new ItemPropertyValue.Number(ExactNumber.FromInteger(90))));
+        Assert.Equal(new ItemPropertyValue.Number(ExactNumber.FromInteger(90)),
+            log.State.GetItemProperty(EntityId.Player, item, "durability"));
     }
 
     [Fact]

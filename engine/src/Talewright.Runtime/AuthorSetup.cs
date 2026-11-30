@@ -136,11 +136,13 @@ public sealed record AuthorSetup
         foreach (var value in ItemGroups)
         {
             if (value is null || story.TalemarkVersion != 2 || !world.Characters.ContainsKey(value.Character) ||
-                !world.Items.TryGetValue(value.Item, out var definition) || definition.Divisible ||
+                !world.Items.TryGetValue(value.Item, out var definition) ||
                 value.Groups is null)
             {
                 throw new ArgumentException("Every setup item group must name a Talemark 2 character and grouped item.");
             }
+            if (definition.Divisible && value.Groups.Count > 1)
+                throw new ArgumentException($"Divisible setup item '{value.Item}' can have only one held tally.");
             if (!itemGroups.Add((value.Character, value.Item)))
             {
                 throw new ArgumentException($"Duplicate setup item groups '{value.Character}:{value.Item}'.");
@@ -155,7 +157,8 @@ public sealed record AuthorSetup
             {
                 if (group is null || group.Properties is null ||
                     !ExactNumber.TryParse(group.Quantity, out var quantity) || quantity <= 0 ||
-                    !quantity.Denominator.IsOne || quantity.ToCanonicalString() != group.Quantity)
+                    (!definition.Divisible && !quantity.Denominator.IsOne) ||
+                    quantity.ToCanonicalString() != group.Quantity)
                 {
                     throw new ArgumentException($"Setup item '{value.Item}' has an invalid group quantity.");
                 }

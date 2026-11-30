@@ -70,7 +70,7 @@ public sealed class AuthorInspection
                 story.World.Items[item.Key].Name, item.Value.ToInt32RoundedAwayFromZero())
             {
                 ExactQuantity = story.TalemarkVersion == 2 ? item.Value.ToCanonicalString() : null,
-                Groups = story.TalemarkVersion != 2 || story.World.Items[item.Key].Divisible ? null :
+                Groups = story.TalemarkVersion != 2 ? null :
                     Array.AsReadOnly(state.GetItemGroups(id, item.Key).Select(group => new ItemGroupSnapshot(
                         group.Quantity.ToCanonicalString(),
                         Array.AsReadOnly(group.Properties.Select(property =>

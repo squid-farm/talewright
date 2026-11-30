@@ -792,16 +792,10 @@ internal sealed class ExpressionBinder
         if (_symbols.World.TalemarkVersion != 2)
         {
             Fail(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
-                "Per-copy item properties are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
+                "Held item properties and names are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
                 span);
         }
 
-        if (definition.Divisible)
-        {
-            Fail(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
-                $"Divisible items have no individual copies, so property '{property}' cannot be read or changed per copy.",
-                span);
-        }
     }
 
     private static ExprType ItemPropertyType(ItemPropertyValue value) => value switch

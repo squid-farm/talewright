@@ -78,10 +78,10 @@ public interface IGameStateView
             ? new Dictionary<string, ItemPropertyValue>()
             : throw new NotSupportedException("This state view does not expose item definition overrides.");
 
-    /// <summary>Ordered groups for a non-divisible item; the first group is used by unqualified reads.</summary>
+    /// <summary>Ordered held groups for a Talemark 2 item; divisible items have one tally.</summary>
     IReadOnlyList<HeldItemGroup> GetItemGroups(EntityId character, ItemId item)
     {
-        if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(item, out var definition) || definition.Divisible)
+        if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(item, out var definition))
             return [];
         var quantity = GetExactItemCount(character, item);
         return quantity > 0 ? [new HeldItemGroup(quantity, definition.CustomProperties, definition.Name)] : [];
@@ -101,8 +101,6 @@ public interface IGameStateView
     {
         if (!World.Items.TryGetValue(item, out var definition))
             throw new KeyNotFoundException($"Unknown item '{item}'.");
-        if (definition.Divisible)
-            throw new InvalidOperationException($"Divisible item '{item}' has no individual copies.");
         if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
             throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
         var groups = GetItemGroups(character, item);

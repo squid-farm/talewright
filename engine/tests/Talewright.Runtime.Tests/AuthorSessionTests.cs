@@ -1,6 +1,8 @@
+using Talewright.Core;
 using Talewright.Core.Events;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
+using Talewright.Core.World;
 using Talewright.Narrative.Rendering;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Compilation;
@@ -347,6 +349,38 @@ public sealed class AuthorSessionTests
         Assert.Equal(4, session.State.GetItemCount(EntityId.Player, shield));
         Assert.Equal(2, session.State.GetItemCount(EntityId.Player, sword));
         Assert.Single(session.State.GetItemGroups(EntityId.Player, sword));
+    }
+
+    [Fact]
+    public void Divisible_tally_setup_accepts_fractional_quantity_and_rejects_multiple_groups()
+    {
+        var story = Compile("""
+            === start
+            * [Wait] -> start
+            """, """
+            game: {id: divisible-groups, title: Divisible groups, start: start, talemark: 2}
+            characters: {player: {first-name: Ada}}
+            items:
+              water: {name: water, divisible: true, clarity: clear}
+            """);
+        var water = new ItemId("water");
+        var group = new ItemGroupSnapshot("3/2",
+            [ItemPropertySnapshot.From("clarity", new ItemPropertyValue.Text("murky"))], "murky water");
+        var session = Start(story, new()
+        {
+            ItemGroups = [new(EntityId.Player, water, [group])],
+        });
+
+        var held = Assert.Single(session.State.GetItemGroups(EntityId.Player, water));
+        Assert.Equal(ExactNumber.FromFraction(3, 2), held.Quantity);
+        Assert.Equal("murky water", held.Name);
+        Assert.Equal(new ItemPropertyValue.Text("murky"), held.Properties["clarity"]);
+
+        var invalid = new AuthorSetup
+        {
+            ItemGroups = [new(EntityId.Player, water, [group, group])],
+        };
+        Assert.Throws<ArgumentException>(() => invalid.Validate(story));
     }
 
     [Fact]

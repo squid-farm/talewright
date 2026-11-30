@@ -86,6 +86,27 @@ public sealed class PlayerSheetRenderTests
     }
 
     [Fact]
+    public async Task Divisible_item_sheet_uses_its_held_name_and_fractional_tally()
+    {
+        var story = new StoryFixture("named-divisible-item", """
+            game: { id: named-divisible-item, title: Inventory, talemark: 2, start: start }
+            items: { water: { name: water, divisible: true } }
+            characters: { player: { first-name: Alex } }
+            """, "=== start\n* [Stay] -> start").Compile();
+        var water = new ItemId("water");
+        var state = new EventLog(story.World, 42);
+        state.AppendRange(StateChanges.GiveItem(state.State, EntityId.Player, water,
+            ExactNumber.FromFraction(5, 2)));
+        state.AppendRange(StateChanges.SetItemName(state.State, EntityId.Player, water, "murky water"));
+
+        var inventoryItems = Regex.Matches(
+                SheetHtml(await RenderSheetAsync(story, state.State, EntityId.Player)), "<li>(.*?)</li>")
+            .Select(match => System.Net.WebUtility.HtmlDecode(match.Groups[1].Value)).ToArray();
+
+        Assert.Equal(["murky water ×2.5"], inventoryItems);
+    }
+
+    [Fact]
     public async Task Talemark_2_non_divisible_groups_show_their_held_names_separately()
     {
         var story = new StoryFixture("named-item-groups", """

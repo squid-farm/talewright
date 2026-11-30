@@ -80,9 +80,9 @@ Item groups are `[item id, groups]` arrays sorted by item id. Each group is
 `[count, properties, name?]`; the optional trailing name is the held display name, while properties
 contain custom keys only. The group array preserves front-to-back order. A property is
 `[key, kind, value]`, where kind is 0 for an exact number, 1 for a boolean, or 2 for text. Property
-arrays are sorted by key. Older groups without a name use the current item's declared name; missing
-item groups load as one group per held non-divisible item, using the current declaration's properties
-and name.
+arrays are sorted by key. Older groups without a name use the current item's declared name. Missing
+item groups load from the current declarations: a divisible item gets one tally, and a
+non-divisible item gets one group.
 
 Definition overrides are `[item id, properties]` arrays sorted by item id, with properties in the
 same `[key, kind, value]` format sorted by key. Missing override fields in older saves mean no
@@ -194,12 +194,13 @@ updated story. The current passage's entry effects, checks, prose and choices co
 effects of the choice that led there were already applied and are not repeated. Pending output from
 that choice is retained. Automatic diverts continue normally.
 
-Stored non-divisible item groups preserve their order, display names and property values. If an older
-checkpoint has no group field, each held item is restored as one group using its current declared
-properties and name. Older groups without the optional name use the current declared name. When an
-updated story adds a property missing from a stored group, the declared value is filled once; groups
-that become identical are merged without changing the earlier group's position. Later definition
-changes do not alter properties or names already stored on held groups.
+Stored item groups preserve their order, display names and property values. Divisible items have one
+group containing the full fractional tally. If an older checkpoint has no group field for a held
+item, it is restored from its current effective properties and declared name. Older groups without
+the optional name use the current declared name. When an updated story adds a property missing from
+a stored group, the declared value is filled once; non-divisible groups that become identical are
+merged without changing the earlier group's position. Later definition changes do not alter
+properties or names already stored on held groups.
 Definition overrides retain their values; removed properties are retained but not used, and a
 changed property type prevents continuation. New properties use their declarations.
 
