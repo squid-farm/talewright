@@ -156,6 +156,28 @@ public sealed class SyntaxReuseTests
     }
 
     [Fact]
+    public async Task Changing_talemark_version_reparses_unchanged_files()
+    {
+        const string manifest = "game: {id: cache-version, title: Cache version, start: start, talemark: 1}\n";
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = manifest,
+            ["start.tale"] = "=== start\n{1#one-many(\"{1}\", \"many\")}\n-> END",
+        });
+        var workspace = new StoryWorkspace(source);
+        await Analyze(workspace);
+        var original = workspace.Syntax["start.tale"];
+        workspace.UpdateFile(StorySource.ManifestFileName, manifest.Replace("talemark: 1", "talemark: 2"));
+        var updated = await Analyze(workspace);
+        Assert.Equal(2, workspace.SyntaxParseCount);
+        Assert.NotSame(original, workspace.Syntax["start.tale"]);
+        var files = source.Files.ToDictionary();
+        files[StorySource.ManifestFileName] = manifest.Replace("talemark: 1", "talemark: 2");
+        Assert.Equal(StoryAnalyzer.Analyze(new StorySource(files), CompilerOptions.Default).Diagnostics,
+            updated.Diagnostics);
+    }
+
+    [Fact]
     public async Task Reload_reuses_matching_syntax_after_overlays_and_evicts_deleted_files()
     {
         var source = Source();
@@ -212,9 +234,9 @@ public sealed class SyntaxReuseTests
         const string staleText = "=== stale\n-> END";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        TaleFileSyntax Parse(string text, CancellationToken token)
+        TaleFileSyntax Parse(string text, int talemarkVersion, CancellationToken token)
         {
-            var syntax = TaleSyntaxParser.Parse(text, token);
+            var syntax = TaleSyntaxParser.Parse(text, token, talemarkVersion);
             if (text == staleText)
             {
                 entered.TrySetResult();

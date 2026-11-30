@@ -48,6 +48,42 @@ internal static class ExpressionCompletion
         IReadOnlySet<string> itemVariables)
     {
         var text = tokens.Source;
+        if (talemarkVersion == 2)
+        {
+            foreach (var token in tokens)
+            {
+                if (token.TalemarkVersion != 2 || token.Kind is not (TokenKind.String or TokenKind.Error))
+                    continue;
+
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
+                    talemarkVersion: talemarkVersion);
+                for (var index = 0; index < literal.Value.Length; index++)
+                {
+                    if (literal.Value[index] != SceneVocabulary.InlineOpen ||
+                        literal.EscapedBraceIndexes.Contains(index))
+                        continue;
+
+                    var close = PlainTextTemplateSyntax.FindClose(literal.Value, index);
+                    var expressionEnd = close < 0 ? literal.Value.Length : close;
+                    var expressionText = literal.Value[(index + 1)..expressionEnd];
+                    var locations = Enumerable.Range(index + 1, expressionText.Length)
+                        .Select(offset => map(literal.ValueOffsets[offset], 0).Start)
+                        .Append(map(close < 0 ? literal.End - (literal.Closed ? 1 : 0) :
+                            literal.ValueOffsets[close], 0).Start).ToArray();
+                    var expressionSource = SourceText.Mapped(expressionText, locations);
+                    var expressionTokens = Lexer.Tokenize(expressionText, talemarkVersion);
+                    foreach (var site in Sites(expressionTokens, ExpressionContextKind.Substitution,
+                                 (offset, length) => new SourceRange(expressionSource.Locate(offset),
+                                     expressionSource.Locate(offset + length)),
+                                 symbols, talemarkVersion, world, itemVariables))
+                        yield return site;
+                    if (close < 0)
+                        break;
+                    index = close;
+                }
+            }
+        }
+
         var offsets = new HashSet<int> { text.Length };
         if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Substitution)
             offsets.Add(0);

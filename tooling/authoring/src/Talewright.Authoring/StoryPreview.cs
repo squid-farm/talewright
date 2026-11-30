@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 using Talewright.Core.State;
 using Talewright.Narrative.Grammar;
 using Talewright.Narrative.Templates;
@@ -103,7 +104,27 @@ public static class StoryPreview
         };
         foreach (var modifier in template.Modifiers)
         {
-            value = modifier.Apply(value, modifierContext);
+            if (modifier is OneManyTextModifier { SingularTemplate: { } singular, PluralTemplate: { } pluralTemplate } selector)
+            {
+                var text = new StringBuilder();
+                foreach (var part in selector.SelectPlural(modifierContext) ? pluralTemplate : singular)
+                {
+                    if (part is TextTemplate literal)
+                        text.Append(literal.Text);
+                    else if (part is SubstitutionTemplate nested)
+                    {
+                        var preview = Preview(analysis, new(substitution.Range, nested), context);
+                        if (preview.Value is null)
+                            return new(substitution.Range, null, [], preview.UnavailableReason);
+                        text.Append(preview.Value);
+                    }
+                    else
+                        throw new InvalidOperationException("Unsupported plain-text modifier argument.");
+                }
+                value = text.ToString();
+            }
+            else
+                value = modifier.Apply(value, modifierContext);
             steps.Add(new(AuthoringSyntaxVocabulary.FormatModifier(modifier.Name), value));
         }
         return new(substitution.Range, value, steps.AsReadOnly(), null);

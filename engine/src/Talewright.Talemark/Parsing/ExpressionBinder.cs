@@ -92,7 +92,19 @@ internal sealed class ExpressionBinder
                             call.Offset);
                     }
 
-                    modifier = new OneManyTextModifier(call.Argument, call.PluralArgument);
+                    if (binder._tokens.TalemarkVersion == 2 &&
+                        call.ArgumentLiteral is { } singularLiteral && call.PluralArgumentLiteral is { } pluralLiteral)
+                    {
+                        var singular = PlainTextTemplateSyntax.Parse(singularLiteral, locate, symbols, diagnostics);
+                        var plural = PlainTextTemplateSyntax.Parse(pluralLiteral, locate, symbols, diagnostics);
+                        if (singular is null || plural is null)
+                            throw new BindingException();
+                        modifier = singular is [TextTemplate singularText] && plural is [TextTemplate pluralText]
+                            ? new OneManyTextModifier(singularText.Text, pluralText.Text)
+                            : new OneManyTextModifier(singular, plural);
+                    }
+                    else
+                        modifier = new OneManyTextModifier(call.Argument, call.PluralArgument);
                 }
                 else
                 {

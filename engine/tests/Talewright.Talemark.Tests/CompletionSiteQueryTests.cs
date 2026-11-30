@@ -86,6 +86,19 @@ public sealed class CompletionSiteQueryTests
         Assert.DoesNotContain("fragile", numericSite.Keywords);
     }
 
+    [Theory]
+    [InlineData("""{var:gold#one-many("{var:go|}", "plural")}""")]
+    [InlineData("""{var:gold#one-many("{var:go|", "plural")}""")]
+    [InlineData("""{var:gold#one-many("singular", "{var:go|}")}""")]
+    public void One_many_argument_completions_include_nested_variables(string line)
+    {
+        var version2Manifest = Manifest.Replace("start: start", "start: start\n  talemark: 2", StringComparison.Ordinal);
+        var (analysis, position) = Analyze($"=== start\n{line}\n-> END", manifest: version2Manifest);
+        var sites = analysis.CompletionSitesAt(position);
+        Assert.Contains(sites, site => site.Text == "go" &&
+            site.Kinds.Contains(AuthoringSymbolKind.Variable) && site.Range.Start.Column == position.Column - 2);
+    }
+
     [Fact]
     public void Divisible_item_property_completions_include_declared_keys()
     {

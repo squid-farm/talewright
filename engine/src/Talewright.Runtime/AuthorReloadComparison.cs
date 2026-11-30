@@ -168,7 +168,11 @@ internal static class AuthorReloadComparison
 
     private static bool BuiltInInlines(IEnumerable<TemplateInline> inlines) => inlines.All(inline => inline switch
     {
-        SubstitutionTemplate substitution => substitution.Modifiers.All(TextModifierRegistry.IsBuiltIn),
+        SubstitutionTemplate substitution => substitution.Modifiers.All(modifier =>
+            TextModifierRegistry.IsBuiltIn(modifier) &&
+            (modifier is not OneManyTextModifier selector ||
+                (selector.SingularTemplate is null || BuiltInInlines(selector.SingularTemplate)) &&
+                (selector.PluralTemplate is null || BuiltInInlines(selector.PluralTemplate)))),
         StyledTemplate styled => BuiltInInlines(styled.Children),
         ConditionalInlineTemplate conditional => BuiltInInlines(conditional.Then) && BuiltInInlines(conditional.Else),
         TextTemplate or LineBreakTemplate or BlankLineInlineTemplate or MediaTemplate => true,
@@ -187,7 +191,10 @@ internal static class AuthorReloadComparison
         {
             if (left is OneManyTextModifier selector)
             {
-                return right is OneManyTextModifier other && selector == other;
+                return right is OneManyTextModifier other &&
+                    selector.Singular == other.Singular && selector.Plural == other.Plural &&
+                    Equal(selector.SingularTemplate, other.SingularTemplate) &&
+                    Equal(selector.PluralTemplate, other.PluralTemplate);
             }
 
             return left is ITextModifier modifier && TextModifierRegistry.IsBuiltIn(modifier)

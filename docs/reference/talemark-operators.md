@@ -41,7 +41,11 @@ Names remain bare. `"Joel's cat"` is text; `weapon.knife` is a name. Single quot
 Talemark string delimiter: apostrophes are ordinary text.
 
 Inside double-quoted strings, `\"` means a literal double quote and `\\` means a literal
-backslash. Expression strings, manipulator arguments and image paths accept only those two escapes.
+backslash. Expression strings and image paths accept only those two escapes.
+Talemark 1 `#one-many` arguments also remain literal and accept only those escapes. In Talemark 2,
+`#one-many` arguments accept plain-text `{expression[#manipulators]}` substitutions and also use
+`\{` and `\}` for literal braces. Quotes inside substitutions do not need escaping. Formatting
+manipulators and images are not allowed in these arguments.
 In reader text, a backslash before any ASCII punctuation or symbol quotes that character, so
 `\{` and `\}` show literal braces; a backslash before letters, digits, whitespace or non-ASCII
 characters remains visible. Image alt text uses this reader-text rule.
@@ -81,7 +85,8 @@ is needed.
 
 Every position that holds author input has exactly one slot kind. The slot kind, never the content,
 decides how that input is read. Quotes only delimit an argument; they do not decide whether `*` or
-`{` has meaning inside it. **If a slot accepts substitutions, it is reader text.**
+`{` has meaning inside it. **If a slot accepts substitutions, it is reader text.** Plain-text
+reader-text slots may restrict formatting, inline constructs and escapes.
 
 | Slot kind | How it is read | Delimited by | Escapes | Current slots |
 |---|---|---|---|---|
@@ -89,8 +94,9 @@ decides how that input is read. Quotes only delimit an argument; they do not dec
 | Tag | Nonempty text without commas, trimmed. Not a story name. | Commas, or the end of the line. | None. | `@tags` values and `@hub` tags. |
 | Integer literal | A whole number; each slot sets its own range. | End of line. | None. | `@priority` (any integer) and `@hub-limit` (positive). |
 | Expression | The [expression grammar](#value-and-expression-operators) and binding order. | The construct: braces, parentheses or end of line. | Only inside its string literals. | `{if ...}`, substitutions, `@requires`, `(requires ...)`, assignment values. |
-| Literal text | Exact text after decoding quote escapes. No substitutions or formatting. | Double quotes. | `\"` and `\\`; any other escape is an error. | Image paths, expression string literals, manipulator arguments. |
+| Literal text | Exact text after decoding quote escapes. No substitutions or formatting. | Double quotes. | `\"` and `\\`; any other escape is an error. | Image paths, expression string literals, Talemark 1 manipulator arguments. |
 | Reader text | The [reader-text grammar](#reader-text-grammar): formatting and inline constructs. | A text-unit boundary, or double quotes when inside other syntax. | Reader-text escapes, plus `\"` when quoted. | Prose, speech text, choice labels, `@choice-label`, image alt text, and the optional text in a `shown` clause. |
+| Plain-text reader text | Text with substitutions but without formatting, images or conditional blocks. | Double quotes. | `\"`, `\\`, `\{` and `\}` only. | Talemark 2 `#one-many` arguments. |
 | Plain line text | The rest of the line, trimmed. No substitutions or formatting. | End of line. | None. | `@title`. |
 
 Reader text that sits inside other syntax, such as a `shown` clause or image alt text, uses double
@@ -138,7 +144,7 @@ New callables follow this guideline. Existing exceptions are listed below.
 | `@Name` | Expression predicate; boolean. | None. | Expressions. | Registered by a C# story project. |
 | `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, `#possessive` | Text manipulator; text. | None. | End of a substitution. | Chain left to right before any formatting manipulator. |
 | `#bold`, `#italic` | Text manipulator; formatted text with a `TextStyle`. | None. | End of a substitution. | Lowered to the same `StyledTemplate` model as prose formatting; can follow text manipulators and each other, but not be followed by text manipulators. |
-| `#one-many("singular", "plural")` | Text manipulator; text. | Two literal-text arguments, both required. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
+| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; Talemark 2 arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
 | `image("path", "alt")` | Inline construct; media. | Literal-text path, required; reader-text alt, optional. | The whole content of a `{ }` in reader text. | Not an expression; no `#` chaining. |
 | `tag and tag [and tag…]` | Hub intersection; all listed tags. | Two or more distinct tags. | `@hub` only. | Do not mix with `or`. |
 | `tag or tag [or tag…]` | Hub union; at least one listed tag. | Two or more distinct tags. | `@hub` only. | Do not mix with `and`. |
@@ -214,10 +220,10 @@ using the quoted-text rules when it is inside syntax.
 | `:` | Access a named value/property in expressions and substitutions; also select an effect target. Repeats for nested access. Never use `.` instead. | 1 | `{faction:explorers-guild:standing}` | TW2001 unknown name/property or old spelling; TW2004 undeclared flag/variable. |
 | `.` | Group words within one identifier, never access a property. | Name | `{item:weapon.knife}` | Invalid identifiers produce TW1001 in expressions, TW1008 for scenes, TW4003 in YAML. |
 | `-` in names | Separate groups within a name; not subtraction. | Name | `{player:first-name}` | Same identifier diagnostics as `.`. |
-| `#` | Numeric modifier after an expression in Talemark 2, or a text manipulator at the end of a substitution. Numeric modifiers return whole-number-valued numbers and remain usable in arithmetic and comparisons; text manipulators return text or formatted text. Each chain runs left to right. Inside quoted text `#` is literal content. | After a numeric expression; text manipulators follow the value and any numeric modifiers | `{(var:loss)#round-up}`; `{(0.6)#round#one-many("point", "points")}` | TW2006 invalid modifier, argument syntax, value or incompatible chain. |
+| `#` | Numeric modifier after an expression in Talemark 2, or a text manipulator at the end of a substitution. Numeric modifiers return whole-number-valued numbers and remain usable in arithmetic and comparisons; text manipulators return text or formatted text. Each chain runs left to right. Inside quoted text `#` is literal content unless it is inside a substitution. | After a numeric expression; text manipulators follow the value and any numeric modifiers | `{(var:loss)#round-up}`; `{(0.6)#round#one-many("point", "points")}` | TW2006 invalid modifier, argument syntax, value or incompatible chain. |
 | `(` `)` | Group an expression; also bound manipulator arguments, choice conditions, and hub tag groups. | 1 for grouping; otherwise structural | `{(var:coins + 1) * 2}` | TW1001 expression mismatch; TW2006 manipulator; TW1011 choice; TW1006 hub. |
 | `"` | Bound text literals, manipulator string arguments and image arguments. All decode `\"` and `\\`; no single-quoted Talemark string form. | 1 | `{("a # literal")#capitalize}` | TW1001 malformed expression; TW2006 malformed manipulator; TW1014 malformed image; TW1004 enclosing brace not found. |
-| `\` | Escape a quote or backslash inside literal strings, or ASCII punctuation and symbols in reader text. | During text scanning | `Literal \{braces\}` | Unsupported string escapes are errors; unescaped `{` can cause TW1004. Not a numeric or boolean operator. |
+| `\` | Escape a quote or backslash inside literal strings; also escape braces in Talemark 2 `#one-many` arguments, or ASCII punctuation and symbols in reader text. | During text scanning | `Literal \{braces\}` | Unsupported string escapes are errors; unescaped `{` can cause TW1004. Not a numeric or boolean operator. |
 | `,` | Separate metadata tags, hub arguments, image arguments and manipulator arguments; also introduces the skill-check `hidden` modifier or a requirement's trailing `shown` clause. Each construct defines its own values. | Structural | `{if skill-check perception dc 12, hidden}` | TW1014 invalid image; TW1006 invalid hub or `shown` clause; TW2006 for manipulator arguments; expression errors for invalid check modifiers. `#one-many` is the only manipulator that takes multiple arguments; general multi-argument support is not implemented. |
 | Unary `-` | Negate one number. | 2 | `{var:coins + -3}` | TW2003 non-number; TW1002 oversized literal. |
 | `*` `/` | Integer multiplication and division; two numbers. A slash also appears in `{/if}` and `//` comments, with structural meanings. | 3 | `{var:coins / 2}` | TW2003 non-numbers; TW1001 missing operand. |
@@ -299,6 +305,10 @@ item `name-agreement` instead. Character names, text variables and other
 non-number values are not selector targets. Empty strings are allowed. Following
 text manipulators operate on the selected text, for example
 `#one-many("has", "have")#capitalize`.
+In Talemark 2, the selected argument can contain substitutions, for example
+`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Literal braces are
+`\{` and `\}`. Talemark 1 arguments remain literal. Expression strings remain literal in both
+versions until [#903](https://github.com/squid-farm/talewright/issues/903).
 This is dedicated two-string selector support, not generalized multi-argument parsing.
 Other built-in manipulators take no arguments:
 `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, and the generic text `#possessive`.

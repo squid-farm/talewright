@@ -18,8 +18,16 @@ internal static partial class TaleSyntaxParser
             var hasLabel = false;
             if (pos < rest.Length && rest[pos] == SceneVocabulary.OpenBracket)
             {
-                var labelScan = DelimiterScanner.Scan(rest, DelimiterScanMode.ChoiceLabel, pos, _cancellationToken);
+                var labelScan = DelimiterScanner.Scan(rest, DelimiterScanMode.ChoiceLabel, pos, _cancellationToken,
+                    TalemarkVersion);
                 var hasClose = labelScan.TryGetClose(pos, out var close);
+                if (!hasClose && labelScan.NestingLimitOffset >= 0)
+                {
+                    Error(line, CompilerDiagnosticCodes.NestingLimitExceeded,
+                        $"Expression is nested more than {ExpressionSyntaxParser.MaximumNestingDepth} levels deep.",
+                        indent + 1 + labelScan.NestingLimitOffset);
+                    return true;
+                }
                 var hasUnclosedImage = false;
                 if (hasClose)
                 {
@@ -52,7 +60,8 @@ internal static partial class TaleSyntaxParser
             var hasDivert = false;
             var hasRequires = false;
             var hasEffects = false;
-            var clauseScan = DelimiterScanner.Scan(rest, DelimiterScanMode.CodeGroup, pos, _cancellationToken);
+            var clauseScan = DelimiterScanner.Scan(rest, DelimiterScanMode.CodeGroup, pos, _cancellationToken,
+                TalemarkVersion);
             while (pos < rest.Length)
             {
                 var column = indent + 1 + pos;

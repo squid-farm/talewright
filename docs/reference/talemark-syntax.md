@@ -1187,7 +1187,7 @@ version 2 supports exact decimals. When a chain has no resolvable type (for
 example, two variables only assigned from each other), the compiler reports
 TW2007: add an explicit manifest initial value to establish the type.
 
-Talemark strings decode `\"` and `\\` exactly once:
+Talemark expression strings decode `\"` and `\\` exactly once:
 
 ```tale
 ~ var:nickname = "Joel \"big buck\" Bennet"
@@ -1200,6 +1200,12 @@ this does not change YAML quoting or ordinary dialogue. Punctuation inside the q
 including braces, commas and `#`, remains text. See the
 [operator registry](talemark-operators.md#reader-text-quotes-and-escapes) and runnable
 [TextVariables example](../../examples/TextVariables).
+
+In Talemark 2, `#one-many` arguments can also contain plain-text substitutions:
+`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Write `\{` and `\}`
+for literal braces. Formatting manipulators and images are not allowed inside the arguments.
+Talemark 1 arguments remain literal. Expression strings remain literal in both versions;
+expression-string substitutions are tracked in [#903](https://github.com/squid-farm/talewright/issues/903).
 
 Separate effects with `;` on a `~` line or inside a choice/outcome's `{ }`.
 Triggers and leveling settle after the whole batch, before the next line. For example,

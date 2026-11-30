@@ -168,7 +168,14 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
         };
         foreach (var modifier in substitution.Modifiers)
         {
-            text = modifier.Apply(text, modifierContext);
+            if (modifier is OneManyTextModifier { SingularTemplate: { } singular, PluralTemplate: { } plural } selector)
+            {
+                var rendered = new List<RenderedInline>();
+                RenderInlines(selector.SelectPlural(modifierContext) ? plural : singular, TextStyle.None, context, rendered);
+                text = RenderedInline.ToPlainText(rendered);
+            }
+            else
+                text = modifier.Apply(text, modifierContext);
         }
 
         return text;

@@ -15,6 +15,7 @@ internal static partial class TaleSyntaxParser
         private readonly List<TaleLinePart> _parts;
         private readonly List<TaleClause> _clauses;
         private readonly CancellationToken _cancellationToken;
+        private readonly int _talemarkVersion;
         private readonly List<TaleSyntaxDiagnostic> _diagnostics = [];
         // Open {if} blocks: header-relative line and column, and whether {else} has been seen.
         private readonly List<(int Line, int Column, bool InElse)> _blocks = [];
@@ -32,7 +33,7 @@ internal static partial class TaleSyntaxParser
         /// <summary>Starts a scene, reusing the previous scene's buffers.</summary>
         public SceneState(int start, int line, int headerIndent, int headerIdColumn, int headerLength, string id,
             List<TaleLineSyntax> lines, List<TaleLinePart> parts, List<TaleClause> clauses,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, int talemarkVersion)
         {
             Start = start;
             Line = line;
@@ -44,6 +45,7 @@ internal static partial class TaleSyntaxParser
             _parts = parts;
             _clauses = clauses;
             _cancellationToken = cancellationToken;
+            _talemarkVersion = talemarkVersion;
             lines.Clear();
             parts.Clear();
             clauses.Clear();
@@ -51,6 +53,7 @@ internal static partial class TaleSyntaxParser
 
         public int Start { get; }
         public int Line { get; }
+        public int TalemarkVersion => _talemarkVersion;
         public bool HeaderDone;
         public List<TaleLineSyntax> Lines { get; }
 

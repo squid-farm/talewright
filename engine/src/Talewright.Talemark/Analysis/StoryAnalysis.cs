@@ -267,7 +267,7 @@ public static class StoryAnalyzer
         => Analyze(source, options, cancellationToken, null);
 
     internal static StoryAnalysis Analyze(StorySource source, CompilerOptions? options,
-        CancellationToken cancellationToken, Func<string, string, CancellationToken, TaleFileSyntax>? syntax)
+        CancellationToken cancellationToken, Func<string, string, int, CancellationToken, TaleFileSyntax>? syntax)
     {
         cancellationToken.ThrowIfCancellationRequested();
         options ??= CompilerOptions.Default;
@@ -690,7 +690,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
 
     internal void RequirementSuffix(string text, SourceLocation location, RequirementClauseSyntax? parsed = null)
     {
-        var syntax = parsed ?? RequirementClauseSyntax.Parse(text);
+        var syntax = parsed ?? RequirementClauseSyntax.Parse(text, talemarkVersion: TalemarkVersion);
         if (!syntax.HasSuffix)
             return;
 
@@ -1190,7 +1190,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     }
 
     internal void DiscoverWithoutManifest(CancellationToken cancellationToken,
-        Func<string, string, CancellationToken, TaleFileSyntax> syntax)
+        Func<string, string, int, CancellationToken, TaleFileSyntax> syntax)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var world = new WorldDefinition(new Talewright.Core.Rulesets.RulesetBuilder("analysis-recovery").Build(),
@@ -1205,7 +1205,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
         foreach (var (file, text) in source.TaleFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var fileSyntax = syntax(file, text, cancellationToken);
+            var fileSyntax = syntax(file, text, 1, cancellationToken);
             ClassificationSources.Add((file, fileSyntax));
             TaleDeclarations.Collect(file, fileSyntax, Scene, null, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();

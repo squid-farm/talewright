@@ -712,7 +712,7 @@ internal sealed partial class TaleBinder
                         ? ExpressionContextKind.Condition
                         : ExpressionContextKind.Effects;
                     var parsed = clause.Kind == TaleClauseKind.UnclosedRequires
-                        ? RequirementClauseSyntax.Parse(value, _cancellationToken)
+                        ? RequirementClauseSyntax.Parse(value, _cancellationToken, _symbols.World.TalemarkVersion)
                         : default;
                     if (clause.Kind == TaleClauseKind.UnclosedRequires)
                         _symbols.Analysis?.RequirementSuffix(value, location, parsed);
@@ -1128,7 +1128,7 @@ internal sealed partial class TaleBinder
     private (Expr? Requirement, ShownDefinition? Shown) BindRequirement(string value, SourceLocation location,
         string diagnosticCode, bool highlightUnexpectedTokens = false, SourceLocation? authoringLocation = null)
     {
-        var parsed = RequirementClauseSyntax.Parse(value, _cancellationToken);
+        var parsed = RequirementClauseSyntax.Parse(value, _cancellationToken, _symbols.World.TalemarkVersion);
         var sourceLocation = authoringLocation ?? location;
         _symbols.Analysis?.RequirementSuffix(value, sourceLocation, parsed);
         foreach (var error in parsed.Errors)

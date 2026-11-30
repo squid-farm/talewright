@@ -36,7 +36,8 @@ internal static partial class TaleSyntaxParser
             var separator = text.IndexOf(SceneVocabulary.DifficultySeparator, StringComparison.Ordinal);
             if (separator >= 0)
             {
-                scan ??= DelimiterScanner.Scan(text, DelimiterScanMode.CodeGroup, cancellationToken: _cancellationToken);
+                scan ??= DelimiterScanner.Scan(text, DelimiterScanMode.CodeGroup,
+                    cancellationToken: _cancellationToken, talemarkVersion: TalemarkVersion);
                 var trailing = ChoiceSyntax.FindTrailingClause(text,
                     separator + SceneVocabulary.DifficultySeparator.Length, scan, scanOffset, _cancellationToken);
                 if (trailing >= 0)
@@ -190,7 +191,8 @@ internal static partial class TaleSyntaxParser
             var pos = text.Length - text.TrimStart().Length;
             if (pos < text.Length && text[pos] == SceneVocabulary.InlineOpen)
             {
-                var scan = DelimiterScanner.Scan(text.ToString(), DelimiterScanMode.CodeGroup, pos, _cancellationToken);
+                var scan = DelimiterScanner.Scan(text.ToString(), DelimiterScanMode.CodeGroup, pos,
+                    _cancellationToken, TalemarkVersion);
                 if (!scan.TryGetClose(pos, out var end))
                 {
                     Clause(new(TaleClauseKind.UnclosedEffects, column + pos, column + pos + 1, text.Length - pos - 1));
