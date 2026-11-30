@@ -54,17 +54,20 @@ public sealed class TriggerEngine
 
     public TriggerEngine(IReadOnlyList<TriggerDefinition> triggers, NamedPredicateRegistry predicates,
         IGameStateView initialState, Action<RuleDecision>? observer, int? eventIndex = null,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck = null, IReadOnlyList<string>? edgeMemory = null)
-        : this(triggers, predicates, initialState, observer, eventIndex, resolveSkillCheck, edgeMemory, prime: true)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck = null, IReadOnlyList<string>? edgeMemory = null,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
+        : this(triggers, predicates, initialState, observer, eventIndex, resolveSkillCheck, edgeMemory,
+            renderPlainText, prime: true)
     {
     }
 
     private TriggerEngine(IReadOnlyList<TriggerDefinition> triggers, NamedPredicateRegistry predicates,
         IGameStateView initialState, Action<RuleDecision>? observer, int? eventIndex,
-        Func<SkillCheckExpr, Value>? resolveSkillCheck, IReadOnlyList<string>? edgeMemory, bool prime)
+        Func<SkillCheckExpr, Value>? resolveSkillCheck, IReadOnlyList<string>? edgeMemory,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText, bool prime)
     {
         _triggers = triggers;
-        _predicates = predicates;
+        _predicates = predicates.WithPlainTextRenderer(renderPlainText);
         _observer = observer;
         _resolveSkillCheck = resolveSkillCheck;
         if (prime)
@@ -83,9 +86,10 @@ public sealed class TriggerEngine
         }
     }
 
-    internal TriggerEngine Fork(IGameStateView state, Func<SkillCheckExpr, Value>? resolveSkillCheck) =>
+    internal TriggerEngine Fork(IGameStateView state, Func<SkillCheckExpr, Value>? resolveSkillCheck,
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null) =>
         new(_triggers, _predicates, state, _observer, eventIndex: null, resolveSkillCheck,
-            CaptureEdgeMemory(), prime: false);
+            CaptureEdgeMemory(), renderPlainText ?? _predicates.RenderPlainText, prime: false);
 
     /// <summary>
     /// Records which conditions are already true so they do not fire immediately (e.g. after loading a save).

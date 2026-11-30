@@ -53,6 +53,29 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void Interpolated_expression_strings_classify_braces_and_nested_expression_syntax()
+    {
+        const string tale = """
+            === start
+            ~ var:label = "M16 ({var:bullets#one-many("{item:stone#lower}", "{item:stone#lower}s")})"
+            -> END
+            """;
+        var tokens = TalemarkClassifier.Classify("main.tale", tale, talemarkVersion: 2);
+
+        Assert.Equal(6, tokens.Count(token => TextOf(tale, token) is "{" or "}"));
+        Assert.Contains(tokens, token => TextOf(tale, token) == "var" &&
+            token.Kind == TalemarkClassificationKind.Namespace);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "bullets" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "one-many" &&
+            token.Kind == TalemarkClassificationKind.Modifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "lower" &&
+            token.Kind == TalemarkClassificationKind.Modifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "stone" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+    }
+
+    [Fact]
     public void Item_variable_property_targets_and_reads_have_matching_classifications()
     {
         const string tale = "=== start\n~ var:chosen:sharpness -= 1\n{var:chosen:sharpness}\n-> END";

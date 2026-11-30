@@ -207,7 +207,7 @@ internal sealed class ExpressionBinder
     {
         ErrorExpressionNode => Fail<Expr>(CompilerDiagnosticCodes.InvalidExpression, "Expression is incomplete.", node.Span.Start),
         NumberExpressionNode number => new NumberLiteral(number.Value),
-        TextExpressionNode text => new TextLiteral(text.Value),
+        TextExpressionNode text => BindText(text),
         BooleanExpressionNode boolean => new BoolLiteral(boolean.Value),
         NameExpressionNode name => BindName(name),
         NamedPredicateExpressionNode predicate => BindPredicate(predicate),
@@ -222,6 +222,19 @@ internal sealed class ExpressionBinder
         BinaryExpressionNode binary => BindBinary(binary),
         _ => throw new InvalidOperationException($"Unknown expression syntax node '{node.GetType().Name}'."),
     };
+
+    private Expr BindText(TextExpressionNode text)
+    {
+        if (_tokens.TalemarkVersion != 2 || !PlainTextTemplateSyntax.HasSubstitutions(text.Literal))
+            return new TextLiteral(text.Value);
+
+        var template = PlainTextTemplateSyntax.Parse(text.Literal, _locate, _symbols, _diagnostics);
+        if (template is null)
+            throw new BindingException();
+        var plainText = PlainTextTemplateSyntax.ToExpressionTemplate(template);
+        _symbols.UsesCustomInterpolatedModifiers |= PlainTextTemplateSyntax.UsesCustomModifiers(plainText);
+        return new InterpolatedTextExpr(plainText);
+    }
 
     private Expr BindSkillCheck(SkillCheckExpressionNode syntax)
     {

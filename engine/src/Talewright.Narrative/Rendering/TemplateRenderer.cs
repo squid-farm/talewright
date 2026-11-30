@@ -11,20 +11,36 @@ namespace Talewright.Narrative.Rendering;
 /// Renders template ASTs against a read-only game state. The renderer does not mutate state directly, but a
 /// play context can resolve a skill-check expression and record its event during rendering.
 /// </summary>
-public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry predicates)
+public sealed class TemplateRenderer
 {
+    private readonly IGrammar _grammar;
+    private readonly NamedPredicateRegistry _predicates;
+    private readonly TextModifierRegistry _modifiers;
+    private readonly Func<PlainTextTemplate, EvaluationContext, string> _plainTextRenderer;
+
+    public TemplateRenderer(IGrammar grammar, NamedPredicateRegistry predicates, TextModifierRegistry? modifiers = null)
+    {
+        _grammar = grammar;
+        _modifiers = modifiers ?? TextModifierRegistry.CreateDefault();
+        _plainTextRenderer = RenderPlainText;
+        _predicates = predicates.WithPlainTextRenderer(_plainTextRenderer);
+    }
+
     public TemplateRenderer()
         : this(EnglishGrammar.Instance, NamedPredicateRegistry.Empty)
     {
     }
 
-    public IGrammar Grammar => grammar;
+    public IGrammar Grammar => _grammar;
+
+    public NamedPredicateRegistry Predicates => _predicates;
 
     public RenderedDocument Render(IEnumerable<TemplateBlock> blocks, IGameStateView state)
-        => Render(blocks, new EvaluationContext(state, predicates));
+        => Render(blocks, CreateEvaluationContext(state));
 
     public RenderedDocument Render(IEnumerable<TemplateBlock> blocks, EvaluationContext context)
     {
+        context = WithPlainTextRenderer(context);
         var output = new List<RenderedBlock>();
         RenderBlocks(blocks, context, output);
         return new RenderedDocument(output);
@@ -32,10 +48,11 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
 
     /// <summary>Renders inline content only (choice labels, titles).</summary>
     public IReadOnlyList<RenderedInline> RenderInlines(IEnumerable<TemplateInline> inlines, IGameStateView state)
-        => RenderInlines(inlines, new EvaluationContext(state, predicates));
+        => RenderInlines(inlines, CreateEvaluationContext(state));
 
     public IReadOnlyList<RenderedInline> RenderInlines(IEnumerable<TemplateInline> inlines, EvaluationContext context)
     {
+        context = WithPlainTextRenderer(context);
         if (inlines is IReadOnlyList<TemplateInline> { Count: 1 } single && single[0] is TextTemplate text)
         {
             if (string.IsNullOrWhiteSpace(text.Text))
@@ -47,6 +64,42 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
         var output = new List<RenderedInline>();
         RenderInlines(inlines, TextStyle.None, context, output);
         return Normalize(output, preserveWhitespace: false);
+    }
+
+    public EvaluationContext CreateEvaluationContext(IGameStateView state,
+        Func<SkillCheckExpr, Value>? resolveSkillCheck = null) =>
+        new(state, _predicates)
+        {
+            ResolveSkillCheck = resolveSkillCheck,
+        };
+
+    public EvaluationContext WithPlainTextRenderer(EvaluationContext context)
+    {
+        var predicates = context.Predicates.WithPlainTextRenderer(_plainTextRenderer);
+        return ReferenceEquals(context.Predicates, predicates)
+            ? context
+            : context with { Predicates = predicates };
+    }
+
+    public string RenderPlainText(PlainTextTemplate template, EvaluationContext context)
+    {
+        context = WithPlainTextRenderer(context);
+        var output = new StringBuilder();
+        foreach (var part in template.Parts)
+        {
+            switch (part)
+            {
+                case PlainTextLiteralPart literal:
+                    output.Append(literal.Text);
+                    break;
+                case PlainTextSubstitutionPart substitution:
+                    output.Append(SubstitutePlainText(substitution, context));
+                    break;
+                default:
+                    throw new NotSupportedException($"Unknown plain-text template part '{part.GetType().Name}'.");
+            }
+        }
+        return output.ToString();
     }
 
     private void RenderBlocks(IEnumerable<TemplateBlock> blocks, EvaluationContext context, List<RenderedBlock> output)
@@ -161,7 +214,7 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
             : substitution.Value is PronounRef pronoun
                 ? context.State.GetCharacterDefinition(pronoun.Character).Pronouns.Agreement == GrammaticalNumber.Plural
                 : substitution.IsPlural;
-        var modifierContext = new ModifierContext(grammar, isPlural, item?.Uncountable ?? false)
+        var modifierContext = new ModifierContext(_grammar, isPlural, item?.Uncountable ?? false)
         {
             NumberValue = evaluated.Type == ExprType.Number ? evaluated.Number : null,
             ExactNumberValue = evaluated.Type == ExprType.Number ? evaluated.ExactNumber : null,
@@ -178,6 +231,57 @@ public sealed class TemplateRenderer(IGrammar grammar, NamedPredicateRegistry pr
                 text = modifier.Apply(text, modifierContext);
         }
 
+        return text;
+    }
+
+    private string SubstitutePlainText(PlainTextSubstitutionPart substitution, EvaluationContext context)
+    {
+        var evaluated = ExpressionEvaluator.Evaluate(substitution.Value, context);
+        var text = evaluated.Type == ExprType.Number
+            ? evaluated.ExactNumber.ToDisplayString()
+            : evaluated.ToString();
+        if (substitution.Modifiers.Count == 0)
+            return text;
+
+        var itemOperand = substitution.Value switch
+        {
+            ItemNameRef itemName => itemName.Item,
+            InventoryItemNameRef inventoryItemName => inventoryItemName.Item,
+            _ => null,
+        };
+        var item = substitution.UseItemGrammar && itemOperand?.Resolve(context) is { } itemId
+            && context.State.World.Items.TryGetValue(itemId, out var resolvedItem)
+                ? resolvedItem
+                : null;
+        var isPlural = item is not null
+            ? item.NameAgreement == GrammaticalNumber.Plural
+            : substitution.Value is PronounRef pronoun
+                ? context.State.GetCharacterDefinition(pronoun.Character).Pronouns.Agreement == GrammaticalNumber.Plural
+                : substitution.IsPlural;
+        var modifierContext = new ModifierContext(_grammar, isPlural, item?.Uncountable ?? false)
+        {
+            NumberValue = evaluated.Type == ExprType.Number ? evaluated.Number : null,
+            ExactNumberValue = evaluated.Type == ExprType.Number ? evaluated.ExactNumber : null,
+        };
+        foreach (var modifier in substitution.Modifiers)
+        {
+            if (modifier.Name == OneManyTextModifier.ModifierName)
+            {
+                if (modifier.Singular is null || modifier.Plural is null)
+                    throw new InvalidOperationException("#one-many requires singular and plural text templates.");
+                var selector = new OneManyTextModifier(string.Empty, string.Empty);
+                text = RenderPlainText(selector.SelectPlural(modifierContext)
+                    ? modifier.Plural : modifier.Singular, context);
+                continue;
+            }
+
+            if (!_modifiers.TryGet(modifier.Name, out var textModifier))
+                throw new InvalidOperationException($"Plain-text modifier '#{modifier.Name}' is not registered.");
+            if (!textModifier.AcceptsInput(TextModifierValueKind.Text) ||
+                textModifier.OutputKind != TextModifierValueKind.Text)
+                throw new InvalidOperationException($"Plain-text modifier '#{modifier.Name}' does not produce plain text.");
+            text = textModifier.Apply(text, modifierContext);
+        }
         return text;
     }
 

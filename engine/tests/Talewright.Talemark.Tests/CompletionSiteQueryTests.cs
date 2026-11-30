@@ -100,6 +100,36 @@ public sealed class CompletionSiteQueryTests
     }
 
     [Fact]
+    public void Query_inside_an_interpolated_expression_string_returns_expression_completions()
+    {
+        var version2Manifest = Manifest.Replace("start: start", "start: start\n  talemark: 2", StringComparison.Ordinal);
+        var (analysis, position) = Analyze(
+            "=== start\n~ var:label = \"Value: {var:go|}\"\n-> END", manifest: version2Manifest);
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+
+        Assert.Equal("go", site.Text);
+        Assert.Equal([AuthoringSymbolKind.Variable], site.Kinds);
+        Assert.Equal(position.Column - 2, site.Range.Start.Column);
+    }
+
+    [Fact]
+    public void Query_inside_one_many_template_arguments_returns_expression_completions()
+    {
+        var version2Manifest = Manifest.Replace("start: start", "start: start\n  talemark: 2", StringComparison.Ordinal);
+        var (analysis, position) = Analyze(
+            "=== start\n{var:gold#one-many(\"{var:go|}\", \"plural\")}\n-> END", manifest: version2Manifest);
+        var sites = analysis.CompletionSitesAt(position);
+
+        Assert.NotEmpty(sites);
+        Assert.All(sites, site =>
+        {
+            Assert.Equal("go", site.Text);
+            Assert.Equal([AuthoringSymbolKind.Variable], site.Kinds);
+            Assert.Equal(position.Column - 2, site.Range.Start.Column);
+        });
+    }
+
+    [Fact]
     public void Divisible_item_property_completions_include_declared_keys()
     {
         var version2Manifest = Manifest.Replace("start: start", "start: start\n  talemark: 2", StringComparison.Ordinal);

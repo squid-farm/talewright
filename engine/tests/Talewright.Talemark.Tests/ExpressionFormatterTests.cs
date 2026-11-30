@@ -125,6 +125,18 @@ public class ExpressionFormatterTests
         }
     }
 
+    [Theory]
+    [InlineData("\"\\{literal\\}\"")]
+    [InlineData("\"Nested: {\"\\{literal\\}\"}\"")]
+    public void Talemark_two_formatting_round_trips_literal_braces(string source)
+    {
+        var manifest = Manifest.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
+        var parsed = Parse(source, manifest);
+        var formatted = ExpressionFormatter.Format(parsed, 2);
+        Assert.Equal(source, formatted);
+        Assert.Equal(formatted, ExpressionFormatter.Format(Parse(formatted, manifest), 2));
+    }
+
     [Fact]
     public void Formats_long_left_deep_expressions_without_recursion()
     {
@@ -205,6 +217,7 @@ public class ExpressionFormatterTests
         ];
         var covered = representatives.Select(source => Parse(source).GetType()).ToHashSet();
         var version2Manifest = Manifest.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
+        covered.Add(Parse("\"{var:coins}\"", version2Manifest).GetType());
         covered.Add(Parse("player:inventory:lantern", version2Manifest).GetType());
         covered.Add(Parse("player:inventory:lantern:color", version2Manifest).GetType());
         var itemVariable = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

@@ -147,6 +147,56 @@ public class NarrativeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rendering_with_a_supplied_context_preserves_its_predicates_including_interpolated_text(bool hasRenderer)
+    {
+        var rendererPredicates = new NamedPredicateRegistry().Register("Shared", _ => false);
+        var contextPredicates = new NamedPredicateRegistry()
+            .Register("Shared", _ => true)
+            .Register("ContextOnly", _ => true);
+        Func<PlainTextTemplate, EvaluationContext, string> previousRenderer = (_, _) => "wrong renderer";
+        if (hasRenderer)
+            contextPredicates = contextPredicates.WithPlainTextRenderer(previousRenderer);
+        var renderer = new TemplateRenderer(EnglishGrammar.Instance, rendererPredicates);
+        var context = new EvaluationContext(State(), contextPredicates);
+        var interpolated = new InterpolatedTextExpr(new PlainTextTemplate(
+            [new PlainTextSubstitutionPart(new NamedPredicate("ContextOnly"), [], false, false)]));
+        TemplateInline[] inlines =
+        [
+            new ConditionalInlineTemplate(new NamedPredicate("Shared"),
+                [new SubstitutionTemplate(interpolated, [])], [new TextTemplate("wrong")]),
+        ];
+
+        Assert.Equal("true", RenderedInline.ToPlainText(renderer.RenderInlines(inlines, context)));
+        Assert.Equal("true", renderer.Render(
+            [new ConditionalBlockTemplate(new NamedPredicate("Shared"),
+                [new ParagraphTemplate(inlines)], [new ParagraphTemplate([new TextTemplate("wrong")])])],
+            context).ToPlainText());
+        Assert.Equal("true", renderer.RenderPlainText(interpolated.Template, context));
+        Assert.Same(hasRenderer ? previousRenderer : null, contextPredicates.RenderPlainText);
+    }
+
+    [Fact]
+    public void Decorating_a_context_preserves_context_properties_and_reuses_the_overlay()
+    {
+        var renderer = new TemplateRenderer();
+        var context = new EvaluationContext(State(), new NamedPredicateRegistry().Register("CanGo", _ => true))
+        {
+            Trace = _ => { },
+            ResolveSkillCheck = _ => Value.Of(true),
+        };
+
+        var decorated = renderer.WithPlainTextRenderer(context);
+
+        Assert.Same(context.State, decorated.State);
+        Assert.Same(context.Trace, decorated.Trace);
+        Assert.Same(context.ResolveSkillCheck, decorated.ResolveSkillCheck);
+        Assert.True(decorated.Predicates.Evaluate("CanGo", context.State));
+        Assert.Same(decorated, renderer.WithPlainTextRenderer(decorated));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("  \t ")]
     [InlineData("  One   two \t")]

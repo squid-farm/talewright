@@ -146,6 +146,28 @@ public sealed class StoryPreviewTests
     }
 
     [Theory]
+    [InlineData("""{"Hi {player:first-name#lower}"}""")]
+    [InlineData("""{"Hi {"{player:first-name#lower}"}"}""")]
+    public void Interpolated_expression_preview_never_runs_custom_modifiers(string expression)
+    {
+        var manifest = Manifest.Replace("  start: start", "  start: start\n  talemark: 2", StringComparison.Ordinal);
+        var calls = 0;
+        var options = new CompilerOptions
+        {
+            Modifiers = TextModifierRegistry.CreateDefault().Register(new DelegateTextModifier("lower", (_, _) =>
+            {
+                calls++;
+                throw new InvalidOperationException("Must not execute");
+            })),
+        };
+        var analysis = StoryAnalyzer.Analyze(Source("=== start\n" + expression + "\n-> END", manifest), options);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var preview = Assert.Single(StoryPreview.Get(analysis, "main.tale"));
+        Assert.Null(preview.Value);
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
     [InlineData("player:inventory:sword")]
     [InlineData("item:sword")]
     public void Item_property_previews_match_declared_defaults_and_gameplay(string reference)

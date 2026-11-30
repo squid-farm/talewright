@@ -200,6 +200,8 @@ public static class ExpressionEvaluator
             NumberLiteral e => Value.Of(e.Value),
             BoolLiteral e => Value.Of(e.Value),
             TextLiteral e => Value.Of(e.Value),
+            InterpolatedTextExpr e => Value.Of(context.Predicates.RenderPlainText?.Invoke(e.Template, context)
+                ?? throw new InvalidOperationException("Interpolated text requires a plain-text renderer.")),
             TierLiteral e => Value.Of(e.Tier),
             StatRef e => state.World.TalemarkVersion == 1
                 ? Value.Of(state.GetStat(e.Character, e.Stat))

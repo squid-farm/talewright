@@ -135,7 +135,9 @@ internal sealed class ExpressionSyntaxParser
         foreach (var token in _tokens)
         {
             if (token.ErrorOffset is not { } offset) continue;
-            _diagnostics.Error(CompilerDiagnosticCodes.InvalidExpression, token.Value, _locate(offset));
+            _diagnostics.Error(token.NestingLimitOffset >= 0
+                ? CompilerDiagnosticCodes.NestingLimitExceeded : CompilerDiagnosticCodes.InvalidExpression,
+                token.Value, _locate(offset));
             invalid = true;
         }
 
@@ -148,7 +150,10 @@ internal sealed class ExpressionSyntaxParser
         get
         {
             var token = TokenAt(_position);
-            if (token.ErrorOffset is { } offset) Fail(CompilerDiagnosticCodes.InvalidExpression, token.Value, offset);
+            if (token.ErrorOffset is { } offset)
+                Fail(token.NestingLimitOffset >= 0
+                    ? CompilerDiagnosticCodes.NestingLimitExceeded : CompilerDiagnosticCodes.InvalidExpression,
+                    token.Value, offset);
             return token;
         }
     }
@@ -442,7 +447,12 @@ internal sealed class ExpressionSyntaxParser
                         $"Invalid decimal number '{token.Text}'.", token.Offset, token.Length);
             case TokenKind.String:
                 Next();
-                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length);
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
+                    talemarkVersion: _tokens.TalemarkVersion);
+                if (literal.NestingLimitOffset >= 0)
+                    Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
+                        $"Expression is nested more than {MaximumNestingDepth} levels deep.",
+                        literal.NestingLimitOffset);
                 return new TextExpressionNode(literal, Span(token));
             case TokenKind.NamedPredicate:
                 Next();

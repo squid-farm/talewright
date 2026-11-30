@@ -35,7 +35,7 @@ internal enum TokenKind
 }
 
 internal readonly record struct Token(TokenKind Kind, string Source, int Offset, int Length,
-    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 1)
+    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 1, int NestingLimitOffset = -1)
 {
     internal int? ErrorOffset => ErrorAt < 0 ? null : ErrorAt;
     internal int? StringEnd => Kind == TokenKind.String || ErrorOffset is not null ? Offset + Length : null;
@@ -109,8 +109,6 @@ internal static class Lexer
 
         var tokens = new List<Token>();
         var i = 0;
-        var previousQuoteStart = -1;
-        var previousQuoteEnd = -1;
         while (i < text.Length)
         {
             var c = text[i];
@@ -157,14 +155,11 @@ internal static class Lexer
 
             if (c == TextVocabulary.QuoteMark)
             {
-                var stringVersion = talemarkVersion == 2 &&
-                    QuotedStringSyntax.IsOneManyArgument(text, i, previousQuoteStart, previousQuoteEnd) ? 2 : 1;
-                var literal = QuotedStringSyntax.Scan(text, i, text.Length, talemarkVersion: stringVersion);
+                var literal = QuotedStringSyntax.Scan(text, i, text.Length, talemarkVersion: talemarkVersion);
                 tokens.Add(literal.Error is { } error
-                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, stringVersion)
-                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: stringVersion));
-                previousQuoteStart = start;
-                previousQuoteEnd = literal.End;
+                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, talemarkVersion,
+                        literal.NestingLimitOffset)
+                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: talemarkVersion));
                 i = literal.End;
                 continue;
             }

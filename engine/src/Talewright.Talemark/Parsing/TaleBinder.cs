@@ -170,7 +170,7 @@ internal sealed partial class TaleBinder
 
         if (_scene.HasBlankLines)
             PruneBlankLines(_scene.Steps);
-        _scenes.Add(new ParsedScene(_scene.Build(), _scene.Location)
+        _scenes.Add(new ParsedScene(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location)
         {
             EndLine = _sceneSyntax!.Line + _sceneSyntax.LineCount,
             HasExplicitPriority = _scene.HasExplicitPriority,
@@ -1208,9 +1208,10 @@ internal sealed partial class TaleBinder
         public List<SceneStep> CurrentSteps =>
             Frames.Count == 0 ? Steps : Frames.Peek().InElse ? Frames.Peek().Else : Frames.Peek().Then;
 
-        public SceneDefinition Build() => new()
+        public SceneDefinition Build(int talemarkVersion) => new()
         {
             Id = Id,
+            TalemarkVersion = talemarkVersion,
             Title = Title,
             ChoiceLabel = ChoiceLabel,
             ContinuesPrevious = ContinuesPrevious,

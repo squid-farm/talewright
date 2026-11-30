@@ -10,6 +10,19 @@ namespace Talewright.Rules.Expressions;
 public sealed class NamedPredicateRegistry
 {
     private readonly Dictionary<string, Func<IGameStateView, bool>> _predicates = new(StringComparer.Ordinal);
+    private readonly NamedPredicateRegistry? _parent;
+    private readonly Func<PlainTextTemplate, EvaluationContext, string>? _renderPlainText;
+
+    public NamedPredicateRegistry()
+    {
+    }
+
+    private NamedPredicateRegistry(NamedPredicateRegistry parent,
+        Func<PlainTextTemplate, EvaluationContext, string> renderPlainText)
+    {
+        _parent = parent;
+        _renderPlainText = renderPlainText;
+    }
 
     public static NamedPredicateRegistry Empty => new();
 
@@ -25,12 +38,27 @@ public sealed class NamedPredicateRegistry
         return this;
     }
 
-    public bool Contains(string name) => _predicates.ContainsKey(name);
+    public bool Contains(string name) => _predicates.ContainsKey(name) || (_parent?.Contains(name) ?? false);
 
-    public IEnumerable<string> Names => _predicates.Keys;
+    public IEnumerable<string> Names => _parent is null
+        ? _predicates.Keys
+        : _parent.Names.Concat(_predicates.Keys).Distinct(StringComparer.Ordinal);
 
-    public bool Evaluate(string name, IGameStateView state) =>
-        _predicates.TryGetValue(name, out var predicate)
-            ? predicate(state)
-            : throw new KeyNotFoundException($"Named predicate '@{name}' is not registered.");
+    public bool Evaluate(string name, IGameStateView state)
+    {
+        if (_predicates.TryGetValue(name, out var predicate))
+            return predicate(state);
+        if (_parent is not null)
+            return _parent.Evaluate(name, state);
+        throw new KeyNotFoundException($"Named predicate '@{name}' is not registered.");
+    }
+
+    public Func<PlainTextTemplate, EvaluationContext, string>? RenderPlainText =>
+        _renderPlainText ?? _parent?.RenderPlainText;
+
+    public NamedPredicateRegistry WithPlainTextRenderer(
+        Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText) =>
+        renderPlainText is null || ReferenceEquals(RenderPlainText, renderPlainText)
+            ? this
+            : new NamedPredicateRegistry(this, renderPlainText);
 }

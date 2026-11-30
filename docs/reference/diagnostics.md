@@ -22,10 +22,10 @@ page against them.
 
 | Code | Meaning | Usual fix |
 |---|---|---|
-| TW1001 | Something unexpected in an expression, including malformed strings and incomplete or extra property segments. | Check spelling and operators, e.g. `player:dex >= 12`. Close text strings with `"`, and use only `\"` or `\\` as string escapes. A possessive pronoun property needs its final `:determiner` or `:independent`. |
+| TW1001 | Something unexpected in an expression, including malformed strings and incomplete or extra property segments. | Check spelling and operators, e.g. `player:dex >= 12`. Close text strings with `"`. Talemark 1 expression strings accept only `\"` and `\\`; Talemark 2 also accepts `\{` and `\}` for literal braces. A possessive pronoun property needs its final `:determiner` or `:independent`. |
 | TW1002 | A number is too large, or `@priority` isn't a whole number. | Use a whole number. |
 | TW1003 | Malformed effect. | Stats and variables use `=`, `+=` or `-=`. Flags use `set flag:x` / `clear flag:x`. |
-| TW1004 | A `{` is never closed. | Close it, or write `\{` for a literal brace. |
+| TW1004 | A `{` substitution or inline construct is never closed. | Close it. In Talemark 2 expression strings and `#one-many` arguments, write `\{` for a literal opening brace; write `\}` for a literal closing brace. |
 | TW1005 | Unbalanced `{if}` / `{else}` / `{/if}`. | Inline conditions must open and close in the same paragraph. Block conditions need their own lines. |
 | TW1006 | Bad scene metadata (`@title`, `@hub`, `@hub-limit`, ...), including an invalid `shown` requirement clause. | Put metadata directly after the `===` line, once each. `@hub-limit` needs `@hub`. After the full requirement expression, use `shown` with optional double-quoted reader text. A skill-check's own `, hidden` modifier belongs inside the expression and comes before `, shown`. Empty `shown ""` text is allowed but warns that the scene will have no text. |
 | TW1007 | Malformed dialogue line outside a speech block. | Start with `> who: text`, where `who` is a character id. |
@@ -37,7 +37,7 @@ page against them.
 | TW1013 | Malformed skill check. | `skill-check [character] skill dc 12`. |
 | TW1014 | Malformed image call, image path escape, unsupported image manipulator, or an image nested inside alt text. | Write `{image("path", "alt text")}` or `{image("path")#decorative}`. Quote each supplied argument; separate path and alt text with a comma. Paths use only `\"` or `\\`; alt text uses `\"` and the reader-text punctuation escape rule. Describe a picture in words instead of nesting `{image(...)}`. |
 | TW1015 | Unexpected syntax in reader text, including the simple `![alt](path)` image form. | Use `{image("path", "alt")}` for an image. |
-| TW1016 | Expression, condition or formatting nesting exceeds the safe parsing limit. | Reduce nesting. Expressions allow 256 levels; block and inline conditions and formatting spans allow 64. |
+| TW1016 | An expression (including one inside an interpolated string), condition or formatting construct exceeds the safe parsing limit. | Reduce nesting. Expressions allow 256 levels; block and inline conditions and formatting spans allow 64. |
 | TW1017 | A reader-text line ends with an unpaired backslash. | Remove the trailing `\`; line breaks render as written. |
 | TW1018 | Speech for another character directly follows an open speech block. | Insert a blank line between different speakers. |
 

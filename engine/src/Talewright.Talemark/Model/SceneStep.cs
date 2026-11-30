@@ -105,7 +105,8 @@ public static class SceneSteps
     /// </summary>
     public static IEnumerable<StoryDivert> Diverts(SceneDefinition scene) => Diverts(scene, null);
 
-    internal static IEnumerable<StoryDivert> Diverts(SceneDefinition scene, CancellationCheckpoint? checkpoint)
+    internal static IEnumerable<StoryDivert> Diverts(SceneDefinition scene, CancellationCheckpoint? checkpoint,
+        int? talemarkVersion = null)
     {
         var conditionsByStep = new Dictionary<string, StoryCondition>(StringComparer.Ordinal);
         return DivertLines(scene.Steps, checkpoint).Select((line, order) =>
@@ -128,7 +129,7 @@ public static class SceneSteps
                 }
                 if (choice?.Requires is { } requires)
                     conditions.Add(requires);
-                condition = StoryCondition.FromExpressions(conditions);
+                condition = StoryCondition.FromExpressions(conditions, talemarkVersion ?? scene.TalemarkVersion);
                 conditionsByStep.Add(line.Step.Id, condition);
             }
             return new StoryDivert(id, scene.Id, line.Target, line.Kind, line.Outcome, line.Step.Id, line.Step.Source,

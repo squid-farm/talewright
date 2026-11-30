@@ -24,6 +24,18 @@ public sealed class StoryHoverTests
         Manifest.Replace("  start: first", "  talemark: 2\n  start: first", StringComparison.Ordinal);
 
     [Theory]
+    [InlineData("~ var:label = \"Value: {var:co|ins}\"")]
+    [InlineData("~ var:label = \"Value: {var:co|ins\"")]
+    public void Hover_finds_variables_inside_interpolated_expression_strings(string marked)
+    {
+        var (analysis, position) = Analyze("=== first\n" + marked, VersionTwoManifest);
+        var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, position));
+        Assert.Contains("Variable", hover.PlainText);
+        var line = analysis.Source.Files["main.tale"].Split('\n')[1];
+        Assert.Equal("coins", line[(hover.Range.Start.Column - 1)..(hover.Range.End.Column - 1)]);
+    }
+
+    [Theory]
     [InlineData("-> se|cond", "Scene", "second")]
     [InlineData("> pla|yer: Hello", "Character", "player")]
     [InlineData("@requires player:h|p > 0", "Stat", "hp")]

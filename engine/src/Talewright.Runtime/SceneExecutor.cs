@@ -35,10 +35,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly Func<int, IEnumerable<RenderedBlock>> _notesSince = notesSince;
     private Func<SkillCheckExpr, Value>? _resolveExpressionCheck;
     private Func<SkillCheckExpr, Value> ExpressionCheckResolver => _resolveExpressionCheck ??= ResolveExpressionCheck;
-    internal EvaluationContext Context => new(log.State, story.Predicates)
-    {
-        ResolveSkillCheck = ExpressionCheckResolver,
-    };
+    internal EvaluationContext Context => renderer.CreateEvaluationContext(log.State, ExpressionCheckResolver);
     public IReadOnlyList<ChoiceStep> ReplayChoices => _replayChoices;
     public IReadOnlyList<AuthorEntryReplayStep> EntryReplay => _entryReplay;
 
@@ -257,7 +254,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             };
         }
 
-        EffectExecutor.ExecuteAll(effects, log, story.Predicates, ExpressionCheckResolver, observeExpression);
+        EffectExecutor.ExecuteAll(effects, log, renderer.Predicates, ExpressionCheckResolver, observeExpression);
         if (observer is { } observe && divisionsByZero is { } observedTraces)
         {
             foreach (var trace in observedTraces)

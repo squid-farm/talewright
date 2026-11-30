@@ -174,8 +174,6 @@ internal static class DelimiterScanner
 
         var workUnits = 0;
         var braceDepth = 0;
-        var previousQuoteStart = -1;
-        var previousQuoteEnd = -1;
         var nestingLimitOffset = -1;
 
         for (var offset = startOffset; offset < text.Length; offset++)
@@ -186,10 +184,8 @@ internal static class DelimiterScanner
 
             if (UsesQuotedStrings(mode, braceDepth) && current == TextVocabulary.QuoteMark)
             {
-                var stringVersion = talemarkVersion == 2 &&
-                    QuotedStringSyntax.IsOneManyArgument(text, offset, previousQuoteStart, previousQuoteEnd) ? 2 : 1;
                 var literal = QuotedStringSyntax.Scan(text, offset, text.Length, cancellationToken: cancellationToken,
-                    checkpoint: checkpoint, talemarkVersion: stringVersion);
+                    checkpoint: checkpoint, talemarkVersion: talemarkVersion);
                 if (literal.NestingLimitOffset >= 0)
                     nestingLimitOffset = literal.NestingLimitOffset;
                 workUnits += literal.WorkUnits;
@@ -202,8 +198,6 @@ internal static class DelimiterScanner
                     break;
                 }
 
-                previousQuoteStart = offset;
-                previousQuoteEnd = literal.End;
                 offset = literal.End - 1;
                 continue;
             }

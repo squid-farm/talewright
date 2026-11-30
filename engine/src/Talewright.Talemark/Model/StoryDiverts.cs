@@ -125,7 +125,8 @@ public sealed class StoryDiverts
         From(scenes, Array.Empty<TriggerDefinition>(), null, checkpoint);
 
     internal static StoryDiverts From(IReadOnlyList<SceneDefinition> scenes, IReadOnlyList<TriggerDefinition> triggers,
-        IReadOnlyDictionary<string, SourceLocation>? triggerSources, CancellationCheckpoint? checkpoint = null)
+        IReadOnlyDictionary<string, SourceLocation>? triggerSources, CancellationCheckpoint? checkpoint = null,
+        int? talemarkVersion = null)
     {
         var order = new Dictionary<SceneId, int>();
         var scenesById = new Dictionary<SceneId, SceneDefinition>();
@@ -159,7 +160,7 @@ public sealed class StoryDiverts
                 if (!conditionsByScene.TryGetValue(offered, out var condition))
                 {
                     condition = StoryCondition.FromExpressions(
-                        offeredScene.Requires is { } requires ? [requires] : []);
+                        offeredScene.Requires is { } requires ? [requires] : [], talemarkVersion ?? offeredScene.TalemarkVersion);
                     conditionsByScene.Add(offered, condition);
                 }
                 hubOffers.Add(new HubOffer($"{scene.Id.Value}/hub:{offered.Value}", scene.Id, offered, hub,
@@ -171,7 +172,7 @@ public sealed class StoryDiverts
         foreach (var scene in scenes)
         {
             checkpoint?.Token.ThrowIfCancellationRequested();
-            diverts.AddRange(SceneSteps.Diverts(scene, checkpoint));
+            diverts.AddRange(SceneSteps.Diverts(scene, checkpoint, talemarkVersion));
         }
 
         var storyTriggers = new List<StoryTrigger>(triggers.Count);

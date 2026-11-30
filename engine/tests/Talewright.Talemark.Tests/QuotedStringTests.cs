@@ -60,12 +60,11 @@ public class QuotedStringTests
     }
 
     [Fact]
-    public void Talemark_two_expression_strings_remain_literal_before_expression_interpolation()
+    public void Talemark_one_expression_strings_remain_literal()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
-            ["story.talewright.yaml"] = Manifest.Replace("start: a }", "start: a, talemark: 2 }",
-                StringComparison.Ordinal),
+            ["story.talewright.yaml"] = Manifest,
             ["main.tale"] = """
                 === a
                 @requires "{literal" == "{literal"
@@ -123,7 +122,7 @@ public class QuotedStringTests
     [InlineData("""{3#one-many("one", "{3#one-many("one", "many")}")}""", "many")]
     [InlineData("""{3#one-many("one", "\{literal\}")}""", "{literal}")]
     [InlineData("""{3#one-many("one", " a {player:first-name} b ")}""", " a Ada b ")]
-    [InlineData("""{3#one-many("one", "{"{literal"}")}""", "{literal")]
+    [InlineData("""{3#one-many("one", "{"\{literal"}")}""", "{literal")]
     public void One_many_arguments_support_nested_substitutions_and_literal_braces(string text, string expected)
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

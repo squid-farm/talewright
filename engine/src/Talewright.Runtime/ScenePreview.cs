@@ -24,8 +24,8 @@ public static class ScenePreview
         ArgumentNullException.ThrowIfNull(state);
 
         var definition = story.GetScene(scene);
-        var renderer = new TemplateRenderer(new EnglishGrammar(), story.Predicates);
-        var context = new EvaluationContext(state, story.Predicates);
+        var renderer = new TemplateRenderer(new EnglishGrammar(), story.Predicates, story.Modifiers);
+        var context = renderer.WithPlainTextRenderer(new EvaluationContext(state, story.Predicates));
         var blocks = new List<TemplateBlock>();
         var choices = new List<VisibleChoice>();
 

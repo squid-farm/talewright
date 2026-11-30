@@ -20,6 +20,8 @@ public sealed class ExpressionVisitorContractTests
         new(typeof(NumberLiteral), "1", "1", "1", true, null, SelectedPreview: "one"),
         new(typeof(BoolLiteral), "true", "true", null, true, null),
         new(typeof(TextLiteral), "\"iron\"", "iron", null, true, null),
+        new(typeof(InterpolatedTextExpr), "\"{var:coins} coins\"", "3 coins", null, true,
+            StoryStateReadKind.NumberVariable, "var:coins"),
         new(typeof(TierLiteral), "friendly", "Friendly", null, true, null),
         new(typeof(StatRef), "player:str", null, "10", false, StoryStateReadKind.Stat, SelectedPreview: "many"),
         new(typeof(StandingRef), "faction:guild:standing", null, "1", true, StoryStateReadKind.Standing,
