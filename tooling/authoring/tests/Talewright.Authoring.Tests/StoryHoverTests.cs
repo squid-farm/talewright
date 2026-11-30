@@ -137,7 +137,7 @@ public sealed class StoryHoverTests
     }
 
     [Fact]
-    public void Custom_item_property_hover_reports_its_type_value_and_read_only_status()
+    public void Custom_item_property_hover_reports_its_type_default_and_mutability()
     {
         var yaml = VersionTwoManifest.Replace("items: {rope: Rope, first-name: Token}",
             "items:\n  rope: {name: Rope, weight: 1.25, color: blue}\n  first-name: Token",
@@ -156,7 +156,8 @@ public sealed class StoryHoverTests
 
         var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, position));
 
-        Assert.Contains("Read-only custom item property (number): 1.25", hover.PlainText);
+        Assert.Contains("Custom item property (number): 1.25", hover.PlainText);
+        Assert.Contains("Definition value can change in Talemark 2", hover.PlainText);
         Assert.Equal("weight", tale.Split('\n')[1][(hover.Range.Start.Column - 1)..(hover.Range.End.Column - 1)]);
     }
 

@@ -125,6 +125,20 @@ public static class StateChanges
         return events;
     }
 
+    public static IEnumerable<GameEvent> SetItemDefinitionProperty(IGameStateView state, ItemId item,
+        string property, ItemPropertyValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (state.World.TalemarkVersion != 2)
+            throw new InvalidOperationException("Item definition property changes require Talemark 2.");
+        var current = state.GetItemDefinitionProperty(item, property);
+        var snapshot = ItemPropertySnapshot.From(property, value);
+        if (ItemPropertySnapshot.KindOf(current) != snapshot.Kind)
+            throw new ArgumentException($"Item property '{property}' must keep its declared type.", nameof(value));
+        return current == value ? [] :
+            [new ItemDefinitionPropertyChanged(item, property, snapshot.Kind, snapshot.Value)];
+    }
+
     public static IEnumerable<GameEvent> SetItemProperty(IGameStateView state, EntityId character, ItemId item,
         string property, ItemPropertyValue value)
     {

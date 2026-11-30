@@ -229,9 +229,12 @@ public static class AuthorScenario
                 writer.WriteEndObject();
             }
             var state = session.Inspect();
+            var itemProperties = state.ItemDefinitionProperties.Where(value =>
+                session.State.GetItemDefinitionOverrides(value.Item).ContainsKey(value.Property.Key)).ToArray();
             JsonSerializer.Serialize(writer, new ScenarioState(state.Characters, state.Factions, state.Flags,
                 state.Variables, state.TextVariables, state.Scenes, state.Triggers,
-                includeExactVariables ? state.ExactVariables : null), ScenarioJsonContext.Default.ScenarioState);
+                includeExactVariables ? state.ExactVariables : null, itemProperties.Length == 0 ? null : itemProperties),
+                ScenarioJsonContext.Default.ScenarioState);
             writer.WriteStartArray();
             foreach (var block in session.Current.Document.Blocks)
             {
@@ -321,7 +324,9 @@ internal sealed record ScenarioState(IReadOnlyList<AuthorCharacterInspection> Ch
     IReadOnlyList<KeyValuePair<VarId, int>> Variables, IReadOnlyList<KeyValuePair<VarId, string>> TextVariables,
     IReadOnlyList<AuthorSceneInspection> Scenes, IReadOnlyList<AuthorTriggerInspection> Triggers,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<KeyValuePair<VarId, ExactNumber>>? ExactVariables);
+    IReadOnlyList<KeyValuePair<VarId, ExactNumber>>? ExactVariables,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<AuthorItemDefinitionInspection>? ItemDefinitionProperties);
 
 internal sealed record ScenarioIdentity(string StoryId, string StoryVersion, string Fingerprint, string Extensions, string Engine);
 
@@ -349,6 +354,7 @@ internal sealed record ScenarioItem(string Character, string Item, [property: Js
     public string? ExactQuantity { get; init; }
 }
 internal sealed record ScenarioItemGroups(string Character, string Item, ItemGroupSnapshot[] Groups);
+internal sealed record ScenarioItemDefinitionProperty(string Item, ItemPropertySnapshot Property);
 
 internal sealed class ScenarioValues
 {
@@ -360,6 +366,7 @@ internal sealed class ScenarioValues
     public required ScenarioStat[] Stats { get; init; }
     public required ScenarioItem[] Inventory { get; init; }
     public ScenarioItemGroups[]? ItemGroups { get; init; }
+    public ScenarioItemDefinitionProperty[]? ItemDefinitionProperties { get; init; }
 
     public static ScenarioValues From(AuthorSetup setup) => new()
     {
@@ -380,6 +387,8 @@ internal sealed class ScenarioValues
         }).ToArray(),
         ItemGroups = setup.ItemGroups.Count == 0 ? null : setup.ItemGroups.Select(value =>
             new ScenarioItemGroups(value.Character.Value, value.Item.Value, value.Groups.ToArray())).ToArray(),
+        ItemDefinitionProperties = setup.ItemDefinitionProperties.Count == 0 ? null : setup.ItemDefinitionProperties
+            .Select(value => new ScenarioItemDefinitionProperty(value.Item.Value, value.Property)).ToArray(),
     };
 
     public void Validate()
@@ -454,6 +463,13 @@ internal sealed class ScenarioValues
                 }
             }
         }
+        foreach (var value in ItemDefinitionProperties ?? [])
+        {
+            if (value is null || value.Property is null || string.IsNullOrEmpty(value.Property.Key)
+                || value.Property.Value is null)
+                throw new InvalidDataException("Scenario item definition properties must have a key and value.");
+            AuthorScenario.Identifier(value.Item);
+        }
     }
 
     public AuthorSetup ToSetup() => new()
@@ -472,6 +488,8 @@ internal sealed class ScenarioValues
             : new AuthorItemValue(new(value.Character), new(value.Item), value.Quantity)).ToArray(),
         ItemGroups = ItemGroups?.Select(value =>
             new AuthorItemGroupsValue(new(value.Character), new(value.Item), value.Groups)).ToArray() ?? [],
+        ItemDefinitionProperties = ItemDefinitionProperties?.Select(value =>
+            new AuthorItemDefinitionPropertyValue(new(value.Item), value.Property)).ToArray() ?? [],
     };
 }
 
@@ -532,6 +550,7 @@ internal sealed class ScenarioCommand
 [JsonSerializable(typeof(ExactItemsGranted))]
 [JsonSerializable(typeof(ExactItemsRemoved))]
 [JsonSerializable(typeof(ItemPropertyChanged))]
+[JsonSerializable(typeof(ItemDefinitionPropertyChanged))]
 [JsonSerializable(typeof(ItemNameChanged))]
 [JsonSerializable(typeof(ItemGroupsRestored))]
 [JsonSerializable(typeof(StandingChanged))]

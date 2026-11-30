@@ -41,6 +41,9 @@ public sealed class ChoiceReplayIdentityEncodingTests
         { "held item property", new ChangeItemProperty(Player, new ItemId("sword"), "sharpness",
             AssignOp.Add, new NumberLiteral(2)),
             """["item-property","player","sword","sharpness","Add",["number",2]]""" },
+        { "item definition property", new ChangeItemDefinitionProperty(new ItemId("sword"), "sharpness",
+            AssignOp.Add, new NumberLiteral(2)),
+            """["item-definition-property","sword","sharpness","Add",["number",2]]""" },
         { "give", new GiveItem(Player, Torch, new NumberLiteral(2)), """["give-item","player","torch",["number",2]]""" },
         { "take", new TakeItem(Player, Rope, new NumberLiteral(1)), """["take-item","player","rope",["number",1]]""" },
     };

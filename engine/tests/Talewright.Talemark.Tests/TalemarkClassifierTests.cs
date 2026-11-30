@@ -43,6 +43,20 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void Item_definition_assignment_uses_existing_property_token_category()
+    {
+        const string tale = """
+            === start
+            ~ item:sword:sharpness = 8
+            {item:sword:sharpness}
+            -> END
+            """;
+        var classifications = TalemarkClassifier.Classify("main.tale", tale);
+        Assert.Equal(2, classifications.Count(classification =>
+            classification.Kind == TalemarkClassificationKind.Property && TextOf(tale, classification) == "sharpness"));
+    }
+
+    [Fact]
     public void Held_item_property_names_use_the_existing_property_token_category()
     {
         const string tale = """

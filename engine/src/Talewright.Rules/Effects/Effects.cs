@@ -34,6 +34,8 @@ public sealed record SetFlag(FlagId Flag, bool Value) : Effect;
 public sealed record ChangeItemProperty(EntityId Character, ItemId Item, string Property,
     AssignOp Op, Expr Amount) : Effect;
 
+public sealed record ChangeItemDefinitionProperty(ItemId Item, string Property, AssignOp Op, Expr Amount) : Effect;
+
 public sealed record GiveItem(EntityId Character, ItemOperand Item, Expr Quantity) : Effect
 {
     public GiveItem(EntityId character, ItemId item, Expr quantity)
@@ -105,6 +107,9 @@ public static class EffectExecutor
                     ?? throw new InvalidOperationException("A text expression produced no text.")),
             SetFlag e => StateChanges.SetFlag(state, e.Flag, e.Value),
             ChangeItemProperty e => ChangeHeldItemProperty(state, e, context),
+            ChangeItemDefinitionProperty e => StateChanges.SetItemDefinitionProperty(state, e.Item, e.Property,
+                ApplyItemProperty(state, state.GetItemDefinitionProperty(e.Item, e.Property),
+                    e.Property, e.Op, e.Amount, context)),
             GiveItem e => e.Item.Resolve(context) is { } item
                 ? integerArithmetic
                     ? StateChanges.GiveItem(e.Character, item, EvalWhole(e.Quantity))
@@ -138,20 +143,26 @@ public static class EffectExecutor
         }
 
         var current = state.GetItemProperty(change.Character, change.Item, change.Property);
-        var amount = ExpressionEvaluator.Evaluate(change.Amount, context);
-        ItemPropertyValue value = (current, change.Op, amount.Type) switch
+        var value = ApplyItemProperty(state, current, change.Property, change.Op, change.Amount, context);
+        return StateChanges.SetItemProperty(state, change.Character, change.Item, change.Property, value);
+    }
+
+    private static ItemPropertyValue ApplyItemProperty(IGameStateView state, ItemPropertyValue current,
+        string property, AssignOp op, Expr expression, EvaluationContext context)
+    {
+        var amount = ExpressionEvaluator.Evaluate(expression, context);
+        return (current, op, amount.Type) switch
         {
             (ItemPropertyValue.Number number, _, ExprType.Number) =>
-                new ItemPropertyValue.Number(Apply(state, number.Value, change.Op, amount.ExactNumber)),
+                new ItemPropertyValue.Number(Apply(state, number.Value, op, amount.ExactNumber)),
             (ItemPropertyValue.Boolean, AssignOp.Set, ExprType.Bool) =>
                 new ItemPropertyValue.Boolean(amount.Bool),
             (ItemPropertyValue.Text, AssignOp.Set, ExprType.Text) =>
                 new ItemPropertyValue.Text(amount.Text
                     ?? throw new InvalidOperationException("A text expression produced no text.")),
             _ => throw new InvalidOperationException(
-                $"Cannot apply '{change.Op}' with a {amount.Type} expression to item property '{change.Property}'."),
+                $"Cannot apply '{op}' with a {amount.Type} expression to item property '{property}'."),
         };
-        return StateChanges.SetItemProperty(state, change.Character, change.Item, change.Property, value);
     }
 
     private static int Apply(int current, AssignOp op, int amount) => op switch

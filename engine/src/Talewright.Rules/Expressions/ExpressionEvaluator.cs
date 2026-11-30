@@ -214,7 +214,8 @@ public static class ExpressionEvaluator
             NameRef e => Value.Of(Name(state, e)),
             PronounRef e => Value.Of(Pronoun(state, e)),
             FactionNameRef e => Value.Of(state.World.Factions[e.Faction].Name),
-            ItemPropertyRef e => ItemProperty(e.Value),
+            ItemPropertyRef e => ItemProperty(state.World.TalemarkVersion == 1
+                ? e.Value : state.GetItemDefinitionProperty(e.Item, e.Property)),
             Visited e => Value.Of(state.VisitCount(e.Scene) > 0),
             SceneVisitCountRef e => Value.Of(e.Scene is { } scene
                 ? state.VisitCount(scene)
@@ -284,7 +285,8 @@ public static class ExpressionEvaluator
             }
             else
             {
-                state.World.Items[item].CustomProperties.TryGetValue(read.Property, out value);
+                if (state.World.Items[item].CustomProperties.ContainsKey(read.Property))
+                    value = state.GetItemDefinitionProperty(item, read.Property);
             }
         }
 

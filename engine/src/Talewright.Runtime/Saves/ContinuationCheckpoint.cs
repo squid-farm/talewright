@@ -148,6 +148,18 @@ internal sealed class ContinuationCheckpoint
         ValidateIds(checkpoint.TriggerEdges);
         ValidateIds(checkpoint.KnownTriggers);
         ValidateIds(checkpoint.KnownItems);
+        var overrideItems = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in checkpoint.ItemDefinitionOverrides ?? [])
+        {
+            if (item is null || string.IsNullOrEmpty(item.Item) || !overrideItems.Add(item.Item)
+                || !checkpoint.KnownItems.Contains(item.Item) || item.Properties is null)
+                throw new InvalidDataException(SaveFormat.MalformedMessage);
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in item.Properties)
+                if (property is null || string.IsNullOrEmpty(property.Key) || property.Value is null
+                    || !keys.Add(property.Key) || !IsValidProperty(property))
+                    throw new InvalidDataException(SaveFormat.MalformedMessage);
+        }
         TranscriptCodec.ValidateBlocks(checkpoint.Pending);
     }
 
@@ -216,6 +228,19 @@ internal sealed class ContinuationCheckpoint
             KnownTriggers = story.Triggers.Select(trigger => trigger.Id).Order(StringComparer.Ordinal).ToList(),
             KnownItems = world.Items.Keys.Select(id => id.Value).Order(StringComparer.Ordinal).ToList(),
             Pending = TranscriptCodec.Encode(boundary.Pending),
+            ItemDefinitionOverrides = world.Items.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
+                .Select(id => (Item: id, Properties: state.GetItemDefinitionOverrides(id)))
+                .Where(item => item.Properties.Count > 0)
+                .Select(item => new ItemDefinitionOverridesPayload
+                {
+                    Item = item.Item.Value,
+                    Properties = item.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
+                        .Select(property =>
+                        {
+                            var snapshot = ItemPropertySnapshot.From(property.Key, property.Value);
+                            return new ItemPropertyPayload { Key = snapshot.Key, Kind = (int)snapshot.Kind, Value = snapshot.Value };
+                        }).ToList(),
+                }).ToList(),
         };
         foreach (var id in world.Characters.Keys.OrderBy(id => id.Value, StringComparer.Ordinal))
         {
@@ -292,6 +317,28 @@ internal sealed class ContinuationCheckpoint
         var retained = new CheckpointPayload();
         var events = new List<GameEvent>();
         var knownItems = saved.KnownItems.ToHashSet(StringComparer.Ordinal);
+
+        foreach (var item in saved.ItemDefinitionOverrides ?? [])
+        {
+            var id = new ItemId(item.Item);
+            foreach (var property in item.Properties)
+            {
+                if (!world.Items.TryGetValue(id, out var definition)
+                    || !definition.CustomProperties.TryGetValue(property.Key, out var declared))
+                {
+                    retained.ItemDefinitionOverrides ??= [];
+                    var orphan = retained.ItemDefinitionOverrides.FirstOrDefault(value => value.Item == item.Item);
+                    if (orphan is null)
+                        retained.ItemDefinitionOverrides.Add(orphan = new ItemDefinitionOverridesPayload { Item = item.Item });
+                    orphan.Properties.Add(property);
+                    notes.Add($"Item property '{item.Item}:{property.Key}' is no longer declared; its saved value is kept but not used.");
+                    continue;
+                }
+                if (world.TalemarkVersion != 2 || ItemPropertySnapshot.KindOf(declared) != (ItemPropertyValueKind)property.Kind)
+                    throw Structural($"the item property '{item.Item}:{property.Key}' changed type or is unavailable");
+                events.Add(new ItemDefinitionPropertyChanged(id, property.Key, (ItemPropertyValueKind)property.Kind, property.Value));
+            }
+        }
 
         DivertTarget target;
         if (saved.Target is null)
@@ -563,6 +610,18 @@ internal sealed class ContinuationCheckpoint
         payload.TriggerEdges.AddRange(retained.TriggerEdges.Where(id => !payload.TriggerEdges.Contains(id)));
         payload.KnownTriggers.AddRange(retained.KnownTriggers.Where(id => !payload.KnownTriggers.Contains(id)));
         payload.KnownItems.AddRange(retained.KnownItems.Where(id => !payload.KnownItems.Contains(id)));
+        foreach (var item in retained.ItemDefinitionOverrides ?? [])
+        {
+            payload.ItemDefinitionOverrides ??= [];
+            var current = payload.ItemDefinitionOverrides.FirstOrDefault(value => value.Item == item.Item);
+            if (current is null)
+                payload.ItemDefinitionOverrides.Add(current = new ItemDefinitionOverridesPayload { Item = item.Item });
+            current.Properties.AddRange(item.Properties.Where(property =>
+                current.Properties.All(existing => existing.Key != property.Key)));
+        }
+        payload.ItemDefinitionOverrides?.Sort((a, b) => StringComparer.Ordinal.Compare(a.Item, b.Item));
+        foreach (var item in payload.ItemDefinitionOverrides ?? [])
+            item.Properties.Sort((a, b) => StringComparer.Ordinal.Compare(a.Key, b.Key));
 
         payload.Characters.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
         foreach (var character in payload.Characters)
@@ -849,6 +908,14 @@ internal sealed partial class CheckpointPayload
     [Key(10)] public List<string> KnownTriggers { get; set; } = [];
     [Key(11)] public List<string> KnownItems { get; set; } = [];
     [Key(12)] public List<BlockPayload> Pending { get; set; } = [];
+    [Key(13)] public List<ItemDefinitionOverridesPayload>? ItemDefinitionOverrides { get; set; }
+}
+
+[MessagePackObject(AllowPrivate = true)]
+internal sealed partial class ItemDefinitionOverridesPayload
+{
+    [Key(0)] public string Item { get; set; } = "";
+    [Key(1)] public List<ItemPropertyPayload> Properties { get; set; } = [];
 }
 
 [MessagePackObject(AllowPrivate = true)]

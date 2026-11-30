@@ -16,7 +16,10 @@ namespace Talewright.Core.State;
 /// </remarks>
 public sealed class GameState : IGameStateView
 {
+    private static readonly IReadOnlyDictionary<string, ItemPropertyValue> EmptyItemDefinitionOverrides =
+        new ReadOnlyDictionary<string, ItemPropertyValue>(new Dictionary<string, ItemPropertyValue>(StringComparer.Ordinal));
     private readonly Dictionary<EntityId, CharacterState> _characters = [];
+    private readonly Dictionary<ItemId, Dictionary<string, ItemPropertyValue>> _itemDefinitionOverrides = [];
     private readonly Dictionary<FactionId, int> _standings = [];
     private readonly HashSet<FlagId> _flags = [];
     private readonly Dictionary<VarId, ExactNumber> _variables = [];
@@ -124,6 +127,8 @@ public sealed class GameState : IGameStateView
                 copy.ItemGroups.Add(item, groups.Select(group => group.Copy()).ToList());
             fork._characters.Add(id, copy);
         }
+        foreach (var (item, properties) in _itemDefinitionOverrides)
+            fork._itemDefinitionOverrides.Add(item, new Dictionary<string, ItemPropertyValue>(properties, StringComparer.Ordinal));
         foreach (var (id, value) in _standings)
             fork._standings.Add(id, value);
         fork._flags.UnionWith(_flags);
@@ -208,6 +213,9 @@ public sealed class GameState : IGameStateView
                 break;
             case ItemPropertyChanged e:
                 ChangeItemProperty(e);
+                break;
+            case ItemDefinitionPropertyChanged e:
+                ChangeItemDefinitionProperty(e);
                 break;
             case ItemNameChanged e:
                 ChangeItemName(e);
@@ -375,8 +383,24 @@ public sealed class GameState : IGameStateView
             throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
         return Character(character).ItemGroups.TryGetValue(item, out var groups) && groups.Count > 0
             ? groups[0].Properties.GetValueOrDefault(property, declaredValue)
-            : declaredValue;
+            : GetItemDefinitionProperty(item, property);
     }
+
+    public ItemPropertyValue GetItemDefinitionProperty(ItemId item, string property)
+    {
+        if (!World.Items.TryGetValue(item, out var definition))
+            throw new KeyNotFoundException($"Unknown item '{item}'.");
+        if (!definition.CustomProperties.TryGetValue(property, out var declared))
+            throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
+        return _itemDefinitionOverrides.TryGetValue(item, out var properties)
+            && properties.TryGetValue(property, out var value) ? value : declared;
+    }
+
+    public IReadOnlyDictionary<string, ItemPropertyValue> GetItemDefinitionOverrides(ItemId item) =>
+        _itemDefinitionOverrides.TryGetValue(item, out var properties)
+            ? new ReadOnlyDictionary<string, ItemPropertyValue>(
+                new Dictionary<string, ItemPropertyValue>(properties, StringComparer.Ordinal))
+            : EmptyItemDefinitionOverrides;
 
     public int GetStanding(FactionId faction) => _standings.GetValueOrDefault(faction);
 
@@ -398,6 +422,19 @@ public sealed class GameState : IGameStateView
 
     private CharacterState Character(EntityId id) =>
         _characters.TryGetValue(id, out var cs) ? cs : throw new KeyNotFoundException($"Unknown character '{id}'.");
+
+    private void ChangeItemDefinitionProperty(ItemDefinitionPropertyChanged change)
+    {
+        if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(change.Item, out var definition)
+            || !definition.CustomProperties.TryGetValue(change.Property, out var declared))
+            throw new InvalidOperationException($"Item property '{change.Item}:{change.Property}' cannot be changed.");
+        var value = new ItemPropertySnapshot(change.Property, change.Kind, change.NewValue).ToValue();
+        if (ItemPropertySnapshot.KindOf(declared) != change.Kind)
+            throw new InvalidOperationException($"Item property '{change.Item}:{change.Property}' changed type.");
+        if (!_itemDefinitionOverrides.TryGetValue(change.Item, out var properties))
+            _itemDefinitionOverrides.Add(change.Item, properties = new Dictionary<string, ItemPropertyValue>(StringComparer.Ordinal));
+        properties[change.Property] = value;
+    }
 
     private void ChangeItemProperty(ItemPropertyChanged change)
     {
@@ -516,8 +553,10 @@ public sealed class GameState : IGameStateView
                 return;
             if (!character.ItemGroups.TryGetValue(item, out var groups))
                 character.ItemGroups[item] = groups = [];
+            var effective = definition.CustomProperties.ToDictionary(
+                property => property.Key, property => GetItemDefinitionProperty(item, property.Key), StringComparer.Ordinal);
             var matching = groups.FindIndex(group => group.Name == definition.Name
-                && SameProperties(group.Properties, definition.CustomProperties));
+                && SameProperties(group.Properties, effective));
             if (matching >= 0)
             {
                 var group = groups[matching];
@@ -526,7 +565,7 @@ public sealed class GameState : IGameStateView
             }
             else
             {
-                groups.Add(NewGroup(delta, definition.CustomProperties, definition.Name));
+                groups.Add(NewGroup(delta, effective, definition.Name));
             }
             return;
         }

@@ -54,6 +54,18 @@
     </ul>
     <p class="tool-note">Showing at most 100 scene visit rows. Narrow the inspection filter to find other scenes.</p>
 </details>
+@if (Inspection.TalemarkVersion == 2)
+{
+    <details>
+        <summary>Item definition properties</summary>
+        <ul>
+            @foreach (var value in Inspection.ItemDefinitionProperties.Where(value => Match($"item:{value.Item}:{value.Property.Key}")))
+            {
+                <li>item:@value.Item:@value.Property.Key = @PropertyValue(value.Property)</li>
+            }
+        </ul>
+    </details>
+}
 
 @code {
     [Parameter, EditorRequired] public AuthorInspection Inspection { get; set; } = null!;
@@ -64,6 +76,8 @@
         FilterChanged.InvokeAsync(args.Value?.ToString() ?? "");
     private bool Match(string text) => text.Contains(Filter, StringComparison.OrdinalIgnoreCase);
     private static string PropertyText(Talewright.Core.State.ItemPropertySnapshot property) =>
-        $"{property.Key} {(property.Kind == Talewright.Core.State.ItemPropertyValueKind.Text
-            ? System.Text.Json.JsonSerializer.Serialize(property.Value) : property.Value)}";
+        $"{property.Key} {PropertyValue(property)}";
+    private static string PropertyValue(Talewright.Core.State.ItemPropertySnapshot property) =>
+        property.Kind == Talewright.Core.State.ItemPropertyValueKind.Text
+            ? System.Text.Json.JsonSerializer.Serialize(property.Value) : property.Value;
 }

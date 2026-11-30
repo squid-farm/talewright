@@ -648,9 +648,9 @@ For these terms, see the [glossary](glossary.md).
 
 Any character id can replace `player`.
 
-`item:<id>:<property>` reads a declared custom item property with its scalar type. Properties are
-static and read-only; they are not inventory state and cannot be assigned. Engine item settings keep
-their existing meanings and are not custom properties.
+`item:<id>:<property>` reads the current value of a declared custom item property. In Talemark 2,
+you can change this world-level value without holding the item. Talemark 1 properties are read-only.
+Engine item settings keep their existing meanings and are not custom properties.
 
 | Text manipulator    | Effect                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------- |
@@ -911,9 +911,21 @@ items:
 
 Read them in any expression context that accepts their type: `{item:rope:weight}` is numeric,
 `{item:rope:material}` is text, and `{item:rope:magical}` is boolean. Use them in arithmetic and
-conditions as appropriate. These definitions are read-only; assigning to `item:rope:weight` is an
-error. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`, `stowable`, and
+conditions as appropriate. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`, `stowable`, and
 `modifiers` retain their engine behavior and cannot be read as custom properties.
+
+In Talemark 2, change a definition's declared custom properties even when nobody holds the item:
+
+```tale
+~ item:rope:weight += 1
+~ item:rope:magical = true
+~ item:rope:material = "silk"
+```
+
+Numbers support `=`, `+=` and `-=`; text and booleans support `=` only. Existing held copies
+keep their own values. Copies given later use the current definition values. Unheld inventory
+property reads and item-variable references to a plain item also use the current definition.
+Item names and engine keys remain read-only.
 
 ### Changing a held item property
 
@@ -944,9 +956,10 @@ rules:
 
 Changing the name splits one copy from the front group and moves it to the front, just like another
 held-property change. Newly given copies use the declared item name; a later `give` joins a group
-only when both its name and custom properties match. Reading uses the front group's value; when the
-item is not held, it uses the declared value, and a change is a no-op. `item:<id>:name` stays
-read-only and always reads the declaration.
+only when both its name and custom properties match. Reading uses the front group's value. When the
+item is not held, custom-property reads use the current definition value, name reads use the
+declared name, and a change is a no-op. `item:<id>:name` stays read-only and always reads the
+declaration.
 
 This syntax is available only in Talemark 2 and only for non-divisible items: divisible items have
 no individual copies. The existing `:count` suffix still means inventory quantity. On a

@@ -35,6 +35,9 @@ public sealed record ExactItemsRemoved(EntityId Character, ItemId Item, string Q
 public sealed record ItemPropertyChanged(EntityId Character, ItemId Item, string Property,
     ItemPropertyValueKind Kind, string NewValue) : GameEvent;
 
+public sealed record ItemDefinitionPropertyChanged(ItemId Item, string Property,
+    ItemPropertyValueKind Kind, string NewValue) : GameEvent;
+
 public sealed record ItemNameChanged(EntityId Character, ItemId Item, string NewName) : GameEvent;
 
 /// <summary>

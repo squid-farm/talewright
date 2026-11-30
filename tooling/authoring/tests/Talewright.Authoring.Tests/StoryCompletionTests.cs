@@ -391,6 +391,11 @@ public sealed class StoryCompletionTests
         Assert.Contains(completions, item => item.Label == "color" &&
             item.Detail.Contains("text): blue", StringComparison.Ordinal));
 
+        (analysis, position) = Analyze("=== first\n~ item:rope:|", manifest);
+        var assignment = StoryCompletion.Complete(analysis, position);
+        Assert.Contains(assignment, item => item.Label == "weight");
+        Assert.Contains(assignment, item => item.Label == "fragile");
+
         (analysis, position) = Analyze("=== first\n::: skill-check athletics dc item:rope:|", manifest);
         var numericLabels = StoryCompletion.Complete(analysis, position).Select(item => item.Label).ToArray();
         Assert.Contains("weight", numericLabels);

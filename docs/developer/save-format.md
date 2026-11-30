@@ -64,7 +64,8 @@ entered. It is an array of:
 10. trigger edges;
 11. known trigger ids;
 12. known item ids;
-13. pending rendered blocks.
+13. pending rendered blocks;
+14. item definition overrides (optional in older saves).
 
 A character is `[id, first name, last name, pronouns or nil, stats, items, item groups or nil]`.
 The trailing item-groups field is optional for older saves. Pronouns are
@@ -82,6 +83,10 @@ contain custom keys only. The group array preserves front-to-back order. A prope
 arrays are sorted by key. Older groups without a name use the current item's declared name; missing
 item groups load as one group per held non-divisible item, using the current declaration's properties
 and name.
+
+Definition overrides are `[item id, properties]` arrays sorted by item id, with properties in the
+same `[key, kind, value]` format sorted by key. Missing override fields in older saves mean no
+overrides.
 
 The transcript contains frames before the current passage, including earlier continuation segments.
 The base transcript length says how many of those frames precede the optional base. A frame is
@@ -195,6 +200,8 @@ properties and name. Older groups without the optional name use the current decl
 updated story adds a property missing from a stored group, the declared value is filled once; groups
 that become identical are merged without changing the earlier group's position. Later definition
 changes do not alter properties or names already stored on held groups.
+Definition overrides retain their values; removed properties are retained but not used, and a
+changed property type prevents continuation. New properties use their declarations.
 
 Earlier passages are saved rendered frames: History shows their original text and choice labels
 without executing or re-rendering them. A continuation starts a new undo boundary at cursor zero;
