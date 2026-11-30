@@ -39,4 +39,20 @@ public class PredicateRegistrationTests
         Assert.False(registry.Contains("can.Open-door"));
         Assert.Equal(2, registry.Names.Count());
     }
+
+    [Fact]
+    public void Plain_text_renderer_overlay_preserves_parent_predicates()
+    {
+        var registry = new NamedPredicateRegistry().Register("CanGo", _ => true);
+        Func<PlainTextTemplate, EvaluationContext, string> render = (_, _) => "rendered";
+        var decorated = registry.WithPlainTextRenderer(render);
+
+        Assert.Same(render, decorated.RenderPlainText);
+        Assert.True(decorated.Contains("CanGo"));
+        Assert.True(decorated.Evaluate("CanGo", null!));
+
+        registry.Register("CanStay", _ => false);
+        Assert.True(decorated.Contains("CanStay"));
+        Assert.False(decorated.Evaluate("CanStay", null!));
+    }
 }

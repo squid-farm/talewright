@@ -41,7 +41,6 @@ public sealed class TriggerEngine
     private readonly NamedPredicateRegistry _predicates;
     private readonly Action<RuleDecision>? _observer;
     private readonly Func<SkillCheckExpr, Value>? _resolveSkillCheck;
-    private readonly Func<PlainTextTemplate, EvaluationContext, string>? _renderPlainText;
     private readonly HashSet<string> _currentlyTrue = [];
 
     /// <summary>Snapshot of rising-edge memory, without evaluating conditions again.</summary>
@@ -68,10 +67,9 @@ public sealed class TriggerEngine
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText, bool prime)
     {
         _triggers = triggers;
-        _predicates = predicates;
+        _predicates = predicates.WithPlainTextRenderer(renderPlainText);
         _observer = observer;
         _resolveSkillCheck = resolveSkillCheck;
-        _renderPlainText = renderPlainText;
         if (prime)
         {
             Prime(initialState, eventIndex);
@@ -91,7 +89,7 @@ public sealed class TriggerEngine
     internal TriggerEngine Fork(IGameStateView state, Func<SkillCheckExpr, Value>? resolveSkillCheck,
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null) =>
         new(_triggers, _predicates, state, _observer, eventIndex: null, resolveSkillCheck,
-            CaptureEdgeMemory(), renderPlainText ?? _renderPlainText, prime: false);
+            CaptureEdgeMemory(), renderPlainText ?? _predicates.RenderPlainText, prime: false);
 
     /// <summary>
     /// Records which conditions are already true so they do not fire immediately (e.g. after loading a save).
@@ -102,7 +100,7 @@ public sealed class TriggerEngine
     private void Prime(IGameStateView state, int? eventIndex)
     {
         _currentlyTrue.Clear();
-        var context = new EvaluationContext(state, _predicates) { RenderPlainText = _renderPlainText };
+        var context = new EvaluationContext(state, _predicates);
         foreach (var trigger in _triggers)
         {
             if (RuleObservation.Test(trigger.When, context, _observer is not null, out var trace))
@@ -134,8 +132,7 @@ public sealed class TriggerEngine
             foreach (var trigger in _triggers)
             {
                 var start = log.Events.Count;
-                var isTrue = RuleObservation.Test(trigger.When,
-                    new EvaluationContext(log.State, _predicates) { RenderPlainText = _renderPlainText },
+                var isTrue = RuleObservation.Test(trigger.When, new EvaluationContext(log.State, _predicates),
                     _observer is not null, out var trace);
                 var wasTrue = _currentlyTrue.Contains(trigger.Id);
                 if (!isTrue)
@@ -174,8 +171,7 @@ public sealed class TriggerEngine
                     };
                 }
 
-                EffectExecutor.ExecuteAll(trigger.Effects, log, _predicates, _resolveSkillCheck, observeExpression,
-                    _renderPlainText);
+                EffectExecutor.ExecuteAll(trigger.Effects, log, _predicates, _resolveSkillCheck, observeExpression);
                 if (_observer is { } observe && divisionsByZero is { } observedTraces)
                 {
                     foreach (var effectTrace in observedTraces)

@@ -21,9 +21,9 @@ public sealed class TemplateRenderer
     public TemplateRenderer(IGrammar grammar, NamedPredicateRegistry predicates, TextModifierRegistry? modifiers = null)
     {
         _grammar = grammar;
-        _predicates = predicates;
         _modifiers = modifiers ?? TextModifierRegistry.CreateDefault();
         _plainTextRenderer = RenderPlainText;
+        _predicates = predicates.WithPlainTextRenderer(_plainTextRenderer);
     }
 
     public TemplateRenderer()
@@ -32,6 +32,8 @@ public sealed class TemplateRenderer
     }
 
     public IGrammar Grammar => _grammar;
+
+    public NamedPredicateRegistry Predicates => _predicates;
 
     public RenderedDocument Render(IEnumerable<TemplateBlock> blocks, IGameStateView state)
         => Render(blocks, CreateEvaluationContext(state));
@@ -69,13 +71,12 @@ public sealed class TemplateRenderer
         new(state, _predicates)
         {
             ResolveSkillCheck = resolveSkillCheck,
-            RenderPlainText = _plainTextRenderer,
         };
 
     public EvaluationContext WithPlainTextRenderer(EvaluationContext context) =>
-        ReferenceEquals(context.RenderPlainText, _plainTextRenderer)
+        ReferenceEquals(context.Predicates, _predicates)
             ? context
-            : context with { RenderPlainText = _plainTextRenderer };
+            : context with { Predicates = _predicates };
 
     public string RenderPlainText(PlainTextTemplate template, EvaluationContext context)
     {

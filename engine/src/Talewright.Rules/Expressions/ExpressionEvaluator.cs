@@ -40,8 +40,6 @@ public sealed record EvaluationContext(IGameStateView State, NamedPredicateRegis
 
     public Func<SkillCheckExpr, Value>? ResolveSkillCheck { get; init; }
 
-    public Func<PlainTextTemplate, EvaluationContext, string>? RenderPlainText { get; init; }
-
     public static EvaluationContext For(IGameStateView state) => new(state, NamedPredicateRegistry.Empty);
 }
 
@@ -202,7 +200,7 @@ public static class ExpressionEvaluator
             NumberLiteral e => Value.Of(e.Value),
             BoolLiteral e => Value.Of(e.Value),
             TextLiteral e => Value.Of(e.Value),
-            InterpolatedTextExpr e => Value.Of(context.RenderPlainText?.Invoke(e.Template, context)
+            InterpolatedTextExpr e => Value.Of(context.Predicates.RenderPlainText?.Invoke(e.Template, context)
                 ?? throw new InvalidOperationException("Interpolated text requires a plain-text renderer.")),
             TierLiteral e => Value.Of(e.Tier),
             StatRef e => state.World.TalemarkVersion == 1

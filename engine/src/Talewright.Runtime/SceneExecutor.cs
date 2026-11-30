@@ -254,8 +254,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             };
         }
 
-        EffectExecutor.ExecuteAll(effects, log, story.Predicates, ExpressionCheckResolver, observeExpression,
-            renderer.RenderPlainText);
+        EffectExecutor.ExecuteAll(effects, log, renderer.Predicates, ExpressionCheckResolver, observeExpression);
         if (observer is { } observe && divisionsByZero is { } observedTraces)
         {
             foreach (var trace in observedTraces)

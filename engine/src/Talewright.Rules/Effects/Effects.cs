@@ -65,9 +65,10 @@ public static class EffectExecutor
         Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression,
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
     {
+        predicates = predicates.WithPlainTextRenderer(renderPlainText);
         foreach (var effect in effects)
         {
-            Execute(effect, log, predicates, resolveSkillCheck, observeExpression, renderPlainText);
+            Execute(effect, log, predicates, resolveSkillCheck, observeExpression);
         }
     }
 
@@ -80,11 +81,11 @@ public static class EffectExecutor
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null)
     {
         var state = log.State;
+        predicates = predicates.WithPlainTextRenderer(renderPlainText);
         var context = new EvaluationContext(state, predicates)
         {
             ResolveSkillCheck = resolveSkillCheck,
             Trace = observeExpression,
-            RenderPlainText = renderPlainText,
         };
         var integerArithmetic = state.World.TalemarkVersion == 1;
         ExactNumber Eval(Expr e) => ExpressionEvaluator.EvaluateExactNumber(e, context);
