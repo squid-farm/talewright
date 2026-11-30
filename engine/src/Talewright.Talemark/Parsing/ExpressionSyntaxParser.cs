@@ -859,12 +859,13 @@ internal sealed class ExpressionSyntaxParser
         Expect(TokenKind.Colon, "':' (effects look like 'player:hp -= 3', 'set flag:x', 'give player rope')");
         var target = Expect(TokenKind.Identifier, "a name");
         Token? member = null;
-        if ((first.Is(ExpressionVocabulary.Faction) || first.Is(ExpressionVocabulary.Item)) &&
+        if ((first.Is(ExpressionVocabulary.Faction) || first.Is(ExpressionVocabulary.Item) ||
+             first.Is(ExpressionVocabulary.Var)) &&
             Peek.Kind == TokenKind.Colon)
         {
             Next();
-            member = Expect(TokenKind.Identifier, first.Is(ExpressionVocabulary.Item)
-                ? "an item property" : "a faction property");
+            member = Expect(TokenKind.Identifier, first.Is(ExpressionVocabulary.Faction)
+                ? "a faction property" : "an item property");
         }
 
         var op = Next();
@@ -905,7 +906,7 @@ internal sealed class ExpressionSyntaxParser
         Expect(TokenKind.Colon, "':'");
         Expect(TokenKind.Identifier, ExpressionVocabulary.Inventory);
         Expect(TokenKind.Colon, "':'");
-        var item = Expect(TokenKind.Identifier, "an item id");
+        var item = ParseItemOperand(inventory: true);
         Expect(TokenKind.Colon, "':'");
         var property = Expect(TokenKind.Identifier, "an inventory property");
         var op = Next();
@@ -923,7 +924,7 @@ internal sealed class ExpressionSyntaxParser
         }
 
         var amount = ParseSum();
-        return new InventoryPropertyAssignmentEffectSyntax(Span(character), Span(item), Span(property), kind, amount,
+        return new InventoryPropertyAssignmentEffectSyntax(Span(character), item, Span(property), kind, amount,
             new(character.Offset, amount.Span.End - character.Offset));
     }
 }

@@ -62,8 +62,8 @@ internal sealed class ExpressionSiteSource(TokenBuffer tokens, int expressionLen
     internal Func<int, SourceLocation>? Locate { get; } = locate;
 
     internal IEnumerable<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
-        WorldDefinition? world) =>
-        ExpressionCompletion.Sites(Tokens, Kind, new ExpressionSourceMap(this).Map, symbols, talemarkVersion, world);
+        WorldDefinition? world, IReadOnlySet<string> itemVariables) =>
+        ExpressionCompletion.Sites(Tokens, Kind, new ExpressionSourceMap(this).Map, symbols, talemarkVersion, world, itemVariables);
 }
 
 /// <summary>A precomputed site, or an expression whose sites are computed on request, covering <see cref="Region"/>.</summary>
@@ -72,15 +72,16 @@ internal readonly record struct CompletionSiteSource(SourceRange Region, Complet
     internal static CompletionSiteSource Of(CompletionSite site) => new(site.Range, site, null);
 
     internal IEnumerable<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
-        WorldDefinition? world) =>
-        Site is not null ? [Site] : Expression!.Sites(symbols, talemarkVersion, world);
+        WorldDefinition? world, IReadOnlySet<string> itemVariables) =>
+        Site is not null ? [Site] : Expression!.Sites(symbols, talemarkVersion, world, itemVariables);
 }
 
 /// <summary>
 /// Finds the site sources whose regions contain a position, preserving analysis order. The position index is
 /// built on the first query, so analyses that are never queried do not pay for it.
 /// </summary>
-internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int talemarkVersion, WorldDefinition? world)
+internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int talemarkVersion, WorldDefinition? world,
+    IReadOnlySet<string> itemVariables)
 {
     private readonly CompletionSiteSource[] _sources = sources;
     private readonly int _talemarkVersion = talemarkVersion;
@@ -131,7 +132,7 @@ internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int ta
         matches.Sort();
         var result = new List<CompletionSite>();
         foreach (var index in matches)
-            foreach (var site in _sources[index].Sites(symbols, _talemarkVersion, _world))
+            foreach (var site in _sources[index].Sites(symbols, _talemarkVersion, _world, itemVariables))
                 if (site.Range.Start.File == position.File && Compare(site.Range.Start, position) <= 0 &&
                     Compare(position, site.Range.End) <= 0)
                     result.Add(site);
@@ -139,7 +140,7 @@ internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int ta
     }
 
     internal IEnumerable<CompletionSite> All(IReadOnlyList<AuthoringSymbol> symbols) =>
-        _sources.SelectMany(source => source.Sites(symbols, _talemarkVersion, _world));
+        _sources.SelectMany(source => source.Sites(symbols, _talemarkVersion, _world, itemVariables));
 
     private static int Compare(SourceLocation left, SourceLocation right) =>
         left.Line != right.Line ? left.Line.CompareTo(right.Line) : left.Column.CompareTo(right.Column);

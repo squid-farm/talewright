@@ -88,6 +88,9 @@ test('fallback highlights item variables in inventory, effects and property read
   hasScope('{player:inventory:var:chosen:count}', 'count', 'variable.other.property.tale');
   hasScope('~ take player var:chosen', 'chosen', 'variable.other.tale');
   hasScope('{var:chosen:sharpness}', 'sharpness', 'variable.other.property.tale');
+  hasScope('~ var:chosen:sharpness -= 1', 'var', 'entity.name.namespace.tale');
+  hasScope('~ var:chosen:sharpness -= 1', 'chosen', 'variable.other.tale');
+  hasScope('~ var:chosen:sharpness -= 1', 'sharpness', 'variable.other.property.tale');
 });
 
 test('fallback keeps common bold and italic forms', () => {

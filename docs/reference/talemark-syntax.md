@@ -863,17 +863,30 @@ name; `player:inventory:var:first:count` reads the held quantity. `give` and
 ID on the right of `==` or `!=`, including `true` and `false`. If an ID conflicts
 with expression syntax, use `item:<id>` instead, for example
 `var:first == item:skill-check`. Quoted names do not compare item identities.
-`var:first:<key>` reads a declared item property. That key must have the same
-scalar type on every item that declares it.
+`var:first:<key>` reads or changes a declared item property. That key must have
+the same scalar type on every item that declares it:
+
+```tale
+~ var:target = item:mainframe
+~ var:target:unlocked = true
+```
+
+A plain item reference changes the definition, without adding the item to an
+inventory. Its `name` is read-only, so assigning it has no effect.
 
 An item variable can also hold a specific group of held copies (available through
 the engine API; loop assignment is not implemented yet). `has`, `take`, counts
-and property reads then target only that group, even when it is no longer at
+and property reads and changes then target only that group, even when it is no longer at
 the front. The reference follows its stored property values, not a copy ID:
 if no group with those values remains, it holds nothing. When a story update
 adds properties, a saved reference still matches its captured values; if more
 than one group matches, it targets the first. A reference captured before an
 item had any properties therefore targets its first held group.
+
+Changing a non-divisible group changes one copy and moves its resulting group
+to the front. The variable still refers to the original values: if its last
+matching copy changed, it holds nothing. A divisible group instead changes the
+entire held tally. Held `name` can be assigned text with `=` only.
 
 An unset variable, an item removed from the story, or a missing group holds
 nothing: its name is empty, `has` is false, its count is zero, and `give` or
@@ -881,6 +894,7 @@ nothing: its name is empty, `has` is false, its count is zero, and `give` or
 or an item without that property. A plain item reference still names its item
 when none is held; giving through a valid group reference grants the item's
 declared values, not the group's changed values.
+Changes through a variable holding nothing or an item without the property do nothing.
 
 Initialize an item variable before the first scene in Talemark 2:
 

@@ -36,6 +36,8 @@ public sealed record ChangeItemProperty(EntityId Character, ItemId Item, string 
 
 public sealed record ChangeItemDefinitionProperty(ItemId Item, string Property, AssignOp Op, Expr Amount) : Effect;
 
+public sealed record ChangeItemReferenceProperty(Expr ItemVariable, string Property, AssignOp Op, Expr Amount) : Effect;
+
 public sealed record GiveItem(EntityId Character, ItemOperand Item, Expr Quantity) : Effect
 {
     public GiveItem(EntityId character, ItemId item, Expr quantity)
@@ -110,6 +112,7 @@ public static class EffectExecutor
             ChangeItemDefinitionProperty e => StateChanges.SetItemDefinitionProperty(state, e.Item, e.Property,
                 ApplyItemProperty(state, state.GetItemDefinitionProperty(e.Item, e.Property),
                     e.Property, e.Op, e.Amount, context)),
+            ChangeItemReferenceProperty e => ChangeReferencedItemProperty(state, e, context),
             GiveItem e => e.Item.Resolve(context) is { } item
                 ? integerArithmetic
                     ? StateChanges.GiveItem(e.Character, item, EvalWhole(e.Quantity))
@@ -125,6 +128,38 @@ public static class EffectExecutor
             _ => throw new NotSupportedException($"Unknown effect {effect.GetType().Name}."),
         };
         log.AppendRange(events.ToArray());
+    }
+
+    private static IEnumerable<GameEvent> ChangeReferencedItemProperty(IGameStateView state,
+        ChangeItemReferenceProperty change, EvaluationContext context)
+    {
+        var reference = new ResolvedItemOperand(change.ItemVariable).ResolveReference(context);
+        if (reference?.Resolve(state) is not { } item)
+            return [];
+        var definition = state.World.Items[item];
+        if (change.Property == ItemPropertyNames.Name)
+        {
+            if (reference.Holder is null)
+                return [];
+            var name = ExpressionEvaluator.Evaluate(change.Amount, context);
+            if (change.Op != AssignOp.Set || name.Type != ExprType.Text)
+                throw new InvalidOperationException("Held item names support text assignment only.");
+            return StateChanges.SetItemGroupName(state, reference,
+                name.Text ?? throw new InvalidOperationException("A text expression produced no text."));
+        }
+        if (!definition.CustomProperties.ContainsKey(change.Property))
+            return [];
+        if (reference.Holder is { } holder)
+        {
+            var groups = state.GetItemGroups(holder, item);
+            var group = groups[reference.FindGroup(groups, definition.Name)];
+            var current = group.Properties[change.Property];
+            return StateChanges.SetItemGroupProperty(state, reference, change.Property,
+                ApplyItemProperty(state, current, change.Property, change.Op, change.Amount, context));
+        }
+        return StateChanges.SetItemDefinitionProperty(state, item, change.Property,
+            ApplyItemProperty(state, state.GetItemDefinitionProperty(item, change.Property),
+                change.Property, change.Op, change.Amount, context));
     }
 
     private static IEnumerable<GameEvent> ChangeHeldItemProperty(IGameStateView state,

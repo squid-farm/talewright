@@ -83,6 +83,23 @@ public sealed class MapViewTests
         $"{line.Id} {line.From} -> {line.To} [{line.Area}] {line.Kind}{(line.Outcome is null ? "" : $" {line.Outcome}")} \"{line.Label}\""));
 
     [Fact]
+    public void Shows_item_variable_property_changes_in_trigger_descriptions()
+    {
+        var story = CompileStory("=== start\n-> END", """
+            game: {id: map, title: Map, start: start, talemark: 2}
+            characters: {player: {first-name: Ada}}
+            items: {sword: {name: sword, sharpness: 5}}
+            vars: {chosen: item:sword}
+            triggers:
+              - id: sharpen
+                when: "false"
+                do: "var:chosen:sharpness += 1"
+            """);
+        var trigger = Assert.Single(MapView.Build(story).Nodes, node => node.TriggerId == "sharpen");
+        Assert.Contains("var:chosen:sharpness += 1", trigger.Name);
+    }
+
+    [Fact]
     public void Shows_every_scene_then_END_and_every_divert_with_a_short_label()
     {
         var view = Build();

@@ -1,4 +1,5 @@
 using Talewright.Core.Identity;
+using Talewright.Core.State;
 using Talewright.Core.World;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Diagnostics;
@@ -43,7 +44,8 @@ internal static class ExpressionCompletion
     private static readonly string[] NumericInventoryItemKeywords = [Count];
 
     internal static IEnumerable<CompletionSite> Sites(TokenBuffer tokens, ExpressionContextKind kind, Func<int, int, SourceRange> map,
-        IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion, WorldDefinition? world)
+        IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion, WorldDefinition? world,
+        IReadOnlySet<string> itemVariables)
     {
         var text = tokens.Source;
         var offsets = new HashSet<int> { text.Length };
@@ -182,11 +184,21 @@ internal static class ExpressionCompletion
                      tokens[tokenIndex - 4] is { Kind: TokenKind.Identifier } owner &&
                      tokens[tokenIndex - 3].Kind == TokenKind.Colon &&
                      (owner.Is(Faction) || owner.Is(Item) ||
+                      owner.Is(Var) && talemarkVersion == 2 && itemVariables.Contains(member.Value) ||
                       kind != ExpressionContextKind.Number && member.Is(Pronoun) &&
                       symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Character && owner.Is(symbol.Name))))
             {
                 if (owner.Is(Faction))
                     keywords = [.. FactionProperties];
+                else if (owner.Is(Var))
+                {
+                    var properties = world?.Items.Values.SelectMany(item => item.CustomProperties)
+                        .GroupBy(property => property.Key, StringComparer.Ordinal)
+                        .Where(group => group.Select(property => ItemPropertySnapshot.KindOf(property.Value)).Distinct().Count() == 1)
+                        .Where(group => kind != ExpressionContextKind.Number || group.First().Value is ItemPropertyValue.Number)
+                        .Select(group => group.Key).ToArray() ?? [];
+                    keywords = kind == ExpressionContextKind.Number ? properties : [Name, .. properties];
+                }
                 else if (owner.Is(Item))
                 {
                     var customProperties = world?.Items.GetValueOrDefault(new ItemId(member.Text.ToString()))?.CustomProperties;

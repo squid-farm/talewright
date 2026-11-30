@@ -93,6 +93,26 @@ public class GameStateTests
     }
 
     [Fact]
+    public void Referenced_nonfront_group_change_merges_at_front_and_replays()
+    {
+        var world = CreateGroupedWorld();
+        var log = new EventLog(world, 1);
+        var sword = new ItemId("sword");
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 3));
+        var reference = ItemReference.ForGroup(EntityId.Player, sword, log.State.GetItemGroups(EntityId.Player, sword)[0]);
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, sword, "durability",
+            new ItemPropertyValue.Number(80)));
+        Assert.Empty(StateChanges.SetItemGroupProperty(log.State, reference, "durability", new ItemPropertyValue.Number(100)));
+        log.AppendRange(StateChanges.SetItemGroupProperty(log.State, reference, "durability", new ItemPropertyValue.Number(80)));
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, sword),
+            group => AssertGroup(group, 2, 80),
+            group => AssertGroup(group, 1, 100));
+        Assert.Collection(EventLog.Replay(world, 1, log.Events).State.GetItemGroups(EntityId.Player, sword),
+            group => AssertGroup(group, 2, 80),
+            group => AssertGroup(group, 1, 100));
+    }
+
+    [Fact]
     public void Definition_changes_affect_future_grants_but_not_held_groups_and_replay()
     {
         var world = CreateGroupedWorld();

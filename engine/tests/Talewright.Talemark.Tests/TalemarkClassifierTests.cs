@@ -27,6 +27,24 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void Item_variable_property_targets_and_reads_have_matching_classifications()
+    {
+        const string tale = "=== start\n~ var:chosen:sharpness -= 1\n{var:chosen:sharpness}\n-> END";
+        var tokens = TalemarkClassifier.Classify("main.tale", tale, talemarkVersion: 2);
+        foreach (var (text, kind) in new[]
+                 {
+                     ("var", TalemarkClassificationKind.Namespace),
+                     ("chosen", TalemarkClassificationKind.Identifier),
+                     ("sharpness", TalemarkClassificationKind.Property),
+                 })
+        {
+            var matches = tokens.Where(token => TextOf(tale, token) == text).ToArray();
+            Assert.Equal(2, matches.Length);
+            Assert.All(matches, token => Assert.Equal(kind, token.Kind));
+        }
+    }
+
+    [Fact]
     public void Indented_prose_and_speech_keep_inline_token_source_ranges()
     {
         const string tale = "=== start\n  **Bold** {player:first-name}\n\t> guide:  \t{player:first-name}\n  -> END";

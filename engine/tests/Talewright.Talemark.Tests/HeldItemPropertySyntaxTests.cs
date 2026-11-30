@@ -46,6 +46,125 @@ public sealed class HeldItemPropertySyntaxTests
         """;
 
     [Fact]
+    public void Item_variable_changes_plain_definitions_and_the_selected_nonfront_group()
+    {
+        var result = Compile("""
+            === start
+            ~ var:chosen = item:sword
+            ~ var:chosen:magical = true
+            ~ var:chosen:durability -= 10
+            ~ var:chosen:name = "chipped sword"
+            -> END
+            """);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var effects = story.Scenes[0].Steps.OfType<EffectStep>().SelectMany(step => step.Effects).ToArray();
+        var log = new EventLog(story.World, 1);
+        var sword = new ItemId("sword");
+        var chosen = new VarId("chosen");
+        EffectExecutor.Execute(effects[0], log, story.Predicates);
+        EffectExecutor.Execute(effects[1], log, story.Predicates);
+        Assert.Equal(new ItemPropertyValue.Boolean(true), log.State.GetItemDefinitionProperty(sword, "magical"));
+        Assert.Empty(log.State.GetItemGroups(EntityId.Player, sword));
+        EffectExecutor.Execute(effects[3], log, story.Predicates);
+        Assert.Equal("sword", story.World.Items[sword].Name);
+
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 3));
+        var old = ItemReference.ForGroup(EntityId.Player, sword, log.State.GetItemGroups(EntityId.Player, sword)[0]);
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, sword, "sharpness",
+            new ItemPropertyValue.Number(7)));
+        log.AppendRange(StateChanges.SetTextVariable(log.State, chosen, old.Encode()));
+        EffectExecutor.Execute(effects[2], log, story.Predicates);
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, sword),
+            group => { AssertGroup(group, 1, 5); Assert.Equal(new ItemPropertyValue.Number(90), group.Properties["durability"]); },
+            group => AssertGroup(group, 1, 7),
+            group => AssertGroup(group, 1, 5));
+        Assert.NotNull(old.Resolve(log.State));
+        EffectExecutor.Execute(effects[3], log, story.Predicates);
+        Assert.Equal("chipped sword", log.State.GetItemGroups(EntityId.Player, sword)[0].Name);
+        Assert.Null(old.Resolve(log.State));
+
+        var replay = EventLog.Replay(story.World, 1, log.Events);
+        Assert.Equal(log.State.GetItemGroups(EntityId.Player, sword).Select(g => (g.Quantity, g.Name, g.Properties["durability"])),
+            replay.State.GetItemGroups(EntityId.Player, sword).Select(g => (g.Quantity, g.Name, g.Properties["durability"])));
+        Assert.Equal(log.State.GetItemDefinitionProperty(sword, "magical"), replay.State.GetItemDefinitionProperty(sword, "magical"));
+    }
+
+    [Fact]
+    public void Item_variable_noops_and_divisible_group_mutation_follow_reference_resolution()
+    {
+        var result = Compile("""
+            === start
+            ~ var:chosen = item:sword
+            ~ var:chosen:weight += 2
+            ~ var:chosen:name = "murky water"
+            ~ var:chosen:magical = true
+            -> END
+            """);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var effects = story.Scenes[0].Steps.OfType<EffectStep>().SelectMany(step => step.Effects).ToArray();
+        var log = new EventLog(story.World, 1);
+        var chosen = new VarId("chosen");
+        EffectExecutor.Execute(effects[1], log, story.Predicates);
+        EffectExecutor.Execute(effects[0], log, story.Predicates);
+        EffectExecutor.Execute(effects[1], log, story.Predicates);
+        EffectExecutor.Execute(effects[2], log, story.Predicates);
+        Assert.Single(log.Events);
+        var water = new ItemId("water");
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, water, ExactNumber.FromFraction(3, 2)));
+        var reference = ItemReference.ForGroup(EntityId.Player, water, log.State.GetItemGroups(EntityId.Player, water)[0]);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, chosen, reference.Encode()));
+        var before = log.Events.Count;
+        EffectExecutor.Execute(effects[3], log, story.Predicates);
+        Assert.Equal(before, log.Events.Count);
+        EffectExecutor.Execute(effects[1], log, story.Predicates);
+        var tally = Assert.Single(log.State.GetItemGroups(EntityId.Player, water));
+        Assert.Equal(ExactNumber.FromFraction(3, 2), tally.Quantity);
+        Assert.Equal(new ItemPropertyValue.Number(3), tally.Properties["weight"]);
+        Assert.Null(reference.Resolve(log.State));
+        before = log.Events.Count;
+        EffectExecutor.Execute(effects[2], log, story.Predicates);
+        Assert.Equal(before, log.Events.Count);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, chosen,
+            ItemReference.ForGroup(EntityId.Player, water, tally).Encode()));
+        EffectExecutor.Execute(effects[2], log, story.Predicates);
+        Assert.Equal("murky water", Assert.Single(log.State.GetItemGroups(EntityId.Player, water)).Name);
+        Assert.Equal(new ItemPropertyValue.Number(1), log.State.GetItemDefinitionProperty(water, "weight"));
+    }
+
+    [Theory]
+    [InlineData("var:chosen:missing = 1", CompilerDiagnosticCodes.UnknownNameOrProperty)]
+    [InlineData("var:ordinary:sharpness = 1", CompilerDiagnosticCodes.UnknownNameOrProperty)]
+    [InlineData("var:chosen:material += \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("var:chosen:name -= \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("var:chosen:sharpness = \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("player:inventory:var:chosen:sharpness = 1", CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess)]
+    public void Item_variable_property_assignments_reject_invalid_targets_and_types(string effect, string code)
+    {
+        var result = Compile($"=== start\n~ var:chosen = item:sword; var:ordinary = 1; {effect}\n-> END");
+        Assert.Equal(code, Assert.Single(result.Errors).Code);
+    }
+
+    [Fact]
+    public void Item_variable_property_assignment_rejects_conflicting_item_types()
+    {
+        var manifest = Manifest.Replace("weight: 1", "sharpness: true", StringComparison.Ordinal);
+        var result = Compile("=== start\n~ var:chosen = item:sword; var:chosen:sharpness = 1\n-> END", manifest);
+        Assert.Equal(CompilerDiagnosticCodes.TypeMismatch, Assert.Single(result.Errors).Code);
+    }
+
+    [Fact]
+    public void Item_variable_property_assignment_requires_talemark_2()
+    {
+        var result = Compile("=== start\n~ var:chosen = item:sword; var:chosen:sharpness = 1\n-> END",
+            Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal));
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
+        Assert.Contains("game.talemark: 2", diagnostic.Message);
+    }
+
+    [Fact]
     public void Repeated_changes_hit_the_front_copy_and_the_next_take_removes_it()
     {
         var result = Compile("""

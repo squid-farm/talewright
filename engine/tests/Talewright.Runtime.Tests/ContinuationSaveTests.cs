@@ -1062,6 +1062,101 @@ public sealed class ContinuationSaveTests
     }
 
     [Fact]
+    public void Item_variable_definition_and_divisible_tally_changes_survive_continuation()
+    {
+        var compilation = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: tally-mutation, title: Tally mutation, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items:
+                  water: {name: water, divisible: true, purity: 5}
+                  fixture: {name: fixture, unlocked: false}
+                vars: {chosen: item:water, target: item:fixture}
+                """,
+            ["main.tale"] = """
+                === start
+                -> next
+                === next
+                * [Change] { var:target:unlocked = true; var:chosen:purity -= 1 } -> after
+                === after
+                {item:fixture:unlocked}: {player:inventory:water:purity}.
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
+        var story = compilation.Story!;
+        var water = new ItemId("water");
+        var log = new EventLog(story.World, 42);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, water, ExactNumber.FromFraction(3, 2)));
+        var reference = ItemReference.ForGroup(EntityId.Player, water, log.State.GetItemGroups(EntityId.Player, water)[0]);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, new VarId("chosen"), reference.Encode()));
+        var restored = StoryHistory.RestoreFromCheckpoint(story, SaveCheckpoint(story, CaptureCheckpoint(story, log)));
+        restored.Choose(restored.Current.Choices.Single().Key);
+        Assert.Equal("true: 4.", restored.Current.Document.ToPlainText());
+        var saved = restored.Save();
+        foreach (var loaded in new[] { StoryHistory.Restore(story, saved), StoryHistory.RestoreFromCheckpoint(story, saved) })
+        {
+            Assert.Equal(restored.Current.Document.ToPlainText(), loaded.Current.Document.ToPlainText());
+            var group = Assert.Single(loaded.State.GetItemGroups(EntityId.Player, water));
+            Assert.Equal(ExactNumber.FromFraction(3, 2), group.Quantity);
+            Assert.Equal(new ItemPropertyValue.Number(4), group.Properties["purity"]);
+            Assert.Equal(new ItemPropertyValue.Boolean(true),
+                loaded.State.GetItemDefinitionProperty(new ItemId("fixture"), "unlocked"));
+            Assert.Null(reference.Resolve(loaded.State));
+        }
+    }
+
+    [Fact]
+    public void Item_variable_group_mutation_survives_checkpoint_and_replay_after_choice()
+    {
+        var compilation = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: group-mutation, title: Group mutation, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items: {sword: {name: sword, sharpness: 5}}
+                vars: {chosen: item:sword}
+                """,
+            ["main.tale"] = """
+                === start
+                -> next
+                === next
+                * [Change] { var:chosen:sharpness -= 1; var:chosen:name = "old sword" } -> after
+                === after
+                {var:chosen}: {player:inventory:sword:sharpness}.
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
+        var story = compilation.Story!;
+        var sword = new ItemId("sword");
+        var log = new EventLog(story.World, 42);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 3));
+        var reference = ItemReference.ForGroup(EntityId.Player, sword, log.State.GetItemGroups(EntityId.Player, sword)[0]);
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, sword, "sharpness",
+            new ItemPropertyValue.Number(7)));
+        log.AppendRange(StateChanges.SetTextVariable(log.State, new VarId("chosen"), reference.Encode()));
+        var restored = StoryHistory.RestoreFromCheckpoint(story, SaveCheckpoint(story, CaptureCheckpoint(story, log)));
+        restored.Choose(restored.Current.Choices.Single().Key);
+        Assert.Equal(": 5.", restored.Current.Document.ToPlainText());
+        var groups = restored.State.GetItemGroups(EntityId.Player, sword);
+        Assert.Equal(new[] { "old sword", "sword", "sword" }, groups.Select(group => group.Name));
+        Assert.Equal(new ItemPropertyValue.Number(4), groups[1].Properties["sharpness"]);
+
+        var saved = restored.Save();
+        var replayed = StoryHistory.Restore(story, saved);
+        var checkpointed = StoryHistory.RestoreFromCheckpoint(story, saved);
+        foreach (var loaded in new[] { replayed, checkpointed })
+        {
+            Assert.Equal(restored.Current.Document.ToPlainText(), loaded.Current.Document.ToPlainText());
+            Assert.Equal(groups.Select(group => (group.Quantity, group.Name, group.Properties["sharpness"])),
+                loaded.State.GetItemGroups(EntityId.Player, sword)
+                    .Select(group => (group.Quantity, group.Name, group.Properties["sharpness"])));
+        }
+    }
+
+    [Fact]
     public void Group_item_variable_round_trips_checkpoint_and_takes_the_matching_group_after_load()
     {
         var compilation = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
