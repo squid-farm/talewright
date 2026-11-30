@@ -336,9 +336,14 @@ test('schema rejects unknown keys at every closed reader mapping', async () => {
   // Readers name keys through Talemark vocabulary constants, which may alias other vocabulary constants.
   const vocabularyDirectory = 'engine/src/Talewright.Talemark/Vocabulary/';
   const constants = new Map();
-  for (const file of (await readdir(new URL(vocabularyDirectory, root))).filter(file => file.endsWith('.cs'))) {
+  const vocabularyFiles = (await readdir(new URL(vocabularyDirectory, root)))
+    .filter(file => file.endsWith('.cs'))
+    .map(file => `${vocabularyDirectory}${file}`);
+  vocabularyFiles.push('engine/src/Talewright.Rules/Effects/ItemPropertyNames.cs');
+  for (const path of vocabularyFiles) {
+    const file = path.slice(path.lastIndexOf('/') + 1);
     const type = file.slice(0, -'.cs'.length);
-    const text = await read(`${vocabularyDirectory}${file}`);
+    const text = await read(path);
     for (const [, name, value] of text.matchAll(/const string (\w+) = ([^;]+);/g)) {
       constants.set(`${type}.${name}`, { type, value: value.trim() });
     }
