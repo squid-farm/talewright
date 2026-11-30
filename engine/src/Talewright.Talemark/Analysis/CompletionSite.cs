@@ -48,6 +48,41 @@ internal static class ExpressionCompletion
         IReadOnlySet<string> itemVariables)
     {
         var text = tokens.Source;
+        if (talemarkVersion == 2)
+        {
+            foreach (var token in tokens)
+            {
+                if (token.Kind != TokenKind.String)
+                    continue;
+
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
+                    talemarkVersion: talemarkVersion);
+                for (var index = 0; index < literal.Value.Length; index++)
+                {
+                    if (literal.Value[index] != SceneVocabulary.InlineOpen ||
+                        literal.EscapedBraceIndexes.Contains(index))
+                        continue;
+
+                    var close = FindInterpolationClose(literal.Value, index);
+                    if (close < 0)
+                        break;
+
+                    var expressionText = literal.Value[(index + 1)..close];
+                    var locations = Enumerable.Range(index + 1, expressionText.Length)
+                        .Select(offset => map(literal.ValueOffsets[offset], 0).Start)
+                        .Append(map(literal.ValueOffsets[close], 0).Start).ToArray();
+                    var expressionSource = SourceText.Mapped(expressionText, locations);
+                    var expressionTokens = Lexer.Tokenize(expressionText, talemarkVersion);
+                    foreach (var site in Sites(expressionTokens, ExpressionContextKind.Substitution,
+                                 (offset, length) => new SourceRange(expressionSource.Locate(offset),
+                                     expressionSource.Locate(offset + length)),
+                                 symbols, talemarkVersion, world, itemVariables))
+                        yield return site;
+                    index = close;
+                }
+            }
+        }
+
         var offsets = new HashSet<int> { text.Length };
         if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Substitution)
             offsets.Add(0);
@@ -321,6 +356,27 @@ internal static class ExpressionCompletion
             _ => throw new InvalidOperationException("Unknown item property value type."),
         };
         return mutable ? $"{prefix} {detail}. Definition value can change in Talemark 2." : $"{prefix} {detail}.";
+    }
+
+    private static int FindInterpolationClose(string text, int open)
+    {
+        var depth = 1;
+        for (var index = open + 1; index < text.Length; index++)
+        {
+            if (text[index] == TextVocabulary.QuoteMark)
+            {
+                var nested = QuotedStringSyntax.Scan(text, index, text.Length);
+                if (!nested.Closed)
+                    return -1;
+                index = nested.End - 1;
+            }
+            else if (text[index] == SceneVocabulary.InlineOpen)
+                depth++;
+            else if (text[index] == SceneVocabulary.InlineClose && --depth == 0)
+                return index;
+        }
+
+        return -1;
     }
 
     private static string HeldItemPropertyDetails(ItemPropertyValue value) => value switch

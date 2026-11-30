@@ -123,6 +123,9 @@ public sealed class StoryCondition
             {
                 case NumberLiteral or BoolLiteral or TextLiteral or TierLiteral:
                     continue;
+                case InterpolatedTextExpr interpolated:
+                    PushPlainTextExpressions(interpolated.Template, pending);
+                    continue;
                 case SkillCheckExpr value:
                     var checkRead = new StoryStateRead(StoryStateReadKind.SkillCheck,
                         $"depends on a {value.Skill.Value} check", IsOpaque: false);
@@ -179,6 +182,21 @@ public sealed class StoryCondition
                 pending.Push(comparisonOperand.Expression);
             else if (current is ItemReferencePropertyRef { Item: ResolvedItemOperand propertyOperand })
                 pending.Push(propertyOperand.Expression);
+        }
+
+        static void PushPlainTextExpressions(PlainTextTemplate template, Stack<Expr> pending)
+        {
+            foreach (var part in template.Parts.OfType<PlainTextSubstitutionPart>())
+            {
+                pending.Push(part.Value);
+                foreach (var modifier in part.Modifiers)
+                {
+                    if (modifier.Singular is { } singular)
+                        PushPlainTextExpressions(singular, pending);
+                    if (modifier.Plural is { } plural)
+                        PushPlainTextExpressions(plural, pending);
+                }
+            }
         }
     }
 

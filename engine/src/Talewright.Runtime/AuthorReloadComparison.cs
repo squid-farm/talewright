@@ -187,7 +187,10 @@ internal static class AuthorReloadComparison
         {
             if (left is OneManyTextModifier selector)
             {
-                return right is OneManyTextModifier other && selector == other;
+                return right is OneManyTextModifier other &&
+                    selector.Singular == other.Singular && selector.Plural == other.Plural &&
+                    Equal(selector.SingularTemplate, other.SingularTemplate) &&
+                    Equal(selector.PluralTemplate, other.PluralTemplate);
             }
 
             return left is ITextModifier modifier && TextModifierRegistry.IsBuiltIn(modifier)

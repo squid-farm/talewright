@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Talewright.Core.State;
 using Talewright.Narrative.Grammar;
+using Talewright.Narrative.Rendering;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Analysis;
@@ -33,7 +34,8 @@ public static class StoryPreview
             throw new InvalidOperationException("Preview is unavailable until project authoring metadata is supplied and valid.");
         if (analysis.World is not { } world) return [];
         var state = GameState.CreateInitial(world, 0);
-        var context = new EvaluationContext(state, NamedPredicateRegistry.Empty);
+        var renderer = new TemplateRenderer(EnglishGrammar.Instance, NamedPredicateRegistry.Empty);
+        var context = renderer.WithPlainTextRenderer(new EvaluationContext(state, NamedPredicateRegistry.Empty));
         return analysis.Substitutions.Where(substitution => substitution.Range.Start.File == file)
             .Select(substitution => Preview(analysis, substitution, context)).ToArray();
     }
@@ -71,14 +73,21 @@ public static class StoryPreview
         var numericDefault = (numericSelector || ContainsNumericModifier(template.Value)) &&
             template.Value.Type == ExprType.Number &&
             HasNumericDefault(template.Value, analysis);
+        var interpolatedDefault = template.Value is InterpolatedTextExpr interpolated &&
+            HasPreviewablePlainText(interpolated.Template, analysis) &&
+            !HasCustomPlainTextModifier(interpolated.Template);
         if (!declaredDefault &&
             !numericDefault &&
+            !interpolatedDefault &&
             template.Value is not (NameRef or PronounRef or ItemNameRef { Item: FixedItemOperand } or FactionNameRef or
                 ItemPropertyRef or InventoryItemPropertyRef or
                 TextLiteral or NumberLiteral or BoolLiteral or TierLiteral))
             return new(substitution.Range, null, [], "This value depends on gameplay state; no default example is shown.");
         if (template.Modifiers.Any(modifier => !TextModifierRegistry.IsBuiltIn(modifier)))
             return new(substitution.Range, null, [], "Custom or metadata-only manipulators are not executed while editing.");
+        if (template.Value is InterpolatedTextExpr interpolatedValue &&
+            HasCustomPlainTextModifier(interpolatedValue.Template))
+            return new(substitution.Range, null, [], "Custom manipulators are not executed while editing.");
 
         var evaluated = ExpressionEvaluator.Evaluate(template.Value, context);
         var value = evaluated.Type == ExprType.Number
@@ -118,8 +127,52 @@ public static class StoryPreview
             UnaryExpr unary => UsesUnavailableStat(unary.Operand, analysis, state),
             BinaryExpr binary => UsesUnavailableStat(binary.Left, analysis, state) ||
                 UsesUnavailableStat(binary.Right, analysis, state),
+            InterpolatedTextExpr interpolated => interpolated.Template.Parts
+                .OfType<PlainTextSubstitutionPart>()
+                .Any(part => UsesUnavailableStat(part.Value, analysis, state) ||
+                    part.Modifiers.Any(modifier =>
+                        (modifier.Singular is { } singular && UsesUnavailableStat(singular, analysis, state)) ||
+                        (modifier.Plural is { } plural && UsesUnavailableStat(plural, analysis, state)))),
             _ => false,
         };
+
+    private static bool UsesUnavailableStat(PlainTextTemplate template, StoryAnalysis analysis, IGameStateView state) =>
+        template.Parts.OfType<PlainTextSubstitutionPart>()
+            .Any(part => UsesUnavailableStat(part.Value, analysis, state) ||
+                part.Modifiers.Any(modifier =>
+                    (modifier.Singular is { } singular && UsesUnavailableStat(singular, analysis, state)) ||
+                    (modifier.Plural is { } plural && UsesUnavailableStat(plural, analysis, state))));
+
+    private static bool HasPreviewablePlainText(PlainTextTemplate template, StoryAnalysis analysis) =>
+        template.Parts.OfType<PlainTextSubstitutionPart>()
+            .All(part => IsPreviewable(part.Value, analysis) &&
+                part.Modifiers.All(modifier =>
+                    (modifier.Singular is null || HasPreviewablePlainText(modifier.Singular, analysis)) &&
+                    (modifier.Plural is null || HasPreviewablePlainText(modifier.Plural, analysis))));
+
+    private static bool IsPreviewable(Expr expression, StoryAnalysis analysis) => expression switch
+    {
+        VarRef variable => HasDeclaredDefault(variable.Variable.Value, analysis),
+        TextVarRef variable => HasDeclaredDefault(variable.Variable.Value, analysis),
+        InterpolatedTextExpr interpolated => HasPreviewablePlainText(interpolated.Template, analysis),
+        UnaryExpr unary => IsPreviewable(unary.Operand, analysis),
+        BinaryExpr binary => IsPreviewable(binary.Left, analysis) && IsPreviewable(binary.Right, analysis),
+        NameRef or PronounRef or ItemNameRef { Item: FixedItemOperand } or FactionNameRef or
+            ItemPropertyRef or InventoryItemPropertyRef or TextLiteral or NumberLiteral or BoolLiteral or TierLiteral => true,
+        _ => expression.Type == ExprType.Number && HasNumericDefault(expression, analysis),
+    };
+
+    private static bool HasDeclaredDefault(string variable, StoryAnalysis analysis) =>
+        analysis.Tokens.Any(token =>
+            token.ManifestPath is { Count: 2 } path && path[0] == ManifestVocabulary.Vars && path[1] == variable);
+
+    private static bool HasCustomPlainTextModifier(PlainTextTemplate template) =>
+        template.Parts.OfType<PlainTextSubstitutionPart>().Any(part =>
+            part.Modifiers.Any(modifier => modifier.Name != OneManyTextModifier.ModifierName &&
+                !TextModifierRegistry.CreateDefault().TryGet(modifier.Name, out _)) ||
+            part.Modifiers.Any(modifier =>
+                (modifier.Singular is { } singular && HasCustomPlainTextModifier(singular)) ||
+                (modifier.Plural is { } plural && HasCustomPlainTextModifier(plural))));
 
     private static bool ContainsNumericModifier(Expr expression) => expression switch
     {

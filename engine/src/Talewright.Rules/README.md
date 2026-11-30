@@ -14,8 +14,8 @@ wrapping. Stat assignments are then clamped to their ruleset bounds. Division by
 
 | File | Contents |
 |---|---|
-| `Expr.cs` | The expression AST. `ExprType` (Number, Bool, Text, Tier). Nodes: `NumberLiteral`, `BoolLiteral`, `TextLiteral`, `TierLiteral`, `StatRef`, `StandingRef`, `StandingTierRef`, `FlagRef`, `VarRef`, `HasItem`, `Visited`, `NamedPredicate`, `NameRef` (+`NamePart`), `PronounRef` (+`PronounForm`), `FactionNameRef`, `ItemNameRef`, `UnaryExpr`, `BinaryExpr` (+`UnaryOp`, `BinaryOp`). |
-| `ExpressionEvaluator.cs` | `Evaluate(expr, context) → Value`, plus `IsTrue` and `EvaluateNumber`. `EvaluationContext` = state + named predicates. Tier comparisons use tier *order*, not names. |
+| `Expr.cs` | The expression AST. `ExprType` (Number, Bool, Text, Tier). Nodes: `NumberLiteral`, `BoolLiteral`, `TextLiteral`, `InterpolatedTextExpr` (plain-text template), `TierLiteral`, `StatRef`, `StandingRef`, `StandingTierRef`, `FlagRef`, `VarRef`, `HasItem`, `Visited`, `NamedPredicate`, `NameRef` (+`NamePart`), `PronounRef` (+`PronounForm`), `FactionNameRef`, `ItemNameRef`, `UnaryExpr`, `BinaryExpr` (+`UnaryOp`, `BinaryOp`). |
+| `ExpressionEvaluator.cs` | `Evaluate(expr, context) → Value`, plus `IsTrue` and `EvaluateNumber`. `EvaluationContext` = state + named predicates + an optional plain-text template renderer. Tier comparisons use tier *order*, not names. |
 | `NamedPredicateRegistry.cs` | C# conditions callable from stories as `@Name`. `Register("IsNight", state => …)`. |
 
 ### `Effects/`

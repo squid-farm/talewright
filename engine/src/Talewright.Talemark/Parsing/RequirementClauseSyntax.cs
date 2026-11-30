@@ -24,13 +24,15 @@ internal readonly record struct RequirementClauseSyntax(
     IReadOnlyList<RequirementClauseText> TextSlots,
     IReadOnlyList<RequirementClauseError> Errors)
 {
-    public static RequirementClauseSyntax Parse(string text, CancellationToken cancellationToken = default)
+    public static RequirementClauseSyntax Parse(string text, CancellationToken cancellationToken = default,
+        int talemarkVersion = 1)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (text.IndexOf(ExpressionVocabulary.ArgumentSeparator) < 0)
             return WithoutSuffix(text);
 
-        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.CodeGroup, cancellationToken: cancellationToken);
+        var scan = DelimiterScanner.Scan(text, DelimiterScanMode.CodeGroup, cancellationToken: cancellationToken,
+            talemarkVersion: talemarkVersion);
         var commas = scan.FindTopLevel(text, ExpressionVocabulary.ArgumentSeparator, cancellationToken)
             .Where(comma => !IsHiddenModifier(text, comma, cancellationToken))
             .ToArray();

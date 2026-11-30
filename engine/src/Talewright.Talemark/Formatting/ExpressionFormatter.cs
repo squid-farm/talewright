@@ -2,6 +2,7 @@ using System.Globalization;
 using Talewright.Core;
 using System.Text;
 using Talewright.Core.Identity;
+using Talewright.Narrative.Templates;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Parsing;
 using Talewright.Talemark.Vocabulary;
@@ -85,6 +86,7 @@ public static class ExpressionFormatter
         NumberLiteral number => number.Value.ToCanonicalString(),
         BoolLiteral boolean => boolean.Value ? True : False,
         TextLiteral literal => Quote(literal.Value),
+        InterpolatedTextExpr interpolated => QuoteInterpolated(interpolated.Template),
         TierLiteral tier => TierName(tier.Tier.Id),
         StatRef stat => Reference(Character(stat.Character), StatName(stat.Stat.Value)),
         StandingRef standing => Reference(Faction, Name(standing.Faction.Value), Standing),
@@ -241,6 +243,77 @@ public static class ExpressionFormatter
         ArgumentNullException.ThrowIfNull(value);
         return QuotedStringSyntax.Quote(value);
     }
+
+    private static string QuoteInterpolated(PlainTextTemplate template)
+    {
+        var content = new StringBuilder();
+        foreach (var part in template.Parts)
+        {
+            switch (part)
+            {
+                case PlainTextLiteralPart literal:
+                    content.Append(EscapeInterpolatedLiteral(literal.Text));
+                    break;
+                case PlainTextSubstitutionPart substitution:
+                    content.Append(SceneVocabulary.InlineOpen)
+                        .Append(Write(substitution.Value));
+                    foreach (var modifier in substitution.Modifiers)
+                    {
+                        content.Append(FormatPlainTextModifier(modifier));
+                    }
+                    content.Append(SceneVocabulary.InlineClose);
+                    break;
+                default:
+                    throw new NotSupportedException($"Unknown plain-text template part '{part.GetType().Name}'.");
+            }
+        }
+
+        return TextVocabulary.QuoteMark + content.ToString() + TextVocabulary.QuoteMark;
+    }
+
+    private static string FormatPlainTextModifier(PlainTextModifier modifier)
+    {
+        if (modifier.Name != OneManyTextModifier.ModifierName)
+            return ExpressionVocabulary.ModifierMarker + modifier.Name;
+        if (modifier.Singular is null || modifier.Plural is null)
+            throw Invalid("#one-many requires two plain-text argument templates.");
+        return $"{ExpressionVocabulary.ModifierMarker}{modifier.Name}(" +
+            $"{QuotePlainTextArgument(modifier.Singular)}, {QuotePlainTextArgument(modifier.Plural)})";
+    }
+
+    private static string QuotePlainTextArgument(PlainTextTemplate template)
+    {
+        var content = new StringBuilder();
+        foreach (var part in template.Parts)
+        {
+            switch (part)
+            {
+                case PlainTextLiteralPart literal:
+                    content.Append(EscapeInterpolatedLiteral(literal.Text));
+                    break;
+                case PlainTextSubstitutionPart substitution:
+                    content.Append(SceneVocabulary.InlineOpen)
+                        .Append(Write(substitution.Value));
+                    foreach (var modifier in substitution.Modifiers)
+                        content.Append(FormatPlainTextModifier(modifier));
+                    content.Append(SceneVocabulary.InlineClose);
+                    break;
+                default:
+                    throw new NotSupportedException($"Unknown plain-text template part '{part.GetType().Name}'.");
+            }
+        }
+        return TextVocabulary.QuoteMark + content.ToString() + TextVocabulary.QuoteMark;
+    }
+
+    private static string EscapeInterpolatedLiteral(string value) =>
+        value.Replace(TextVocabulary.EscapeMark.ToString(),
+                $"{TextVocabulary.EscapeMark}{TextVocabulary.EscapeMark}")
+            .Replace(TextVocabulary.QuoteMark.ToString(),
+                $"{TextVocabulary.EscapeMark}{TextVocabulary.QuoteMark}")
+            .Replace(SceneVocabulary.InlineOpen.ToString(),
+                $"{TextVocabulary.EscapeMark}{SceneVocabulary.InlineOpen}")
+            .Replace(SceneVocabulary.InlineClose.ToString(),
+                $"{TextVocabulary.EscapeMark}{SceneVocabulary.InlineClose}");
 
     private static string Name(string value)
     {

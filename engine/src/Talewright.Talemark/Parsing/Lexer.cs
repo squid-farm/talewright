@@ -35,7 +35,7 @@ internal enum TokenKind
 }
 
 internal readonly record struct Token(TokenKind Kind, string Source, int Offset, int Length,
-    string? Error = null, int ErrorAt = -1)
+    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 1)
 {
     internal int? ErrorOffset => ErrorAt < 0 ? null : ErrorAt;
     internal int? StringEnd => Kind == TokenKind.String || ErrorOffset is not null ? Offset + Length : null;
@@ -46,7 +46,8 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
         {
             if (Error is not null) return Error.AsSpan();
             if (Kind == TokenKind.String)
-                return QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value.AsSpan();
+                return QuotedStringSyntax.Read(Source, Offset, Offset + Length,
+                    talemarkVersion: TalemarkVersion).Value.AsSpan();
             var start = Offset;
             if (Length > 0 && Source[start] == ExpressionVocabulary.PredicateMarker && Kind is TokenKind.NamedPredicate or TokenKind.Error)
                 start++;
@@ -57,7 +58,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
     internal bool Is(string text) => Text.SequenceEqual(text);
 
     internal string Value => Error ?? (Kind == TokenKind.String
-        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value
+        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length, talemarkVersion: TalemarkVersion).Value
         : Text.ToString());
 }
 
@@ -154,10 +155,10 @@ internal static class Lexer
 
             if (c == TextVocabulary.QuoteMark)
             {
-                var literal = QuotedStringSyntax.Scan(text, i, text.Length);
+                var literal = QuotedStringSyntax.Scan(text, i, text.Length, talemarkVersion: talemarkVersion);
                 tokens.Add(literal.Error is { } error
-                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset)
-                    : new(TokenKind.String, text, start, literal.End - start));
+                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, talemarkVersion)
+                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: talemarkVersion));
                 i = literal.End;
                 continue;
             }

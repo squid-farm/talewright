@@ -1187,19 +1187,34 @@ version 2 supports exact decimals. When a chain has no resolvable type (for
 example, two variables only assigned from each other), the compiler reports
 TW2007: add an explicit manifest initial value to establish the type.
 
-Talemark strings decode `\"` and `\\` exactly once:
+Talemark 1 expression strings and `#one-many` arguments decode `\"` and `\\` exactly once.
+Braces in those strings are literal; `\{` and `\}` are not valid escapes. Image paths remain
+literal strings in both language versions.
+
+In Talemark 2, expression strings and `#one-many` arguments also support plain-text substitutions
+written as `{expression[#text-manipulators]}`. The braces are parsed as Talemark expressions, and
+quotes inside them do not need escaping:
 
 ```tale
 ~ var:nickname = "Joel \"big buck\" Bennet"
 ~ var:path = "C:\\stories"
+~ var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+~ player:inventory:m16:name = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+{if var:label == "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"}Loaded.{/if}
 ```
 
-Those values contain ordinary quotes and a single backslash. Spell every literal backslash
-as `\\`. Other escapes such as `\n` are errors;
-this does not change YAML quoting or ordinary dialogue. Punctuation inside the quotes,
-including braces, commas and `#`, remains text. See the
+The first two values contain ordinary quotes and a single backslash. In the interpolated examples,
+the substitutions are evaluated when the expression is evaluated; `#one-many` chooses its first
+argument only for the value 1. Use `\{` and `\}` for literal braces inside a Talemark 2 expression
+string or `#one-many` argument. A Talemark 2 quoted string with no substitutions remains a
+literal `Text` value. These interpolations produce plain text: `#bold`, `#italic` and
+`{image(...)}` are compile errors inside them. Other escapes such as `\n` are errors; this does not
+change YAML quoting or ordinary dialogue. Image paths do not interpolate. See the
 [operator registry](talemark-operators.md#reader-text-quotes-and-escapes) and runnable
 [TextVariables example](../../examples/TextVariables).
+
+Punctuation inside a Talemark 1 expression string, or any language version's image path,
+including braces, commas and `#`, remains literal text.
 
 Separate effects with `;` on a `~` line or inside a choice/outcome's `{ }`.
 Triggers and leveling settle after the whole batch, before the next line. For example,

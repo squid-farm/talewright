@@ -38,14 +38,15 @@ public static class StoryCompiler
         => CompileCore(source, options ?? CompilerOptions.Default, null, CancellationToken.None);
 
     internal static CompilationResult CompileForAnalysis(StorySource source, CompilerOptions options, AnalysisCollector collector,
-        CancellationToken cancellationToken, Func<string, string, CancellationToken, TaleFileSyntax>? syntax = null)
+        CancellationToken cancellationToken, Func<string, string, int, CancellationToken, TaleFileSyntax>? syntax = null)
         => CompileCore(source, options, collector, cancellationToken, syntax);
 
     private static CompilationResult CompileCore(StorySource source, CompilerOptions options, AnalysisCollector? analysis,
-        CancellationToken cancellationToken, Func<string, string, CancellationToken, TaleFileSyntax>? parseSyntax = null)
+        CancellationToken cancellationToken,
+        Func<string, string, int, CancellationToken, TaleFileSyntax>? parseSyntax = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        parseSyntax ??= static (_, text, token) => TaleSyntaxParser.Parse(text, token);
+        parseSyntax ??= static (_, text, version, token) => TaleSyntaxParser.Parse(text, token, version);
         var diagnostics = new DiagnosticBag();
         analysis?.Registrations();
 
@@ -90,7 +91,7 @@ public static class StoryCompiler
         foreach (var (path, text) in taleFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var syntax = parseSyntax(path, text, cancellationToken);
+            var syntax = parseSyntax(path, text, manifest.TalemarkVersion, cancellationToken);
             syntaxes.Add((path, syntax));
             analysis?.ClassificationSources.Add((path, syntax));
             analysis?.SkillCheckOutcomeSites(path, syntax);
@@ -238,6 +239,7 @@ public static class StoryCompiler
             Triggers = triggers,
             TriggerSources = triggerSources,
             Predicates = options.Predicates,
+            Modifiers = options.Modifiers,
             Reachability = reachability,
             ReplayIdentities = replayIdentities,
         };

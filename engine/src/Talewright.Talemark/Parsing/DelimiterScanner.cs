@@ -142,7 +142,7 @@ internal static class DelimiterScanner
     private static List<OpenDelimiter>? s_openerBuffer;
 
     public static DelimiterScanResult Scan(string text, DelimiterScanMode mode, int startOffset = 0,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int talemarkVersion = 1)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentOutOfRangeException.ThrowIfNegative(startOffset);
@@ -180,7 +180,7 @@ internal static class DelimiterScanner
             if (UsesQuotedStrings(mode, braceDepth) && current == TextVocabulary.QuoteMark)
             {
                 var literal = QuotedStringSyntax.Scan(text, offset, text.Length, cancellationToken: cancellationToken,
-                    checkpoint: checkpoint);
+                    checkpoint: checkpoint, talemarkVersion: talemarkVersion);
                 workUnits += literal.WorkUnits;
                 pairs.Add(new(DelimiterKind.QuotedString, offset,
                     literal.Closed ? literal.End - 1 : Unclosed));

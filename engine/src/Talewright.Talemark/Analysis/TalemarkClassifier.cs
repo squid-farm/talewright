@@ -14,7 +14,8 @@ public static class TalemarkClassifier
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(text);
         cancellationToken.ThrowIfCancellationRequested();
-        return Classify(file, TaleSyntaxParser.Parse(text, cancellationToken), cancellationToken, talemarkVersion);
+        return Classify(file, TaleSyntaxParser.Parse(text, cancellationToken, talemarkVersion), cancellationToken,
+            talemarkVersion);
     }
 
     internal static IReadOnlyList<TalemarkClassification> Classify(string file, TaleFileSyntax syntax,
@@ -37,6 +38,18 @@ public static class TalemarkClassifier
             var token = tokens[index];
             if (token.Kind == TokenKind.End)
                 continue;
+            if (token.Kind == TokenKind.String && talemarkVersion == 2)
+            {
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
+                    cancellationToken: cancellationToken, talemarkVersion: talemarkVersion);
+                if (PlainTextTemplateSyntax.HasSubstitutions(literal))
+                {
+                    ClassifyInterpolatedString(token, literal, locate, output, cancellationToken, talemarkVersion);
+                    previousWasHash = false;
+                    continue;
+                }
+            }
+
             var kind = token.Kind switch
             {
                 TokenKind.Number => TalemarkClassificationKind.Number,
@@ -59,6 +72,71 @@ public static class TalemarkClassifier
             previousWasHash = token.Kind == TokenKind.Hash;
         }
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private static void ClassifyInterpolatedString(Token token, QuotedStringSyntax.Result literal,
+        Func<int, SourceLocation> locate, ICollection<TalemarkClassification> output,
+        CancellationToken cancellationToken, int talemarkVersion)
+    {
+        var sourceStart = token.Offset;
+        for (var index = 0; index < literal.Value.Length; index++)
+        {
+            if (literal.Value[index] != SceneVocabulary.InlineOpen ||
+                literal.EscapedBraceIndexes.Contains(index))
+                continue;
+
+            var close = FindInterpolationClose(literal.Value, index);
+            if (close < 0)
+                return;
+
+            var openOffset = literal.ValueOffsets[index];
+            AddString(sourceStart, openOffset);
+            output.Add(new(new SourceRange(locate(openOffset), locate(openOffset + 1)),
+                TalemarkClassificationKind.Punctuation));
+
+            var expressionText = literal.Value[(index + 1)..close];
+            var expressionLocations = Enumerable.Range(index + 1, expressionText.Length)
+                .Select(offset => locate(literal.ValueOffsets[offset]))
+                .Append(locate(literal.ValueOffsets[close])).ToArray();
+            var expressionSource = SourceText.Mapped(expressionText, expressionLocations);
+            ClassifyExpressionSyntax(expressionText, expressionSource.Locate, output, cancellationToken,
+                talemarkVersion);
+
+            var closeOffset = literal.ValueOffsets[close];
+            output.Add(new(new SourceRange(locate(closeOffset), locate(closeOffset + 1)),
+                TalemarkClassificationKind.Punctuation));
+            sourceStart = closeOffset + 1;
+            index = close;
+        }
+
+        AddString(sourceStart, token.Offset + token.Length);
+
+        void AddString(int start, int end)
+        {
+            if (end > start)
+                output.Add(new(new SourceRange(locate(start), locate(end)), TalemarkClassificationKind.String));
+        }
+    }
+
+    private static int FindInterpolationClose(string text, int open)
+    {
+        var depth = 1;
+        for (var index = open + 1; index < text.Length; index++)
+        {
+            if (text[index] == TextVocabulary.QuoteMark)
+            {
+                var nested = QuotedStringSyntax.Scan(text, index, text.Length);
+                if (!nested.Closed)
+                    return -1;
+                index = nested.End - 1;
+            }
+            else if (text[index] == SceneVocabulary.InlineOpen)
+                depth++;
+            else if (text[index] == SceneVocabulary.InlineClose && --depth == 0)
+                return index;
+        }
+
+        return -1;
     }
 
     private static TalemarkClassificationKind IdentifierKind(TokenBuffer tokens, int index, bool previousWasHash)
@@ -436,7 +514,7 @@ public static class TalemarkClassifier
 
         private void ClassifyRequirement(string value, SourceLocation location)
         {
-            var parsed = RequirementClauseSyntax.Parse(value, cancellationToken);
+            var parsed = RequirementClauseSyntax.Parse(value, cancellationToken, talemarkVersion);
             ClassifyExpression(value.AsSpan(0, parsed.ExpressionLength), location);
             foreach (var comma in parsed.CommaOffsets)
                 Add(location.Offset(comma), location.Offset(comma + 1), TalemarkClassificationKind.Punctuation);

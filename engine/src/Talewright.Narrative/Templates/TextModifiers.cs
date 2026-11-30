@@ -1,4 +1,5 @@
 using Talewright.Narrative.Grammar;
+using Talewright.Rules.Expressions;
 using Talewright.Core;
 
 namespace Talewright.Narrative.Templates;
@@ -46,6 +47,16 @@ public sealed class DelegateTextModifier(string name, Func<string, ModifierConte
 
 public sealed record OneManyTextModifier(string Singular, string Plural) : ITextModifier
 {
+    public PlainTextTemplate? SingularTemplate { get; init; }
+    public PlainTextTemplate? PluralTemplate { get; init; }
+
+    public OneManyTextModifier(PlainTextTemplate singular, PlainTextTemplate plural)
+        : this(string.Empty, string.Empty)
+    {
+        SingularTemplate = singular;
+        PluralTemplate = plural;
+    }
+
     /// <summary>The modifier name written after <c>#</c>.</summary>
     public const string ModifierName = "one-many";
 
@@ -53,13 +64,16 @@ public sealed record OneManyTextModifier(string Singular, string Plural) : IText
 
     public string Apply(string text, ModifierContext context)
     {
-        var isPlural = context.ExactNumberValue is { } exact
-            ? exact.ToDisplayString() != "1"
-            : context.NumberValue is { } number
-                ? number != 1
-                : context.IsPlural;
-        return isPlural ? Plural : Singular;
+        if (SingularTemplate is not null || PluralTemplate is not null)
+            throw new InvalidOperationException("Template-backed #one-many arguments require a template renderer.");
+        return SelectPlural(context) ? Plural : Singular;
     }
+
+    public bool SelectPlural(ModifierContext context) => context.ExactNumberValue is { } exact
+        ? exact.ToDisplayString() != "1"
+        : context.NumberValue is { } number
+            ? number != 1
+            : context.IsPlural;
 }
 
 internal sealed class FormattingTextModifier(string name, TextStyle style) : ITextModifier

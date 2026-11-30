@@ -4,6 +4,7 @@ using Talewright.Core.Events;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Core.World;
+using Talewright.Narrative.Grammar;
 using Talewright.Narrative.Rendering;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Triggers;
@@ -576,10 +577,12 @@ internal sealed class ContinuationCheckpoint
         var state = eventLog.State;
         var known = saved.KnownTriggers.ToHashSet(StringComparer.Ordinal);
         var savedEdges = saved.TriggerEdges.ToHashSet(StringComparer.Ordinal);
+        var renderer = new TemplateRenderer(EnglishGrammar.Instance, story.Predicates, story.Modifiers);
         // New triggers are primed against the loaded state, so an update alone never fires one.
         var primed = story.Triggers.All(trigger => known.Contains(trigger.Id))
             ? []
-            : new TriggerEngine(story.Triggers, story.Predicates, state).CaptureEdgeMemory().ToHashSet(StringComparer.Ordinal);
+            : new TriggerEngine(story.Triggers, story.Predicates, state, observer: null,
+                renderPlainText: renderer.RenderPlainText).CaptureEdgeMemory().ToHashSet(StringComparer.Ordinal);
         var edges = story.Triggers.Select(trigger => trigger.Id)
             .Where(id => known.Contains(id) ? savedEdges.Contains(id) : primed.Contains(id))
             .Order(StringComparer.Ordinal).ToArray();

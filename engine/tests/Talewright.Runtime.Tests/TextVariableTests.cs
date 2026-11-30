@@ -9,6 +9,61 @@ namespace Talewright.Runtime.Tests;
 public class TextVariableTests
 {
     [Fact]
+    public void Interpolated_text_effects_and_trigger_conditions_survive_replay_and_checkpoint()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: interpolated-text, title: Interpolated text, start: start, talemark: 2 }
+                characters: { player: { first-name: Ada } }
+                vars: { bullets: 3, label: "" }
+                flags: [label-ready]
+                triggers:
+                  - id: label-ready
+                    when: >-
+                      var:label == "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+                    do: set flag:label-ready
+                    once: true
+                """,
+            ["main.tale"] = """
+                === start
+                ~ var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})"
+                {var:label}
+                * [Update] { var:bullets = 1; var:label = "M16 ({var:bullets} {var:bullets#one-many("bullet", "bullets")})" } -> next
+                === next
+                {var:label}
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal("M16 (3 bullets)", history.State.GetTextVariable(new("label")));
+        Assert.True(history.State.GetFlag(new("label-ready")));
+        Assert.Contains("M16 (3 bullets)", history.Current.Document.ToPlainText());
+
+        history.Choose("c0");
+        Assert.Equal("M16 (1 bullet)", history.State.GetTextVariable(new("label")));
+        Assert.Contains("M16 (1 bullet)", history.Current.Document.ToPlainText());
+        var bytes = history.Save();
+
+        var replay = StoryHistory.Restore(story, bytes);
+        Assert.Equal(history.Events, replay.Events);
+        AssertRestoredState(replay);
+
+        var checkpoint = StoryHistory.RestoreFromCheckpoint(story, bytes);
+        AssertRestoredState(checkpoint);
+
+        void AssertRestoredState(StoryHistory restored)
+        {
+            Assert.Equal("M16 (1 bullet)", restored.State.GetTextVariable(new("label")));
+            Assert.True(restored.State.GetFlag(new("label-ready")));
+            Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        }
+    }
+
+    [Fact]
     public void Initially_declared_item_survives_replay_and_checkpoint_continuation()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

@@ -205,6 +205,7 @@ public class ExpressionFormatterTests
         ];
         var covered = representatives.Select(source => Parse(source).GetType()).ToHashSet();
         var version2Manifest = Manifest.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
+        covered.Add(Parse("\"{var:coins}\"", version2Manifest).GetType());
         covered.Add(Parse("player:inventory:lantern", version2Manifest).GetType());
         covered.Add(Parse("player:inventory:lantern:color", version2Manifest).GetType());
         var itemVariable = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

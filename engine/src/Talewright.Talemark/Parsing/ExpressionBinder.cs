@@ -92,7 +92,27 @@ internal sealed class ExpressionBinder
                             call.Offset);
                     }
 
-                    modifier = new OneManyTextModifier(call.Argument, call.PluralArgument);
+                    if (binder._tokens.TalemarkVersion == 1)
+                    {
+                        modifier = new OneManyTextModifier(call.Argument, call.PluralArgument);
+                    }
+                    else
+                    {
+                        var singular = call.ArgumentLiteral is { } singularLiteral
+                            ? PlainTextTemplateSyntax.Parse(singularLiteral, binder._locate, binder._symbols,
+                                binder._diagnostics)
+                            : null;
+                        var plural = call.PluralArgumentLiteral is { } pluralLiteral
+                            ? PlainTextTemplateSyntax.Parse(pluralLiteral, binder._locate, binder._symbols,
+                                binder._diagnostics)
+                            : null;
+                        if (singular is null || plural is null)
+                            throw new BindingException();
+                        modifier = PlainTextTemplateSyntax.TryGetLiteral(singular, out var singularText)
+                            && PlainTextTemplateSyntax.TryGetLiteral(plural, out var pluralText)
+                                ? new OneManyTextModifier(singularText, pluralText)
+                                : new OneManyTextModifier(singular, plural);
+                    }
                 }
                 else
                 {
@@ -195,7 +215,7 @@ internal sealed class ExpressionBinder
     {
         ErrorExpressionNode => Fail<Expr>(CompilerDiagnosticCodes.InvalidExpression, "Expression is incomplete.", node.Span.Start),
         NumberExpressionNode number => new NumberLiteral(number.Value),
-        TextExpressionNode text => new TextLiteral(text.Value),
+        TextExpressionNode text => BindText(text),
         BooleanExpressionNode boolean => new BoolLiteral(boolean.Value),
         NameExpressionNode name => BindName(name),
         NamedPredicateExpressionNode predicate => BindPredicate(predicate),
@@ -210,6 +230,15 @@ internal sealed class ExpressionBinder
         BinaryExpressionNode binary => BindBinary(binary),
         _ => throw new InvalidOperationException($"Unknown expression syntax node '{node.GetType().Name}'."),
     };
+
+    private Expr BindText(TextExpressionNode text)
+    {
+        if (_tokens.TalemarkVersion != 2 || !PlainTextTemplateSyntax.HasSubstitutions(text.Literal))
+            return new TextLiteral(text.Value);
+
+        var template = PlainTextTemplateSyntax.Parse(text.Literal, _locate, _symbols, _diagnostics);
+        return template is null ? throw new BindingException() : new InterpolatedTextExpr(template);
+    }
 
     private Expr BindSkillCheck(SkillCheckExpressionNode syntax)
     {

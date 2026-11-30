@@ -212,9 +212,9 @@ public sealed class SyntaxReuseTests
         const string staleText = "=== stale\n-> END";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        TaleFileSyntax Parse(string text, CancellationToken token)
+        TaleFileSyntax Parse(string text, int talemarkVersion, CancellationToken token)
         {
-            var syntax = TaleSyntaxParser.Parse(text, token);
+            var syntax = TaleSyntaxParser.Parse(text, token, talemarkVersion);
             if (text == staleText)
             {
                 entered.TrySetResult();
