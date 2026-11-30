@@ -125,14 +125,15 @@ public sealed class AuthorScenarioTests
         var sword = new ItemId("sword");
         var source = AuthorSession.Create(story, new("start"), seed: 42, setup: new()
         {
-            ItemGroups = [new(EntityId.Player, sword, [new("1", [new("sharpness", ItemPropertyValueKind.Number, "5")])])],
+            ItemGroups = [new(EntityId.Player, sword,
+                [new("1", [new("sharpness", ItemPropertyValueKind.Number, "5")], "old sword")])],
         });
         source.Edit(new()
         {
             ItemGroups = [new(EntityId.Player, sword,
             [
-                new("2", [new("sharpness", ItemPropertyValueKind.Number, "7")]),
-                new("3", [new("sharpness", ItemPropertyValueKind.Number, "5")]),
+                new("2", [new("sharpness", ItemPropertyValueKind.Number, "7")], "keen sword"),
+                new("3", [new("sharpness", ItemPropertyValueKind.Number, "5")], "old sword"),
             ])],
         });
         if (redo)
@@ -154,11 +155,13 @@ public sealed class AuthorScenarioTests
             group =>
             {
                 Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+                Assert.Equal("keen sword", group.Name);
                 Assert.Equal(new ItemPropertyValue.Number(7), group.Properties["sharpness"]);
             },
             group =>
             {
                 Assert.Equal(ExactNumber.FromInteger(3), group.Quantity);
+                Assert.Equal("old sword", group.Name);
                 Assert.Equal(new ItemPropertyValue.Number(5), group.Properties["sharpness"]);
             });
         copy.Edit(new() { ItemGroups = [new(EntityId.Player, sword, [])] });

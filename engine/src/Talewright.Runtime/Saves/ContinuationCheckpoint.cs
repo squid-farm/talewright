@@ -245,6 +245,7 @@ internal sealed class ContinuationCheckpoint
                             Groups = item.Groups.Select(group => new ItemGroupPayload
                             {
                                 Quantity = group.Quantity.ToCanonicalString(),
+                                Name = group.Name,
                                 Properties = group.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
                                     .Select(property => new ItemPropertyPayload
                                     {
@@ -385,7 +386,7 @@ internal sealed class ContinuationCheckpoint
                         throw new InvalidDataException(SaveFormat.MalformedMessage);
                     var groups = savedGroups.Groups.Select(group => new ItemGroupSnapshot(group.Quantity,
                         group.Properties.Select(property => new ItemPropertySnapshot(property.Key,
-                            (ItemPropertyValueKind)property.Kind, property.Value)).ToArray())).ToArray();
+                            (ItemPropertyValueKind)property.Kind, property.Value)).ToArray(), group.Name)).ToArray();
                     var total = groups.Aggregate(ExactNumber.Zero,
                         (sum, group) => sum + ExactNumber.Parse(group.Quantity));
                     if (total != after)
@@ -876,6 +877,7 @@ internal sealed partial class ItemGroupPayload
 {
     [Key(0)] public string Quantity { get; set; } = "";
     [Key(1)] public List<ItemPropertyPayload> Properties { get; set; } = [];
+    [Key(2)] public string? Name { get; set; }
 }
 
 [MessagePackObject(AllowPrivate = true)]

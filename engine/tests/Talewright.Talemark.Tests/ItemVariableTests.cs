@@ -357,6 +357,35 @@ public sealed class ItemVariableTests
         Assert.Equal(remaining.Properties, replayed.Properties);
     }
 
+    [Fact]
+    public void Held_group_references_include_and_render_the_group_name()
+    {
+        var story = Compile("""
+            === start
+            ~ var:chosen = item:iron-ore
+            Names: {player:inventory:iron-ore} / {player:inventory:iron-ore:name} / {var:chosen} / {var:chosen:name}.
+            Definitions: {item:iron-ore} / {item:iron-ore:name}.
+            -> END
+            """);
+        var ore = new ItemId("iron-ore");
+        var chosen = new VarId("chosen");
+        var log = new EventLog(story.World, 1);
+        EffectExecutor.Execute(story.Scenes[0].Steps.OfType<EffectStep>().Single().Effects.Single(),
+            log, story.Predicates);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, ore, 2));
+        var original = ItemReference.ForGroup(EntityId.Player, ore, log.State.GetItemGroups(EntityId.Player, ore)[0]);
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, ore, "hot ore"));
+        var changed = ItemReference.ForGroup(EntityId.Player, ore, log.State.GetItemGroups(EntityId.Player, ore)[0]);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, chosen, changed.Encode()));
+
+        Assert.True(ItemReference.TryDecode(changed.Encode(), out var decoded));
+        Assert.Equal("hot ore", decoded!.Name);
+        Assert.Equal(0, changed.FindGroup(log.State.GetItemGroups(EntityId.Player, ore)));
+        Assert.Equal(1, original.FindGroup(log.State.GetItemGroups(EntityId.Player, ore)));
+        Assert.Equal("Names: hot ore / hot ore / hot ore / hot ore.\nDefinitions: iron ore / iron ore.",
+            new TemplateRenderer().Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("removed-item")]

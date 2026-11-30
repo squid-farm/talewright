@@ -23,7 +23,7 @@
                             @for (var index = 0; index < groups.Count; index++)
                             {
                                 var group = groups[index];
-                                <li>@group.Quantity @string.Join(", ", group.Properties.Select(PropertyText))@(index == 0 ? " (front)" : "")</li>
+                                <li>@group.Quantity @group.Name @string.Join(", ", group.Properties.Select(PropertyText))@(index == 0 ? " (front)" : "")</li>
                             }
                         </ol>
                     </li>

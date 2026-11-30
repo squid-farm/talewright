@@ -5,7 +5,8 @@ namespace Talewright.Core.State;
 
 public sealed record HeldItemGroup(
     ExactNumber Quantity,
-    IReadOnlyDictionary<string, ItemPropertyValue> Properties);
+    IReadOnlyDictionary<string, ItemPropertyValue> Properties,
+    string Name = "");
 
 public enum ItemPropertyValueKind
 {
@@ -44,20 +45,21 @@ public sealed record ItemPropertySnapshot(string Key, ItemPropertyValueKind Kind
     };
 }
 
-public sealed record ItemGroupSnapshot(string Quantity, IReadOnlyList<ItemPropertySnapshot> Properties);
+public sealed record ItemGroupSnapshot(string Quantity, IReadOnlyList<ItemPropertySnapshot> Properties, string? Name = null);
 
 internal static class ItemGroupSnapshotExtensions
 {
     public static ItemGroupSnapshot ToSnapshot(this HeldItemGroup group) => new(
         group.Quantity.ToCanonicalString(),
         group.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
-            .Select(property => ItemPropertySnapshot.From(property.Key, property.Value)).ToArray());
+            .Select(property => ItemPropertySnapshot.From(property.Key, property.Value)).ToArray(),
+        group.Name);
 
     public static HeldItemGroup ToHeldGroup(this ItemGroupSnapshot group)
     {
         var properties = group.Properties.ToDictionary(property => property.Key, property => property.ToValue(),
             StringComparer.Ordinal);
         return new(ExactNumber.Parse(group.Quantity),
-            new ReadOnlyDictionary<string, ItemPropertyValue>(properties));
+            new ReadOnlyDictionary<string, ItemPropertyValue>(properties), group.Name ?? string.Empty);
     }
 }

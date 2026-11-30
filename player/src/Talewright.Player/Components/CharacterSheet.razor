@@ -49,7 +49,18 @@
             <ul class="tw-inventory">
                 @foreach (var (item, count) in inventory)
                 {
-                    <li>@ItemName(item)@(count != 1 ? $" ×{count.ToDisplayString()}" : string.Empty)</li>
+                    var definition = State.World.Items.GetValueOrDefault(item);
+                    if (State.World.TalemarkVersion == 2 && definition is { Divisible: false })
+                    {
+                        @foreach (var group in State.GetItemGroups(CharacterId, item))
+                        {
+                            <li>@group.Name@(group.Quantity != 1 ? $" ×{group.Quantity.ToDisplayString()}" : string.Empty)</li>
+                        }
+                    }
+                    else
+                    {
+                        <li>@ItemName(item)@(count != 1 ? $" ×{count.ToDisplayString()}" : string.Empty)</li>
+                    }
                 }
             </ul>
         }

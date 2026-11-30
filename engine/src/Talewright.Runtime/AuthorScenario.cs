@@ -532,6 +532,7 @@ internal sealed class ScenarioCommand
 [JsonSerializable(typeof(ExactItemsGranted))]
 [JsonSerializable(typeof(ExactItemsRemoved))]
 [JsonSerializable(typeof(ItemPropertyChanged))]
+[JsonSerializable(typeof(ItemNameChanged))]
 [JsonSerializable(typeof(ItemGroupsRestored))]
 [JsonSerializable(typeof(StandingChanged))]
 [JsonSerializable(typeof(FlagChanged))]

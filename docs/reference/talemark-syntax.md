@@ -629,7 +629,7 @@ Text wraps to fit the player, with tabs at four-space stops.
 | `faction:<id>:tier`                                                                         | Standing tier name (`friendly`, …)        |
 | `faction:<id>:name`, `item:<id>`, `item:<id>:name`                                         | Display names                             |
 | `item:<id>:<property>`                                                                      | A declared custom item property           |
-| `character:inventory:item`, `character:inventory:item:name`                               | The item's display name, even when not held |
+| `character:inventory:item`, `character:inventory:item:name`                               | Front held group's display name in Talemark 2; declared name when unheld |
 | `character:inventory:item:<property>`                                                     | A declared property on the front held copy |
 | `var:<id>`, `flag:<id>`                                                                     | Story variables / flags                   |
 
@@ -638,9 +638,12 @@ Every property separator is `:`. For example, use `faction:explorers-guild:stand
 references show the faction name; use `:standing` for a number and `:tier` for a reputation tier.
 `faction:<id>:name` and `item:<id>:name` are explicit display-name forms.
 `character:inventory:<item>` and `character:inventory:<item>:name` are equivalent item-name
-references. They read the shared item definition, whether or not that character holds the item;
-after a character ID, `inventory` is reserved for this namespace rather than a character property.
-The bare `character:inventory` namespace has no printable value.
+references. In Talemark 2 they read the front held group's display name, falling back to the
+declared item name when unheld; Talemark 1 always reads the declared name. The item definition's
+`name-agreement` and `uncountable` settings still control item grammar. After a character ID,
+`inventory` is reserved for this namespace rather than a character property. The bare
+`character:inventory` namespace has no printable value. `item:<id>` and `item:<id>:name` always
+read the declared name and remain read-only.
 For these terms, see the [glossary](glossary.md).
 
 Any character id can replace `player`.
@@ -914,7 +917,8 @@ error. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`,
 
 ### Changing a held item property
 
-Talemark 2 can read or change a declared property on the front held copy:
+Talemark 2 can read or change a declared custom property on the front held copy, or change its
+display name:
 
 ```tale
 === blacksmith
@@ -929,15 +933,28 @@ Your blade is chipped.
 
 Changing a number with `=`, `+=` or `-=` affects one copy from the front group. That copy's
 resulting group moves to the front, so the next change affects it again and the next `take` removes
-it. Boolean and text properties accept `=` only. Reading uses the front group's value; when the
-item is not held, it uses the declared value, and a change is a no-op. `item:<id>:<property>` stays
+it. Boolean and text properties accept `=` only. The held `name` is a text property with the same
+rules:
+
+```tale
+// If the player holds three bottles, this renames only the front copy.
+~ player:inventory:bottle:name = "glass bottle (75% full)"
+{player:inventory:bottle} / {player:inventory:bottle:name}
+```
+
+Changing the name splits one copy from the front group and moves it to the front, just like another
+held-property change. Newly given copies use the declared item name; a later `give` joins a group
+only when both its name and custom properties match. Reading uses the front group's value; when the
+item is not held, it uses the declared value, and a change is a no-op. `item:<id>:name` stays
 read-only and always reads the declaration.
 
 This syntax is available only in Talemark 2 and only for non-divisible items: divisible items have
-no individual copies. The existing `:count` suffix still means inventory quantity, and `:name`
-still means the item's display name; neither can select a custom property. Other custom property
-keys must be declared on the item. Unknown keys report TW2001 and incompatible value types report
-TW2003.
+no individual copies. The existing `:count` suffix still means inventory quantity. On a
+character-sheet inventory, Talemark 2 shows each distinct non-divisible held group on its own line,
+using the group's display name and adding a quantity for counts other than one. Talemark 1 and
+divisible items remain one line per item. Other custom property keys must be declared on the item.
+Unknown keys report TW2001, incompatible value types and `+=`/`-=` on text names report TW2003,
+and Talemark 1 or divisible-item name assignments report TW2008.
 
 ### Images
 

@@ -65,6 +65,8 @@ public static class StoryPreview
         };
         var declaredDefault = variable is not null && analysis.Tokens.Any(token =>
             token.ManifestPath is { Count: 2 } path && path[0] == ManifestVocabulary.Vars && path[1] == variable);
+        if (template.Value is InventoryItemNameRef)
+            return new(substitution.Range, null, [], "Held item names depend on gameplay state; no default example is shown.");
         var numericSelector = template.Modifiers.Any(modifier => modifier is OneManyTextModifier);
         var numericDefault = (numericSelector || ContainsNumericModifier(template.Value)) &&
             template.Value.Type == ExprType.Number &&

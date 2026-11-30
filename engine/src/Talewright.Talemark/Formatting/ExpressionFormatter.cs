@@ -102,6 +102,14 @@ public static class ExpressionFormatter
             ResolvedItemOperand resolved => Write(resolved.Expression),
             _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
         },
+        InventoryItemNameRef item => item.Item switch
+        {
+            FixedItemOperand fixedItem => Reference(
+                Character(item.Character), Inventory, Name(fixedItem.Item.Value)),
+            ResolvedItemOperand resolved => Reference(
+                Character(item.Character), Inventory, Write(resolved.Expression)),
+            _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
+        },
         ItemPropertyRef property => Reference(Item, Name(property.Item.Value), Name(property.Property)),
         ItemComparison comparison =>
             $"{Operand(comparison.Item)} {ExpressionVocabulary.Spelling(comparison.Op)} {ComparisonItem(comparison.Expected)}",

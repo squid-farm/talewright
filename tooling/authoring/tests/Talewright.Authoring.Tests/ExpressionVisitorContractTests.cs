@@ -40,6 +40,8 @@ public sealed class ExpressionVisitorContractTests
             SelectedPreview: "many"),
         new(typeof(InventoryCountRef), "player:inventory:sword:count", null, "0", true, StoryStateReadKind.InventoryCount,
             SelectedPreview: "many"),
+        new(typeof(InventoryItemNameRef), "player:inventory:sword", null, null, true,
+            StoryStateReadKind.InventoryItemName),
         new(typeof(InventoryItemPropertyRef), "player:inventory:sword:sharpness", "1.25", "1", true,
             StoryStateReadKind.InventoryItemProperty, SelectedPreview: "many"),
         new(typeof(ItemComparison), "var:tool == sword", null, null, true, StoryStateReadKind.ItemName),

@@ -152,15 +152,15 @@ public sealed class InventoryCountSyntaxTests
     }
 
     [Fact]
-    public void Assigning_to_an_inventory_item_name_reports_a_read_only_diagnostic()
+    public void Assigning_to_an_inventory_item_name_in_talemark_1_reports_unsupported_held_property()
     {
         const string reference = "player:inventory:invitation:name";
         var result = Compile($"=== start\n~ {reference} = \"Other\"\n-> END");
 
         var diagnostic = Assert.Single(result.Errors);
-        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, diagnostic.Code);
-        Assert.Contains("display names are read-only", diagnostic.Message);
-        AssertRange(diagnostic, $"~ {reference} = \"Other\"", reference);
+        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
+        Assert.Contains("Talemark 2", diagnostic.Message);
+        AssertRange(diagnostic, $"~ {reference} = \"Other\"", "name");
     }
 
     private static void AssertRange(Diagnostic diagnostic, string line, string text)

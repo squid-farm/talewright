@@ -31,6 +31,7 @@ public sealed class HeldItemPropertySyntaxTests
             durability: 100
             material: iron
             magical: false
+          bottle: { name: glass bottle }
           coin:
             name: coin
             divisible: true
@@ -121,11 +122,99 @@ public sealed class HeldItemPropertySyntaxTests
         Assert.Equal(new ItemPropertyValue.Boolean(true), group.Properties["magical"]);
     }
 
+    [Fact]
+    public void Held_name_changes_only_the_front_copy_and_remains_distinct_from_the_item_name()
+    {
+        var result = Compile("""
+            === start
+            ~ give player bottle 3
+            ~ player:inventory:bottle:name = "first label"
+            ~ player:inventory:bottle:name = "glass bottle (75% full)"
+            Name: {player:inventory:bottle} / {player:inventory:bottle:name} / {item:bottle} / {item:bottle:name}.
+            ~ take player bottle
+            -> END
+            """);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var story = result.Story!;
+        var scene = story.GetScene(new SceneId("start"));
+        var effects = scene.Steps.OfType<EffectStep>().SelectMany(step => step.Effects).ToArray();
+        var log = new EventLog(story.World, 1);
+        foreach (var effect in effects.Take(3))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, new ItemId("bottle")),
+            group =>
+            {
+                Assert.Equal(ExactNumber.One, group.Quantity);
+                Assert.Equal("glass bottle (75% full)", group.Name);
+            },
+            group =>
+            {
+                Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+                Assert.Equal("glass bottle", group.Name);
+            });
+        Assert.Equal(2, log.Events.OfType<ItemNameChanged>().Count());
+        Assert.Equal("Name: glass bottle (75% full) / glass bottle (75% full) / glass bottle / glass bottle.",
+            new TemplateRenderer().Render(CompilerTests.Templates(scene), log.State).ToPlainText());
+
+        EffectExecutor.Execute(effects[3], log, story.Predicates);
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, new ItemId("bottle")),
+            group => Assert.Equal("glass bottle", group.Name));
+        var replayed = EventLog.Replay(story.World, 1, log.Events).State.GetItemGroups(
+            EntityId.Player, new ItemId("bottle"));
+        Assert.Equal(
+            log.State.GetItemGroups(EntityId.Player, new ItemId("bottle"))
+                .Select(group => (group.Quantity, group.Name)),
+            replayed.Select(group => (group.Quantity, group.Name)));
+
+        var unheld = new EventLog(story.World, 1);
+        Assert.Equal("glass bottle", ExpressionEvaluator.Evaluate(
+            new InventoryItemNameRef(EntityId.Player, new FixedItemOperand(new ItemId("bottle"))),
+            EvaluationContext.For(unheld.State)).Text);
+    }
+
+    [Fact]
+    public void Held_display_names_keep_the_item_definitions_grammar()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: item-name-grammar, title: Item name grammar, start: start, talemark: 2}
+                characters: {player: {first-name: Ada}}
+                items:
+                  pants: {name: pants, name-agreement: plural}
+                  water: {name: water, uncountable: true}
+                """,
+            ["main.tale"] = """
+                === start
+                ~ give player pants; give player water
+                ~ player:inventory:pants:name = "comfortable pants"
+                ~ player:inventory:water:name = "cold water"
+                {player:inventory:pants#that} / {player:inventory:pants:name#that} / {player:inventory:water#a}.
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var story = result.Story!;
+        var log = new EventLog(story.World, 1);
+        foreach (var effect in story.Scenes[0].Steps.OfType<EffectStep>().SelectMany(step => step.Effects))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+
+        Assert.Equal("those comfortable pants / those comfortable pants / some cold water.", new TemplateRenderer()
+            .Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
     [Theory]
     [InlineData("{player:inventory:sword:missing}", CompilerDiagnosticCodes.UnknownNameOrProperty)]
     [InlineData("~ player:inventory:sword:sharpness = \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
     [InlineData("~ player:inventory:sword:material += \"silver\"", CompilerDiagnosticCodes.TypeMismatch)]
     [InlineData("~ player:inventory:sword:magical -= true", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ player:inventory:sword:name += \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ player:inventory:sword:name -= \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ player:inventory:sword:name = 3", CompilerDiagnosticCodes.TypeMismatch)]
+    [InlineData("~ item:sword:name = \"bright\"", CompilerDiagnosticCodes.UnknownNameOrProperty)]
     public void Undeclared_and_incompatible_properties_report_compile_errors(string source, string code)
     {
         var result = Compile($"=== start\n{source}\n-> END");
@@ -137,6 +226,7 @@ public sealed class HeldItemPropertySyntaxTests
     [Theory]
     [InlineData("{player:inventory:coin:weight}", "Divisible items have no individual copies")]
     [InlineData("~ player:inventory:coin:weight = 2", "Divisible items have no individual copies")]
+    [InlineData("~ player:inventory:coin:name = \"Coin\"", "Divisible items have no individual copies")]
     public void Divisible_item_properties_report_the_lack_of_individual_copies(string source, string message)
     {
         var result = Compile($"=== start\n{source}\n-> END");
@@ -158,6 +248,17 @@ public sealed class HeldItemPropertySyntaxTests
         Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
         Assert.Contains("game.talemark: 2", diagnostic.Message);
         Assert.Equal(new SourceLocation("main.tale", 2, 25), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Held_name_assignment_requires_talemark_2()
+    {
+        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
+        var result = Compile("=== start\n~ player:inventory:sword:name = \"sharp sword\"\n-> END", manifest);
+        var diagnostic = Assert.Single(result.Errors);
+
+        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
+        Assert.Contains("game.talemark: 2", diagnostic.Message);
     }
 
     [Fact]

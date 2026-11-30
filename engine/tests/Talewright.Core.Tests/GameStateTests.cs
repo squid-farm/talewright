@@ -124,10 +124,68 @@ public class GameStateTests
     }
 
     [Fact]
+    public void Held_name_changes_split_front_copy_and_replay_with_the_group()
+    {
+        var log = new EventLog(CreateGroupedWorld(), 1);
+        var sword = new ItemId("sword");
+
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 3));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, sword, "first name"));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, sword, "renamed sword"));
+
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, sword),
+            group =>
+            {
+                Assert.Equal(ExactNumber.One, group.Quantity);
+                Assert.Equal("renamed sword", group.Name);
+            },
+            group =>
+            {
+                Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+                Assert.Equal("sword", group.Name);
+            });
+        Assert.Equal(2, log.Events.OfType<ItemNameChanged>().Count());
+        log.AppendRange(StateChanges.TakeItem(log.State, EntityId.Player, sword, 1));
+        Assert.Equal("sword", Assert.Single(log.State.GetItemGroups(EntityId.Player, sword)).Name);
+        Assert.Equal("sword", Assert.Single(EventLog.Replay(CreateGroupedWorld(), 1, log.Events)
+            .State.GetItemGroups(EntityId.Player, sword)).Name);
+    }
+
+    [Fact]
+    public void New_grants_match_the_declared_name_and_unheld_name_changes_are_no_ops()
+    {
+        var world = CreateGroupedWorld();
+        var log = new EventLog(world, 1);
+        var sword = new ItemId("sword");
+
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 2));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, sword, "worn sword"));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 1));
+
+        Assert.Collection(log.State.GetItemGroups(EntityId.Player, sword),
+            group =>
+            {
+                Assert.Equal(ExactNumber.One, group.Quantity);
+                Assert.Equal("worn sword", group.Name);
+            },
+            group =>
+            {
+                Assert.Equal(ExactNumber.FromInteger(2), group.Quantity);
+                Assert.Equal("sword", group.Name);
+            });
+
+        var unheld = GameState.CreateInitial(world, 1);
+        Assert.Empty(StateChanges.SetItemName(unheld, EntityId.Player, sword, "worn sword"));
+        Assert.Equal("sword", unheld.GetItemName(EntityId.Player, sword));
+    }
+
+    [Fact]
     public void Group_reference_matches_captured_values_and_picks_the_first_matching_group()
     {
         static HeldItemGroup Group(params (string Key, ItemPropertyValue Value)[] properties) =>
-            new(ExactNumber.One, properties.ToDictionary(property => property.Key, property => property.Value));
+            NamedGroup("sword", properties);
+        static HeldItemGroup NamedGroup(string name, params (string Key, ItemPropertyValue Value)[] properties) =>
+            new(ExactNumber.One, properties.ToDictionary(property => property.Key, property => property.Value), name);
 
         var reference = ItemReference.ForGroup(EntityId.Player, new ItemId("sword"),
             Group(("sharpness", new ItemPropertyValue.Number(5))));
@@ -137,6 +195,8 @@ public class GameStateTests
             Group(("sharpness", new ItemPropertyValue.Text("5"))),
             Group(("sharpness", new ItemPropertyValue.Number(5)), ("material", new ItemPropertyValue.Text("iron"))),
             Group(("sharpness", new ItemPropertyValue.Number(5)), ("material", new ItemPropertyValue.Text("steel"))),
+            NamedGroup("worn sword", ("sharpness", new ItemPropertyValue.Number(5)),
+                ("material", new ItemPropertyValue.Text("steel"))),
         ];
 
         Assert.Equal(2, reference.FindGroup(groups));
@@ -144,6 +204,10 @@ public class GameStateTests
         var propertyFree = ItemReference.ForGroup(EntityId.Player, new ItemId("sword"), Group());
         Assert.Equal(0, propertyFree.FindGroup(groups));
         Assert.Equal(-1, propertyFree.FindGroup([]));
+        var namedReference = ItemReference.ForGroup(EntityId.Player, new ItemId("sword"),
+            NamedGroup("worn sword", ("sharpness", new ItemPropertyValue.Number(5)),
+                ("material", new ItemPropertyValue.Text("steel"))));
+        Assert.Equal(4, namedReference.FindGroup(groups));
     }
 
     [Fact]

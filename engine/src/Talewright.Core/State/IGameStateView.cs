@@ -66,7 +66,16 @@ public interface IGameStateView
         if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(item, out var definition) || definition.Divisible)
             return [];
         var quantity = GetExactItemCount(character, item);
-        return quantity > 0 ? [new HeldItemGroup(quantity, definition.CustomProperties)] : [];
+        return quantity > 0 ? [new HeldItemGroup(quantity, definition.CustomProperties, definition.Name)] : [];
+    }
+
+    /// <summary>Reads the front held group's display name, or the declared name when unheld.</summary>
+    string GetItemName(EntityId character, ItemId item)
+    {
+        if (!World.Items.TryGetValue(item, out var definition))
+            throw new KeyNotFoundException($"Unknown item '{item}'.");
+        var groups = GetItemGroups(character, item);
+        return groups.Count > 0 ? groups[0].Name : definition.Name;
     }
 
     /// <summary>Reads the front held copy, or the declared value when the item is not held.</summary>

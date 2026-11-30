@@ -187,6 +187,12 @@ public sealed record ItemNameRef(ItemOperand Item) : Expr
     public ItemNameRef(Expr item) : this(new ResolvedItemOperand(item)) { }
 }
 
+/// <summary>A character's front held item's display name, or its declared name when unheld.</summary>
+public sealed record InventoryItemNameRef(EntityId Character, ItemOperand Item) : Expr
+{
+    public override ExprType Type => ExprType.Text;
+}
+
 /// <summary>A read-only scalar property declared on an item.</summary>
 public sealed record ItemPropertyRef(ItemId Item, string Property, ItemPropertyValue Value) : Expr
 {

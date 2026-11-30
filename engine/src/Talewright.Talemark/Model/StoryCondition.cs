@@ -54,6 +54,9 @@ public enum StoryStateReadKind
     /// <summary>An item quantity, such as <c>player:inventory:rope:count</c>.</summary>
     InventoryCount,
 
+    /// <summary>A held item's display name, such as <c>player:inventory:rope:name</c>.</summary>
+    InventoryItemName,
+
     /// <summary>A skill check whose result affects the condition.</summary>
     SkillCheck,
 
@@ -151,6 +154,7 @@ public sealed class StoryCondition
                 PronounRef value => Create(StoryStateReadKind.CharacterPronoun, value),
                 FactionNameRef value => Create(StoryStateReadKind.FactionName, value),
                 ItemNameRef value => Create(StoryStateReadKind.ItemName, value),
+                InventoryItemNameRef value => Create(StoryStateReadKind.InventoryItemName, value),
                 ItemPropertyRef value => Create(StoryStateReadKind.ItemProperty, value),
                 ItemComparison value => Create(StoryStateReadKind.ItemName, value),
                 ItemReferencePropertyRef value => Create(StoryStateReadKind.InventoryItemProperty, value),
@@ -165,6 +169,8 @@ public sealed class StoryCondition
 
             if (current is ItemNameRef { Item: ResolvedItemOperand itemNameOperand })
                 pending.Push(itemNameOperand.Expression);
+            else if (current is InventoryItemNameRef { Item: ResolvedItemOperand inventoryNameOperand })
+                pending.Push(inventoryNameOperand.Expression);
             else if (current is HasItem { Item: ResolvedItemOperand hasItemOperand })
                 pending.Push(hasItemOperand.Expression);
             else if (current is InventoryCountRef { Item: ResolvedItemOperand inventoryOperand })
