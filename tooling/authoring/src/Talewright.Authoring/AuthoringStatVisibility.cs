@@ -28,6 +28,7 @@ internal static class AuthoringStatVisibility
     {
         UnaryExpr unary => CanEvaluate(unary.Operand, state),
         BinaryExpr binary => CanEvaluate(binary.Left, state) && CanEvaluate(binary.Right, state),
+        HasItem hasItem => hasItem.Quantity is null || CanEvaluate(hasItem.Quantity, state),
         InterpolatedTextExpr interpolated => interpolated.Template.Parts
             .OfType<PlainTextSubstitutionPart>()
             .All(part => CanEvaluate(part.Value, state) &&
@@ -37,7 +38,7 @@ internal static class AuthoringStatVisibility
                     (modifier.Plural is null || CanEvaluate(modifier.Plural, state)))),
         StandingTierRef => state.Ruleset.Tiers.Count > 0,
         NumberLiteral or BoolLiteral or TextLiteral or TierLiteral or StandingRef or FlagRef or VarRef or TextVarRef
-            or NameRef or PronounRef or FactionNameRef or ItemNameRef or ItemPropertyRef or HasItem or Visited
+            or NameRef or PronounRef or FactionNameRef or ItemNameRef or ItemPropertyRef or Visited
             or SceneVisitCountRef or InventoryCountRef or InventoryItemNameRef or InventoryItemPropertyRef
             or ItemComparison or ItemReferencePropertyRef => true,
         _ => false,

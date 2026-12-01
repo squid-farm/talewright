@@ -58,7 +58,7 @@ public static class ExpressionEvaluator
         ArgumentNullException.ThrowIfNull(expr);
         ArgumentNullException.ThrowIfNull(context);
 
-        if (expr is not (UnaryExpr or BinaryExpr))
+        if (expr is not (UnaryExpr or BinaryExpr or HasItem { Quantity: not null }))
         {
             var value = EvaluateAtom(expr, context, out var childTrace);
             context.Trace?.Invoke(new ExpressionTrace(expr, value,
@@ -75,6 +75,17 @@ public static class ExpressionEvaluator
         {
             switch (frame.Expression)
             {
+                case HasItem { Quantity: { } quantity } when frame.State == 0:
+                    frame.State = 1;
+                    frames.Push(new EvaluationFrame(quantity, context.Trace is not null));
+                    break;
+                case HasItem { Quantity: not null } hasItem:
+                    if (frame.Children is not null) frame.Children.Add(returnedTrace!);
+                    var held = HeldQuantity(hasItem.Character, hasItem.Item, context, out var itemTrace);
+                    if (frame.Children is not null && itemTrace is not null) frame.Children.Add(itemTrace);
+                    returnedValue = Value.Of(held >= returnedValue.ExactNumber);
+                    Complete(frame, returnedValue);
+                    break;
                 case UnaryExpr unary when frame.State == 0:
                     frame.State = 1;
                     frames.Push(new EvaluationFrame(unary.Operand, context.Trace is not null));

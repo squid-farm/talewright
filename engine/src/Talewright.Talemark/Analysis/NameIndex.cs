@@ -215,6 +215,7 @@ public sealed class NameIndex
                 case HasItemExpressionNode hasItem:
                     Add(AuthoringSymbolKind.Character, hasItem.Character);
                     Item(hasItem.Item);
+                    Expression(hasItem.Quantity);
                     break;
                 case ReferenceExpressionNode reference: Reference(reference); break;
             }

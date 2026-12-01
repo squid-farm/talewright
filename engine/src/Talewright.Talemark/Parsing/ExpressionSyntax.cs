@@ -46,7 +46,7 @@ internal sealed record SkillCheckExpressionNode(ExpressionSpan? Actor, Expressio
     ExpressionNode? Difficulty, bool IsHidden, ExpressionSpan Span) : ExpressionNode(Span);
 
 internal sealed record HasItemExpressionNode(ExpressionSpan Character, ExpressionSpan Item,
-    ExpressionSpan Span) : ExpressionNode(Span);
+    ExpressionNode? Quantity, ExpressionSpan Span) : ExpressionNode(Span);
 
 internal sealed record UnaryExpressionNode(UnaryOp Operator, ExpressionNode Operand, ExpressionSpan OperatorSpan,
     ExpressionSpan Span) : ExpressionNode(Span);

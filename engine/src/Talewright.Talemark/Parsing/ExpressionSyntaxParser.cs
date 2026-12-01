@@ -570,8 +570,14 @@ internal sealed class ExpressionSyntaxParser
         {
             Next();
             var item = ParseItemOperand();
-            return new HasItemExpressionNode(Span(token), item,
-                new(token.Offset, item.End - token.Offset));
+            ExpressionNode? quantity = null;
+            if (Peek.Kind is TokenKind.Number or TokenKind.Identifier or TokenKind.LeftParen or TokenKind.String or TokenKind.Minus &&
+                !Peek.Is(ExpressionVocabulary.And) &&
+                !Peek.Is(ExpressionVocabulary.Or) &&
+                !Peek.Is(ExpressionVocabulary.Not))
+                quantity = ParseNested(Peek, ParseSum);
+            return new HasItemExpressionNode(Span(token), item, quantity,
+                new(token.Offset, (quantity?.Span.End ?? item.End) - token.Offset));
         }
 
         return new NameExpressionNode(Span(token), Span(token));

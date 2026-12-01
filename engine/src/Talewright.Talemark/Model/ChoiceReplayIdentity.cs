@@ -471,6 +471,8 @@ internal static class ChoiceReplayIdentity
                 writer.WriteStringValue("has-item");
                 writer.WriteStringValue(value.Character.Value);
                 WriteItemOperand(writer, value.Item);
+                if (value.Quantity is { } quantity)
+                    WriteExpr(writer, quantity);
                 break;
             case Visited value:
                 writer.WriteStringValue(ExpressionVocabulary.Visited);

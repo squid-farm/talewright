@@ -13,6 +13,54 @@ namespace Talewright.Talemark.Tests;
 
 public class ExactDecimalTests
 {
+    [Theory]
+    [InlineData("player has liquid", true)]
+    [InlineData("player has liquid .25", true)]
+    [InlineData("player has liquid .26", false)]
+    [InlineData("player has liquid (var:price / 2)", true)]
+    [InlineData("player has liquid var:price", false)]
+    [InlineData("player has empty", false)]
+    [InlineData("player has empty 0", true)]
+    [InlineData("player has empty -1", true)]
+    [InlineData("player has liquid and not player has empty", true)]
+    [InlineData("(player has liquid) == true", true)]
+    [InlineData("player has liquid .25 == true", true)]
+    public void Item_quantity_checks_preserve_exact_fractional_amounts(string condition, bool expected)
+    {
+        var result = CompileInventory(2, """
+            items: { liquid: { divisible: true }, empty: Empty }
+            characters: { player: { first-name: Tester, inventory: { liquid: .25 } } }
+            vars: { price: .5 }
+            """, $"=== a\n@requires {condition}\n-> END");
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        Assert.Equal(expected, ExpressionEvaluator.IsTrue(story.Scenes[0].Requires!,
+            EvaluationContext.For(GameState.CreateInitial(story.World, 1))));
+    }
+
+    [Fact]
+    public void Item_quantity_must_be_numeric()
+    {
+        var result = CompileInventory(2, """
+            items: { liquid: Liquid }
+            characters: { player: { first-name: Tester } }
+            """, "=== a\n@requires player has liquid true\n-> END");
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TW2003");
+    }
+
+    [Fact]
+    public void Version_one_item_quantity_uses_integer_expression_rules()
+    {
+        var result = CompileInventory(1, """
+            items: { rope: Rope }
+            characters: { player: { first-name: Tester, inventory: { rope: 2 } } }
+            """, "=== a\n@requires player has rope 5 / 2\n-> END");
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        Assert.True(ExpressionEvaluator.IsTrue(story.Scenes[0].Requires!,
+            EvaluationContext.For(GameState.CreateInitial(story.World, 1))));
+    }
+
     [Fact]
     public void Version_two_uses_exact_decimal_literals_initial_values_and_arithmetic()
     {

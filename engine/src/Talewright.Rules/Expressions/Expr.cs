@@ -223,12 +223,15 @@ public sealed record ItemPropertyRef(ItemId Item, string Property, ItemPropertyV
 }
 
 /// <summary><c>player has rope</c>.</summary>
-public sealed record HasItem(EntityId Character, ItemOperand Item) : Expr
+public sealed record HasItem(EntityId Character, ItemOperand Item, Expr? Quantity = null) : Expr
 {
     public override ExprType Type => ExprType.Bool;
+    public Expr? Quantity { get; init; } = Quantity is null or { Type: ExprType.Number }
+        ? Quantity
+        : throw new ArgumentException("An item quantity must be a numeric expression.", nameof(Quantity));
 
-    public HasItem(EntityId character, ItemId item) : this(character, new FixedItemOperand(item)) { }
-    public HasItem(EntityId character, Expr item) : this(character, new ResolvedItemOperand(item)) { }
+    public HasItem(EntityId character, ItemId item, Expr? quantity = null) : this(character, new FixedItemOperand(item), quantity) { }
+    public HasItem(EntityId character, Expr item, Expr? quantity = null) : this(character, new ResolvedItemOperand(item), quantity) { }
 }
 
 /// <summary>

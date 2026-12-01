@@ -217,11 +217,24 @@ internal sealed class ExpressionBinder
         InventoryItemPropertyExpressionNode property => BindInventoryItemProperty(property),
         InventoryItemNameExpressionNode itemName => BindInventoryItemName(itemName),
         SkillCheckExpressionNode skillCheck => BindSkillCheck(skillCheck),
-        HasItemExpressionNode hasItem => new HasItem(Character(hasItem.Character), ItemValue(hasItem.Item)),
+        HasItemExpressionNode hasItem => BindHasItem(hasItem),
         UnaryExpressionNode unary => BindUnary(unary),
         BinaryExpressionNode binary => BindBinary(binary),
         _ => throw new InvalidOperationException($"Unknown expression syntax node '{node.GetType().Name}'."),
     };
+
+    private Expr BindHasItem(HasItemExpressionNode syntax)
+    {
+        var quantity = syntax.Quantity is { } quantitySyntax ? Bind(quantitySyntax) : null;
+        if (quantity is { Type: not ExprType.Number })
+        {
+            RejectItemNumber(quantity, syntax.Quantity!.Span);
+            Fail(CompilerDiagnosticCodes.TypeMismatch,
+                "The item quantity needs a number.", TypeMismatchSpan(syntax.Quantity!));
+        }
+
+        return new HasItem(Character(syntax.Character), ItemValue(syntax.Item), quantity);
+    }
 
     private Expr BindText(TextExpressionNode text)
     {
@@ -362,93 +375,93 @@ internal sealed class ExpressionBinder
         switch (reference.Kind)
         {
             case ReferenceNamespace.Faction:
-            {
-                var faction = new FactionId(path);
-                if (!_symbols.World.Factions.ContainsKey(faction))
-                    Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, $"Unknown faction '{path}'.", reference.Name.Start);
-
-                if (member is null) return new FactionNameRef(faction);
-                return member switch
                 {
-                    ExpressionVocabulary.Standing => new StandingRef(faction),
-                    ExpressionVocabulary.Tier => new StandingTierRef(faction),
-                    ExpressionVocabulary.Name => new FactionNameRef(faction),
-                    _ => Fail<Expr>(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                        $"Unknown faction property '{member}'. Use '{FactionReference(path, ExpressionVocabulary.Name)}', " +
-                        $"'{FactionReference(path, ExpressionVocabulary.Standing)}' or " +
-                        $"'{FactionReference(path, ExpressionVocabulary.Tier)}'.",
-                        reference.Member!.Value.Start),
-                };
-            }
+                    var faction = new FactionId(path);
+                    if (!_symbols.World.Factions.ContainsKey(faction))
+                        Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, $"Unknown faction '{path}'.", reference.Name.Start);
+
+                    if (member is null) return new FactionNameRef(faction);
+                    return member switch
+                    {
+                        ExpressionVocabulary.Standing => new StandingRef(faction),
+                        ExpressionVocabulary.Tier => new StandingTierRef(faction),
+                        ExpressionVocabulary.Name => new FactionNameRef(faction),
+                        _ => Fail<Expr>(CompilerDiagnosticCodes.UnknownNameOrProperty,
+                            $"Unknown faction property '{member}'. Use '{FactionReference(path, ExpressionVocabulary.Name)}', " +
+                            $"'{FactionReference(path, ExpressionVocabulary.Standing)}' or " +
+                            $"'{FactionReference(path, ExpressionVocabulary.Tier)}'.",
+                            reference.Member!.Value.Start),
+                    };
+                }
 
             case ReferenceNamespace.Item:
-            {
-                var item = Item(reference.Name);
-                if (member is null || member == ExpressionVocabulary.Name)
                 {
-                    return new ItemNameRef(item);
+                    var item = Item(reference.Name);
+                    if (member is null || member == ExpressionVocabulary.Name)
+                    {
+                        return new ItemNameRef(item);
+                    }
+
+                    var definition = _symbols.World.Items[item];
+                    if (definition.CustomProperties.TryGetValue(member, out var value))
+                        return new ItemPropertyRef(item, member, value);
+
+                    Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
+                        $"Unknown item property '{member}' on '{path}'.",
+                        reference.Member!.Value);
+                    return default!;
                 }
-
-                var definition = _symbols.World.Items[item];
-                if (definition.CustomProperties.TryGetValue(member, out var value))
-                    return new ItemPropertyRef(item, member, value);
-
-                Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                    $"Unknown item property '{member}' on '{path}'.",
-                    reference.Member!.Value);
-                return default!;
-            }
             case ReferenceNamespace.Flag:
-            {
-                if (member is not null)
                 {
-                    Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, $"Flag references do not have properties; use 'flag:{path}'.",
-                        reference.Member!.Value.Start);
-                }
+                    if (member is not null)
+                    {
+                        Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, $"Flag references do not have properties; use 'flag:{path}'.",
+                            reference.Member!.Value.Start);
+                    }
 
-                var flag = new FlagId(path);
-                if (!_symbols.Flags.Contains(flag))
-                {
-                    Fail(CompilerDiagnosticCodes.UnsetFlagOrUnassignedVariable, $"Flag '{path}' is never set by any effect and is not declared in story.talewright.yaml.",
-                        reference.Name.Start);
-                }
+                    var flag = new FlagId(path);
+                    if (!_symbols.Flags.Contains(flag))
+                    {
+                        Fail(CompilerDiagnosticCodes.UnsetFlagOrUnassignedVariable, $"Flag '{path}' is never set by any effect and is not declared in story.talewright.yaml.",
+                            reference.Name.Start);
+                    }
 
-                return new FlagRef(flag);
-            }
+                    return new FlagRef(flag);
+                }
 
             case ReferenceNamespace.Variable:
-            {
-                var variable = new VarId(path);
-                if (_symbols.UnresolvedVariables.Contains(variable))
                 {
-                    Fail(CompilerDiagnosticCodes.UnresolvedVariableType,
-                        $"Cannot infer the type of variable '{path}'. Declare an initial value under 'vars' in story.talewright.yaml.",
-                        reference.Name.Start);
-                }
+                    var variable = new VarId(path);
+                    if (_symbols.UnresolvedVariables.Contains(variable))
+                    {
+                        Fail(CompilerDiagnosticCodes.UnresolvedVariableType,
+                            $"Cannot infer the type of variable '{path}'. Declare an initial value under 'vars' in story.talewright.yaml.",
+                            reference.Name.Start);
+                    }
 
-                if (!_symbols.Variables.Contains(variable))
-                {
-                    Fail(CompilerDiagnosticCodes.UnsetFlagOrUnassignedVariable, $"Variable '{path}' is never assigned by any effect and is not declared in story.talewright.yaml.",
-                        reference.Name.Start);
-                }
+                    if (!_symbols.Variables.Contains(variable))
+                    {
+                        Fail(CompilerDiagnosticCodes.UnsetFlagOrUnassignedVariable, $"Variable '{path}' is never assigned by any effect and is not declared in story.talewright.yaml.",
+                            reference.Name.Start);
+                    }
 
-                if (_symbols.ItemVariables.Contains(variable))
-                {
-                    var operand = new ResolvedItemOperand(new TextVarRef(variable));
-                    if (member is null || member == ExpressionVocabulary.Name)
-                        return new ItemNameRef(operand);
-                    return new ItemReferencePropertyRef(operand, member,
-                        ItemReferencePropertyKind(member, reference.Member!.Value));
-                }
+                    if (_symbols.ItemVariables.Contains(variable))
+                    {
+                        var operand = new ResolvedItemOperand(new TextVarRef(variable));
+                        if (member is null || member == ExpressionVocabulary.Name)
+                            return new ItemNameRef(operand);
+                        return new ItemReferencePropertyRef(operand, member,
+                            ItemReferencePropertyKind(member, reference.Member!.Value));
+                    }
 
-                if (member is not null)
-                    Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                        $"Variable references do not have properties; use 'var:{path}'.",
-                        reference.Member!.Value);
-                return _symbols.World.TextVariables.ContainsKey(variable)
-                    ? new TextVarRef(variable)
-                    : new VarRef(variable);
-            }
+                    if (member is not null)
+                        Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
+                            $"Variable references do not have properties; use 'var:{path}'.",
+                            reference.Member!.Value);
+                    return _symbols.World.TextVariables.ContainsKey(variable)
+                        ? new TextVarRef(variable)
+                        : new VarRef(variable);
+                }
         }
 
         var character = Character(reference.Namespace);
