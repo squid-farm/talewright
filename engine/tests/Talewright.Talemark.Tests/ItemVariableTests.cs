@@ -34,6 +34,29 @@ public sealed class ItemVariableTests
         """;
 
     [Fact]
+    public void Item_variable_can_use_a_numeric_quantity_expression()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest + "\nvars: { chosen: item:iron-ore, amount: 2 }\n",
+            ["main.tale"] = """
+                === start
+                ~ give player var:chosen 2
+                * [Use] (requires player has var:chosen var:amount + 1 - 1) -> END
+                """,
+        });
+        var result = StoryCompiler.Compile(source);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var log = new EventLog(story.World, 1);
+        foreach (var effect in story.Scenes[0].Steps.OfType<EffectStep>().SelectMany(step => step.Effects))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+        var condition = Assert.Single(story.Scenes[0].Choices).Requires!;
+        Assert.True(ExpressionEvaluator.IsTrue(condition, EvaluationContext.For(log.State)));
+        Assert.Equal("player has var:chosen var:amount + 1 - 1", ExpressionFormatter.Format(condition, 2));
+    }
+
+    [Fact]
     public void Manifest_item_initializer_is_available_before_any_assignment()
     {
         var source = new StorySource(new Dictionary<string, string>

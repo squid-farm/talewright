@@ -5,6 +5,20 @@ namespace Talewright.LanguageServer.Tests;
 
 public sealed partial class ServerTests
 {
+    [Fact]
+    public async Task References_include_variables_used_as_item_quantities()
+    {
+        await using var client = new Client();
+        File.AppendAllText(client.PathOf(StorySource.ManifestFileName), "items: {rope: Rope}\nvars: {price: 2}\n");
+        const string tale = "=== start\n@requires player has rope var:price\n-> END\n";
+        File.WriteAllText(client.PathOf("start.tale"), tale);
+        await client.Initialize();
+        await client.Open("start.tale", tale, 1);
+
+        var locations = Locations(await References(client, "start.tale", 1, 31, false));
+        Assert.Equal(new[] { (client.UriOf("start.tale"), 1, 30, 35) }, locations);
+    }
+
     private const string ReferencesStart = "=== start\n{if flag:lit}Lit.{/if}\n-> next\n";
     private const string ReferencesNext = "=== next\n{if flag:lit}Again.{/if}\n-> END\n";
 

@@ -22,6 +22,7 @@ public sealed record ExpressionTrace(Expr Expression, Value? Result, IReadOnlyLi
                 0 when frame.Expression is UnaryExpr unary => unary.Operand,
                 0 when frame.Expression is BinaryExpr binary => binary.Left,
                 1 when frame.Expression is BinaryExpr binary => binary.Right,
+                0 when frame.Expression is HasItem { Quantity: { } quantity } => quantity,
                 _ => null,
             };
             if (child is not null)

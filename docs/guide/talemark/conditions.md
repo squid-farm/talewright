@@ -49,7 +49,7 @@ finding the letter again on later visits; use a separate discovery flag if reque
 |---|---|
 | Flag / opposite | `flag:festival-happened` / `not flag:festival-happened` |
 | Holds an item | `player has key` |
-| Has at least two items | `player:inventory:coin:count >= 2` |
+| Has at least two items | `player has coin 2` |
 | Entered a scene / visit count | `player visited hall` / `hall:player:visits > 1` |
 | Owning scene visit count | `scene:player:visits == 1` |
 | Text / number variable | `var:weather == "rain"` / `var:clues >= 3` |
@@ -58,6 +58,9 @@ finding the letter again on later visits; use a separate discovery flag if reque
 
 Examples in the table require those names to exist in the story; do not add them merely to copy
 an expression. Conditions are boolean: use a comparison for a number, not `if var:clues`.
+Without a quantity, `has` checks for any positive amount. With one, it checks for at least that
+amount, which can be a number or an expression such as `var:price / 2`. Fractional quantities
+of divisible items are compared exactly.
 Use `==` for equality, not effect assignment `=`. Comparisons are `== != < <= > >=`;
 ordered comparisons work on numbers or faction tiers, not text.
 

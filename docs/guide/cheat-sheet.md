@@ -106,6 +106,7 @@ Talemark is not Markdown: headings use `@title` (not `#`), choices use `* [label
 |---|---|
 | `flag:met-guide` / `not flag:met-guide` | Test a flag / its opposite. |
 | `player has key` / `player visited camp` | Test inventory / whether the player visited a scene. |
+| `player has credits 20` | Test whether the player holds at least 20 credits. |
 | `player:inventory:credits:count >= 3 and faction:guild:tier == friendly` | Combine conditions with `and`, `or`, `not`. |
 | `==` `!=` `<` `<=` `>` `>=` | Comparisons. |
 | `+` `-` `*` `/` | Integer arithmetic; put spaces around subtraction. |

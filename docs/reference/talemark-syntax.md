@@ -1087,6 +1087,7 @@ or / and / not            boolean logic
 == != < <= > >=           comparison
 + - * /                   arithmetic (version 1: integers; version 2: exact numbers)
 player has rope           inventory check (any character id)
+player has rope 2         at least 2 ropes (or use a numeric expression)
 player:inventory:rope:count
                           quantity of rope held by a character; 0 if not held
 player:inventory:sword:sharpness
@@ -1126,6 +1127,10 @@ to the scene that owns the expression, even when that expression is evaluated in
 no containing scene, so `scene:player:visits` continues to read the player's current scene there.
 Inventory counts are numeric, read-only references for any declared character and item. An item
 not held has a count of `0`; use `give` or `take` effects to change inventory.
+`player has rope` checks for any positive quantity. `player has rope 2` checks for at least 2;
+the amount can be an expression such as `var:price / 2`. A supplied zero checks whether the
+count is at least zero, not whether anything is held. In Talemark 2, divisible items and amounts
+are compared exactly, without rounding. Item variables can be used in place of the item ID.
 Choice history is replay input, not directly queryable in Talemark. There is no general choice or
 event-history query syntax; use flags or variables to track other authored history.
 Use parentheses to group expressions, for example `(true)`.

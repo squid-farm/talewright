@@ -23,6 +23,7 @@ public sealed partial class ServerTests
     [InlineData("{player:first-name#cus|tom}", "Modifier", "custom")]
     [InlineData("@req|uires player:hp > 0", "Boolean condition", "requires")]
     [InlineData("@requires player h|as rope", "holds an item", "has")]
+    [InlineData("@requires player h|as rope 20", "specified quantity", "has")]
     [InlineData("~ player:hp -|= 1", "Subtracts a numeric", "-=")]
     public async Task Hover_categories_share_the_stdio_contract(string marked, string expected, string token)
     {

@@ -11,7 +11,7 @@
   {"owner":"expression","member":"Scene","spelling":"scene","line":"@requires scene:player:visits > 0","reference":"scene:player:visits"},
   {"owner":"expression","member":"Player","spelling":"player","line":"@requires scene:player:visits > 0","reference":"scene:player:visits"},
   {"owner":"expression","member":"Visits","spelling":"visits","line":"@requires scene:player:visits > 0","reference":"scene:player:visits"},
-  {"owner":"expression","member":"Has","spelling":"has","line":"@requires player has rope","reference":"player has rope"},
+  {"owner":"expression","member":"Has","spelling":"has","line":"@requires player has rope 2","reference":"player has rope 2"},
   {"owner":"expression","member":"Image","spelling":"image","line":"{image(\"camp\")}","reference":"{image(\"path\", \"alt text\")}"},
   {"owner":"expression","member":"Decorative","spelling":"decorative","line":"{image(\"ornament.png\")#decorative}","reference":"#decorative"},
   {"owner":"expression","member":"Faction","spelling":"faction","line":"{faction:guild}","reference":"faction:<id>"},

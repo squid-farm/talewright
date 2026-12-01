@@ -174,6 +174,9 @@ public sealed class StoryCondition
             if (seen.Add(read))
                 reads.Add(read);
 
+            if (current is HasItem { Quantity: { } quantity })
+                pending.Push(quantity);
+
             if (current is ItemNameRef { Item: ResolvedItemOperand itemNameOperand })
                 pending.Push(itemNameOperand.Expression);
             else if (current is InventoryItemNameRef { Item: ResolvedItemOperand inventoryNameOperand })

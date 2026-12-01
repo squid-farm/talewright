@@ -310,6 +310,19 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void Item_quantity_expression_is_classified()
+    {
+        const string tale = "=== start\n@requires player has rope var:price + 2\n";
+        var classifications = TalemarkClassifier.Classify("main.tale", tale);
+        Assert.Contains(classifications, classification =>
+            classification.Kind == TalemarkClassificationKind.Keyword && TextOf(tale, classification) == "has");
+        Assert.Contains(classifications, classification =>
+            classification.Kind == TalemarkClassificationKind.Identifier && TextOf(tale, classification) == "price");
+        Assert.Contains(classifications, classification =>
+            classification.Kind == TalemarkClassificationKind.Number && TextOf(tale, classification) == "2");
+    }
+
+    [Fact]
     public void Story_analysis_uses_the_manifest_version_for_decimal_classifications()
     {
         const string tale = "=== start\n@requires .25 == 0.25\n-> END\n";

@@ -122,6 +122,27 @@ public class RulesTests
     }
 
     [Fact]
+    public void Quantity_check_evaluates_and_traces_both_the_amount_and_item_operand()
+    {
+        var selectedItem = new VarId("selected-item");
+        var log = NewLog(textVariables: new Dictionary<VarId, string> { [selectedItem] = Rope.Value });
+        var amount = new BinaryExpr(BinaryOp.Subtract, new NumberLiteral(3), new NumberLiteral(2));
+        var expression = new HasItem(EntityId.Player, new TextVarRef(selectedItem), amount);
+        ExpressionTrace? trace = null;
+        var context = EvaluationContext.For(log.State) with { Trace = result => trace = result };
+
+        Assert.True(ExpressionEvaluator.IsTrue(expression, context));
+        Assert.Equal([amount, new TextVarRef(selectedItem)],
+            Assert.IsType<ExpressionTrace>(trace).Children.Select(child => child.Expression));
+        Assert.False(Eval(new HasItem(EntityId.Player, Rope, new NumberLiteral(2)), log).Bool);
+        Assert.True(Eval(new HasItem(EntityId.Player, Rope, new NumberLiteral(0)), log).Bool);
+        Assert.Throws<ArgumentException>(() => new HasItem(EntityId.Player, Rope, new BoolLiteral(true)));
+
+        var skipped = ExpressionTrace.NotEvaluated(expression);
+        Assert.Equal(amount, Assert.Single(skipped.Children).Expression);
+    }
+
+    [Fact]
     public void Tier_comparisons_use_tier_order()
     {
         var log = NewLog();

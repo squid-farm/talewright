@@ -184,7 +184,7 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.Clear, ExpressionVocabulary.Clear, $"{ExpressionVocabulary.Clear} {flag}: sets a flag to {ExpressionVocabulary.False}.", ExpressionToken: true),
             new(AuthoringTokenKind.Give, ExpressionVocabulary.Give, $"{ExpressionVocabulary.Give} character item {SceneVocabulary.OpenBracket}quantity{SceneVocabulary.CloseBracket}: adds inventory; quantity is a numeric expression and defaults to one.", ExpressionToken: true),
             new(AuthoringTokenKind.Take, ExpressionVocabulary.Take, $"{ExpressionVocabulary.Take} character item {SceneVocabulary.OpenBracket}quantity{SceneVocabulary.CloseBracket}: removes inventory; quantity is a numeric expression and defaults to one.", ExpressionToken: true),
-            new(AuthoringTokenKind.Has, ExpressionVocabulary.Has, $"character {ExpressionVocabulary.Has} item: tests whether a character holds an item.", ExpressionToken: true),
+            new(AuthoringTokenKind.Has, ExpressionVocabulary.Has, $"character {ExpressionVocabulary.Has} item [quantity]: tests whether a character holds an item, or at least the specified quantity.", ExpressionToken: true),
             new(AuthoringTokenKind.And, ExpressionVocabulary.And,
                 $"Boolean conjunction; in an @hub selector, requires every listed tag.", ExpressionToken: true),
             new(AuthoringTokenKind.Or, ExpressionVocabulary.Or,

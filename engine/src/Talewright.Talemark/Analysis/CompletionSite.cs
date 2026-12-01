@@ -299,6 +299,13 @@ internal static class ExpressionCompletion
                 keywords = [ExpressionVocabulary.Visited];
             else if (before is [.., { Text: Has }])
                 kinds = kind is ExpressionContextKind.Condition or ExpressionContextKind.Effects ? [AuthoringSymbolKind.Item] : [];
+            else if (before is [.., { Text: Has }, { Kind: TokenKind.Identifier }] ||
+                     tokenIndex >= 4 && tokens.Slice(tokenIndex - 4, 4) is
+                         [{ Text: Has }, { Text: Var }, { Kind: TokenKind.Colon }, { Kind: TokenKind.Identifier }])
+            {
+                kinds = [AuthoringSymbolKind.Character];
+                keywords = [VarPrefix, FactionPrefix, ScenePrefix];
+            }
             else if (before is [.., { Text: Give or Take }, { Kind: TokenKind.Identifier }])
                 kinds = kind == ExpressionContextKind.Effects ? [AuthoringSymbolKind.Item] : [];
             else if (before is [.., { Text: Give or Take }])

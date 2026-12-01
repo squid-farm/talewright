@@ -85,6 +85,8 @@ public sealed class ChoiceReplayIdentityEncodingTests
             new ItemPropertyValue.Number(ExactNumber.FromFraction(5, 4))),
             """["item-property-ref","rope","weight",["number","5/4"]]""" },
         { "has item", new HasItem(Player, Rope), """["has-item","player","rope"]""" },
+        { "has item quantity", new HasItem(Player, Rope, new VarRef(Gold)),
+            """["has-item","player","rope",["variable-ref","gold"]]""" },
         { "visited", new Visited(new SceneId("cave")), """["visited","cave"]""" },
         { "current scene visits", new SceneVisitCountRef(null), """["scene-visit-count-ref",null]""" },
         { "bound scene alias", new SceneVisitCountRef(new SceneId("cave"), true),

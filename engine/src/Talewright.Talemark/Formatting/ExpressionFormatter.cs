@@ -122,12 +122,8 @@ public static class ExpressionFormatter
         ItemComparison comparison =>
             $"{Operand(comparison.Item, talemarkVersion)} {ExpressionVocabulary.Spelling(comparison.Op)} {ComparisonItem(comparison.Expected)}",
         ItemReferencePropertyRef property => Reference(Operand(property.Item, talemarkVersion), Name(property.Property)),
-        HasItem item => item.Item switch
-        {
-            FixedItemOperand fixedItem => $"{Character(item.Character)} {Has} {Name(fixedItem.Item.Value)}",
-            ResolvedItemOperand resolved => $"{Character(item.Character)} {Has} {Write(resolved.Expression, talemarkVersion)}",
-            _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
-        },
+        HasItem item => $"{Character(item.Character)} {Has} {HasItemOperand(item.Item, talemarkVersion)}" +
+            (item.Quantity is null ? "" : $" {Write(item.Quantity, talemarkVersion)}"),
         Visited visited => $"{Player} {ExpressionVocabulary.Visited} {Name(visited.Scene.Value)}",
         SceneVisitCountRef visits => Reference(
             visits.IsSceneAlias
@@ -174,6 +170,13 @@ public static class ExpressionFormatter
     private static string Operand(ItemOperand operand, int talemarkVersion) => operand switch
     {
         FixedItemOperand fixedItem => Reference(Item, Name(fixedItem.Item.Value)),
+        ResolvedItemOperand resolved => Write(resolved.Expression, talemarkVersion),
+        _ => throw new NotSupportedException($"Unknown item operand '{operand.GetType().Name}'."),
+    };
+
+    private static string HasItemOperand(ItemOperand operand, int talemarkVersion) => operand switch
+    {
+        FixedItemOperand fixedItem => Name(fixedItem.Item.Value),
         ResolvedItemOperand resolved => Write(resolved.Expression, talemarkVersion),
         _ => throw new NotSupportedException($"Unknown item operand '{operand.GetType().Name}'."),
     };

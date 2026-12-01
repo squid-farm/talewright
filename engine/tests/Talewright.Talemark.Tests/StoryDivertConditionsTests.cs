@@ -286,6 +286,20 @@ public sealed class StoryDivertConditionsTests
     }
 
     [Fact]
+    public void Item_quantity_dependencies_are_reported()
+    {
+        var condition = StoryCondition.FromExpressions([
+            new HasItem(EntityId.Player, new ItemId("lantern"), new VarRef(new("coins"))),
+        ]);
+        Assert.Equal(
+            [
+                (StoryStateReadKind.ItemsHeld, "player has lantern var:coins"),
+                (StoryStateReadKind.NumberVariable, "var:coins"),
+            ],
+            condition.Reads.Select(read => (read.Kind, read.Reference)));
+    }
+
+    [Fact]
     public void Custom_item_property_reads_are_reported_as_static_definition_reads()
     {
         const string manifest = """
