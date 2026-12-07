@@ -4,6 +4,7 @@ Each row links to a run's workflow summary; machine-readable measurements are in
 
 | Date (UTC) | Commit | Benchmarks | Player observations | Publications | Jobs | Run |
 |---|---|---:|---:|---:|---|---|
+| 2026-12-07 | `2cdd0a99b522` | 98 | 19 | 0 | failure/failure/success | [47872449475](https://github.com/squid-farm/talewright/actions/runs/47872449475) · [report](reports/47872449475-1.md) · [JSON](runs/47872449475-1.json) |
 | 2026-11-30 | `8ebbe24e54d5` | 98 | 19 | 0 | failure/failure/success | [46466748065](https://github.com/squid-farm/talewright/actions/runs/46466748065) · [report](reports/46466748065-1.md) · [JSON](runs/46466748065-1.json) |
 | 2026-11-23 | `f6a2b09cc912` | 98 | 19 | 0 | failure/failure/success | [45210614076](https://github.com/squid-farm/talewright/actions/runs/45210614076) · [report](reports/45210614076-1.md) · [JSON](runs/45210614076-1.json) |
 | 2026-11-16 | `ae9771e8c8c1` | 70 | 19 | 0 | failure/failure/success | [43877292758](https://github.com/squid-farm/talewright/actions/runs/43877292758) · [report](reports/43877292758-1.md) · [JSON](runs/43877292758-1.json) |
