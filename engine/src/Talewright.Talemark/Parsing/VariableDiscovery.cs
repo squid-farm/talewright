@@ -50,7 +50,7 @@ internal static class VariableDiscovery
                         declaration.Location.Offset, createSkillCheckIdentity: static (_, _) => default);
                 var type = declaration.Numeric ? ExprType.Number : expression?.Type;
                 if (type is not (ExprType.Number or ExprType.Text)) continue;
-                if (!declaration.Numeric && manifest.TalemarkVersion == 2 &&
+                if (!declaration.Numeric &&
                     ExpressionBinder.IsItemSource(syntax[declaration.Id].Root, expression))
                     itemVariables.Add(declaration.Id);
                 if (type == ExprType.Text) text.Add(declaration.Id, "");

@@ -83,36 +83,6 @@ public sealed class ContinuationSaveTests
     }
 
     [Fact]
-    public void Arithmetic_version_continuation_keeps_trigger_edges_and_keyed_checks()
-    {
-        var original = PlayToSquare(Compile(new()));
-        var updated = Compile(new() { TalemarkVersion = 2 });
-        var restored = Restore(updated, original.Save());
-        Assert.NotNull(restored.Continuation);
-        AssertEquivalentState();
-        Assert.Equal(Plain(original.Transcript), Plain(restored.Transcript));
-        foreach (var label in new[] { "Back to market", "Haggle", "Back to market", "Haggle" })
-        {
-            original.Choose(KeyOf(original.Current, label));
-            restored.Choose(KeyOf(restored.Current, label));
-            AssertEquivalentState();
-        }
-        Assert.Single(restored.Events, gameEvent => gameEvent is TriggerFired { TriggerId: "later" });
-        Assert.Equal(original.Events.OfType<DiceRolled>().Last(), restored.Events.OfType<DiceRolled>().Last());
-
-        void AssertEquivalentState()
-        {
-            Assert.Equal(original.Current.Scene, restored.Current.Scene);
-            Assert.Equal(original.State.GetVariable(Gold), restored.State.GetVariable(Gold));
-            Assert.Equal(original.State.GetVariable(Bonus), restored.State.GetVariable(Bonus));
-            Assert.Equal(original.State.GetFlag(new FlagId("later")), restored.State.GetFlag(new FlagId("later")));
-            Assert.Equal(original.State.GetBaseStat(EntityId.Player, Hp), restored.State.GetBaseStat(EntityId.Player, Hp));
-            Assert.Equal(original.State.VisitCount(new SceneId("market")), restored.State.VisitCount(new SceneId("market")));
-            Assert.Equal(original.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
-        }
-    }
-
-    [Fact]
     public void Item_group_order_and_values_survive_checkpoint_save_load_and_new_property_fill()
     {
         var originalStory = CompileGroupedItems();
@@ -551,7 +521,8 @@ public sealed class ContinuationSaveTests
         var checkpoint = saved.Continuation!.Payload;
         var previousKey = StoryHistory.DescribeSave("one", SaveFormat.Write(saved)).ProgressKey;
         checkpoint.Transcript![0].Blocks[0].Inlines![0].Text = "Different saved prose.";
-        checkpoint.Current!.Variables.Single(value => value.Id == "gold").Value += 1;
+        var gold = checkpoint.Current!.Variables.Single(value => value.Id == "gold");
+        gold.ExactValue = (gold.Number + ExactNumber.One).ToCanonicalString();
         var changed = SaveFormat.Write(saved);
         Assert.Equal(previousKey, StoryHistory.DescribeSave("two", changed).ProgressKey);
     }
@@ -637,7 +608,7 @@ public sealed class ContinuationSaveTests
     }
 
     [Fact]
-    public void Format_five_rejects_malformed_continuation_shapes_before_deserialization()
+    public void Format_six_rejects_malformed_continuation_shapes_before_deserialization()
     {
         var source = PlayToSquare(Compile(new())).Save();
         var oversizedHeader = ReplaceContinuation(source, (ref MessagePackWriter writer) =>
@@ -680,44 +651,6 @@ public sealed class ContinuationSaveTests
 
         AssertMalformed(bytes);
         Assert.Equal(copy, bytes);
-    }
-
-    [Fact]
-    public void Format_four_ignores_any_trailing_continuation_position()
-    {
-        var original = PlayToSquare(Compile(new()));
-        var bytes = ReplaceContinuation(original.Save(), (ref MessagePackWriter writer) =>
-        {
-            writer.WriteMapHeader(1);
-            writer.Write("future");
-            writer.Write(42);
-        });
-        bytes[4] = 4;
-        var copy = bytes.ToArray();
-
-        Assert.Null(SaveFormat.Read(bytes).Continuation);
-        var restored = Restore(original.Story, bytes);
-        Assert.Null(restored.Continuation);
-        Assert.Equal(Snapshot(original), Snapshot(restored));
-        Assert.Equal(copy, bytes);
-    }
-
-    [Fact]
-    public void Format_five_ignores_unknown_trailing_fields_on_numeric_pairs()
-    {
-        var original = PlayToSquare(Compile(new()));
-        var saved = SaveFormat.Read(original.Save());
-        var variable = saved.Continuation!.Payload.Current!.Variables.Single(value => value.Id == "gold");
-        var oldValue = variable.Value;
-        variable.ExactValue = "1/3";
-        var bytes = SaveFormat.Write(saved);
-        bytes[4] = 5;
-
-        var decoded = SaveFormat.Read(bytes);
-        var decodedVariable = decoded.Continuation!.Payload.Current!.Variables.Single(value => value.Id == "gold");
-        Assert.Equal(oldValue, decodedVariable.Value);
-        Assert.Null(decodedVariable.ExactValue);
-        Assert.Equal(Snapshot(original), Snapshot(StoryHistory.Restore(original.Story, bytes)));
     }
 
     [Fact]
@@ -792,7 +725,7 @@ public sealed class ContinuationSaveTests
         }
         Assert.True(reader.TryReadNil());
         Assert.Equal(0, reader.ReadInt32());
-        Assert.Equal(1, reader.ReadInt32());
+        Assert.Equal(2, reader.ReadInt32());
         Assert.True(reader.End);
     }
 
@@ -858,7 +791,7 @@ public sealed class ContinuationSaveTests
         Assert.Equal(SaveFormat.MalformedMessage, Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes)).Message);
         var legacy = bytes.ToArray();
         legacy[4] = 5;
-        Assert.Equal(SaveFormat.MalformedMessage, Assert.Throws<InvalidDataException>(() => SaveFormat.Read(legacy)).Message);
+        Assert.Equal(SaveFormat.UnsupportedMessage, Assert.Throws<InvalidDataException>(() => SaveFormat.Read(legacy)).Message);
     }
 
     private delegate void WriteContinuation(ref MessagePackWriter writer);
@@ -1333,7 +1266,7 @@ public sealed class ContinuationSaveTests
     private sealed record Options
     {
         public string Version { get; init; } = "1";
-        public int TalemarkVersion { get; init; } = 1;
+        public int TalemarkVersion { get; init; } = 2;
         public bool HpLoss { get; init; }
         public bool ConditionalProse { get; init; }
         public bool Legacy { get; init; } = true;

@@ -21,7 +21,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
     private readonly StatDiagnosticGuidance _statGuidance = statGuidance;
     internal Dictionary<EntityId, SourceLocation> CharacterLocations { get; } = [];
 
-    internal CharacterCreation? ReadCreation(YamlNode? node, Ruleset ruleset, int talemarkVersion)
+    internal CharacterCreation? ReadCreation(YamlNode? node, Ruleset ruleset)
     {
         if (node is null || _yaml.Mapping(node, ManifestVocabulary.Creation) is not { } map)
         {
@@ -69,8 +69,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                 foreach (var option in _yaml.Sequence(value, "creation stat values"))
                 {
                     if (_yaml.Int(option) is { } number &&
-                        (talemarkVersion == 2 ? definition.ClampExact(number) == number : definition.Clamp(number) == number)
-                        && !values.Contains(number))
+                        definition.ClampExact(number) == number && !values.Contains(number))
                     {
                         values.Add(number);
                     }
@@ -116,13 +115,12 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                     continue;
                 }
 
-                var exactStats = talemarkVersion == 2 ? ReadExactStatMap(Get(preset, ManifestVocabulary.Stats), ruleset) : null;
-                var presetStats = exactStats is null ? ReadStatMap(Get(preset, ManifestVocabulary.Stats), ruleset)
-                    : exactStats.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
+                var exactStats = ReadExactStatMap(Get(preset, ManifestVocabulary.Stats), ruleset);
+                var presetStats = exactStats.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
                 foreach (var (stat, number) in presetStats)
                 {
-                    var exact = exactStats is not null ? exactStats[stat] : ExactNumber.FromInteger(number);
-                    if ((talemarkVersion == 2 ? ruleset.StatsById[stat].ClampExact(exact) != exact : ruleset.StatsById[stat].Clamp(number) != number) ||
+                    var exact = exactStats[stat];
+                    if (ruleset.StatsById[stat].ClampExact(exact) != exact ||
                         stats.TryGetValue(stat, out var choices) && (exact != number || !choices.Contains(number)))
                     {
                         _yaml.Error(value, CompilerDiagnosticCodes.InvalidConfigurationValue, $"Preset stat '{stat}' must respect ruleset bounds and its selectable values.", 0);
@@ -142,7 +140,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
         return new CharacterCreation { EditName = editName, Pronouns = pronouns.AsReadOnly(), Stats = stats, Presets = presets.AsReadOnly() };
     }
 
-    internal Dictionary<ItemId, ItemDefinition> ReadItems(YamlNode? node, Ruleset ruleset, int talemarkVersion)
+    internal Dictionary<ItemId, ItemDefinition> ReadItems(YamlNode? node, Ruleset ruleset)
     {
         var items = new Dictionary<ItemId, ItemDefinition>();
         if (node is null || _yaml.Mapping(node, ManifestVocabulary.Items) is not { } map)
@@ -189,19 +187,14 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                     if (_yaml.Identifier(propertyKey, "item property") is { } customName)
                     {
                         HintIfNearItemEngineKey(propertyKey, customName);
-                        if (ReadCustomItemProperty(customName, propertyValue, talemarkVersion) is { } customValue)
+                        if (ReadCustomItemProperty(customName, propertyValue) is { } customValue)
                             customProperties.Add(customName, customValue);
                     }
                 }
 
                 name = Scalar(Get(body, ManifestVocabulary.Name)) ?? name;
-                if (talemarkVersion == 1)
-                    modifiers = ReadStatMap(Get(body, ManifestVocabulary.Modifiers), ruleset);
-                else
-                {
-                    exactModifiers = ReadExactStatMap(Get(body, ManifestVocabulary.Modifiers), ruleset);
-                    modifiers = exactModifiers.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
-                }
+                exactModifiers = ReadExactStatMap(Get(body, ManifestVocabulary.Modifiers), ruleset);
+                modifiers = exactModifiers.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
                 if (Get(body, ManifestVocabulary.NameAgreement) is { } number)
                     nameAgreement = ReadGrammaticalNumber(number, ManifestVocabulary.NameAgreement);
                 if (Get(body, ManifestVocabulary.Uncountable) is { } mass)
@@ -242,7 +235,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             $"Custom item key '{propertyName}' is close to engine key '{candidates[0].Name}'.", start, end);
     }
 
-    private ItemPropertyValue? ReadCustomItemProperty(string name, YamlNode node, int talemarkVersion)
+    private ItemPropertyValue? ReadCustomItemProperty(string name, YamlNode node)
     {
         if (node is not YamlScalarNode scalar)
             return _yaml.Error<ItemPropertyValue?>(node, CompilerDiagnosticCodes.InvalidConfigurationValue,
@@ -262,14 +255,13 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
         if (bool.TryParse(raw, out var boolean))
             return new ItemPropertyValue.Boolean(boolean);
 
-        if (TryParseVariableNumber(raw, talemarkVersion, out var number))
+        if (TryParseVariableNumber(raw, out var number))
             return new ItemPropertyValue.Number(number);
 
         if (ExactNumber.TryParse(raw, out _) || IsSlashFraction(raw))
         {
-            var requirement = talemarkVersion == 1 ? "a whole number" : "a decimal number without slash fractions";
             return _yaml.Error<ItemPropertyValue?>(node, CompilerDiagnosticCodes.InvalidConfigurationValue,
-                $"Item property '{name}' must be {requirement} in Talemark {talemarkVersion}.", null);
+                $"Item property '{name}' must be a decimal number without slash fractions.", null);
         }
 
         return new ItemPropertyValue.Text(raw);
@@ -311,7 +303,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
         return factions;
     }
 
-    internal List<CharacterDefinition> ReadCharacters(YamlNode? node, YamlMappingNode root, Ruleset ruleset, Dictionary<ItemId, ItemDefinition> items, int talemarkVersion)
+    internal List<CharacterDefinition> ReadCharacters(YamlNode? node, YamlMappingNode root, Ruleset ruleset, Dictionary<ItemId, ItemDefinition> items)
     {
         var characters = new List<CharacterDefinition>();
         var map = node is null ? null : _yaml.Mapping(node, ManifestVocabulary.Characters);
@@ -342,10 +334,9 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             var firstName = _yaml.RequiredScalar(body, ManifestVocabulary.FirstName) ?? id;
             var lastName = Scalar(Get(body, ManifestVocabulary.LastName)) ?? string.Empty;
             var pronouns = ReadPronouns(Get(body, ManifestVocabulary.Pronouns));
-            var exactStats = talemarkVersion == 2 ? ReadExactStatMap(Get(body, ManifestVocabulary.Stats), ruleset) : null;
-            var stats = exactStats is null ? ReadStatMap(Get(body, ManifestVocabulary.Stats), ruleset)
-                : exactStats.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
-            var inventory = ReadInventory(Get(body, ManifestVocabulary.Inventory), items, characterId, talemarkVersion);
+            var exactStats = ReadExactStatMap(Get(body, ManifestVocabulary.Stats), ruleset);
+            var stats = exactStats.ToDictionary(pair => pair.Key, pair => pair.Value.ToInt32RoundedAwayFromZero());
+            var inventory = ReadInventory(Get(body, ManifestVocabulary.Inventory), items, characterId);
             var nameAgreement = Get(body, ManifestVocabulary.NameAgreement) is { } number
                 ? ReadGrammaticalNumber(number, ManifestVocabulary.NameAgreement)
                 : GrammaticalNumber.Singular;
@@ -417,34 +408,6 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
         _ => _yaml.Error(node, CompilerDiagnosticCodes.InvalidConfigurationValue, $"'{field}' must be 'singular' or 'plural'; it describes grammar, not population.", GrammaticalNumber.Singular),
     };
 
-    private Dictionary<StatId, int> ReadStatMap(YamlNode? node, Ruleset ruleset)
-    {
-        var stats = new Dictionary<StatId, int>();
-        if (node is null || _yaml.Mapping(node, ManifestVocabulary.Stats) is not { } map)
-        {
-            return stats;
-        }
-
-        foreach (var (key, value) in map.Children)
-        {
-            var rawId = _yaml.Identifier(key, IdentifierLabels.Stat);
-            if (rawId is null) continue;
-            var id = new StatId(rawId);
-            if (!ruleset.HasStat(id))
-            {
-                var guidance = _statGuidance.ForMissingStat(id);
-                _yaml.Error(key, CompilerDiagnosticCodes.UnknownConfigurationReference,
-                    $"Unknown stat '{id}' (ruleset '{ruleset.Id}')." +
-                    (guidance.Length > 0 ? guidance : " Add it under ruleset.stats."), 0);
-                continue;
-            }
-
-            stats[id] = _yaml.Int(value) ?? 0;
-        }
-
-        return stats;
-    }
-
     private Dictionary<StatId, ExactNumber> ReadExactStatMap(YamlNode? node, Ruleset ruleset)
     {
         var stats = new Dictionary<StatId, ExactNumber>();
@@ -468,11 +431,8 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
         return stats;
     }
 
-    private Dictionary<ItemId, ExactNumber> ReadInventory(YamlNode? node, Dictionary<ItemId, ItemDefinition> items, EntityId character, int talemarkVersion)
+    private Dictionary<ItemId, ExactNumber> ReadInventory(YamlNode? node, Dictionary<ItemId, ItemDefinition> items, EntityId character)
     {
-        if (talemarkVersion == 1)
-            return ReadIntegerInventory(node, items, character)
-                .ToDictionary(pair => pair.Key, pair => ExactNumber.FromInteger(pair.Value));
 
         var inventory = new Dictionary<ItemId, ExactNumber>();
         if (node is null)
@@ -502,7 +462,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             if (quantityNode is not null)
             {
                 if (quantityNode is not YamlScalarNode { Style: not (ScalarStyle.DoubleQuoted or ScalarStyle.SingleQuoted), Value: { } raw }
-                    || !TryParseVariableNumber(raw, talemarkVersion, out quantity))
+                    || !TryParseVariableNumber(raw, out quantity))
                     quantity = _yaml.Error(quantityNode, CompilerDiagnosticCodes.InvalidConfigurationValue,
                         "Starting inventory quantity must be a decimal number.", ExactNumber.Zero);
 
@@ -516,37 +476,6 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             inventory[id] = inventory.GetValueOrDefault(id) + quantity;
         }
 
-        return inventory;
-    }
-
-    private Dictionary<ItemId, int> ReadIntegerInventory(YamlNode? node, Dictionary<ItemId, ItemDefinition> items, EntityId character)
-    {
-        var inventory = new Dictionary<ItemId, int>();
-        if (node is null)
-            return inventory;
-
-        IEnumerable<(YamlNode Key, YamlNode? QuantityNode, int Quantity)> entries = node switch
-        {
-            YamlSequenceNode seq => seq.Children.Select(c => (c, (YamlNode?)null, 1)),
-            YamlMappingNode map => map.Children.Select(c => (c.Key, (YamlNode?)c.Value, _yaml.Int(c.Value) ?? 1)),
-            _ => _yaml.Error<IEnumerable<(YamlNode, YamlNode?, int)>>(node, CompilerDiagnosticCodes.InvalidConfigurationValue, "inventory must be a list of item ids or a map of item id to quantity.", []),
-        };
-        foreach (var (key, quantityNode, quantity) in entries)
-        {
-            var rawId = _yaml.Identifier(key, IdentifierLabels.Item);
-            if (rawId is null) continue;
-            var id = new ItemId(rawId);
-            if (!items.ContainsKey(id))
-            {
-                _yaml.Error(key, CompilerDiagnosticCodes.UnknownConfigurationReference, $"Unknown item '{id}'. Declare it under items.", 0);
-                continue;
-            }
-            var startingQuantity = quantity;
-            if (quantityNode is not null && quantity < 0)
-                startingQuantity = _yaml.Error(quantityNode, CompilerDiagnosticCodes.InvalidConfigurationValue,
-                    $"Starting inventory quantity for item '{id}' on character '{character}' must be non-negative.", 0);
-            inventory[id] = inventory.GetValueOrDefault(id) + startingQuantity;
-        }
         return inventory;
     }
 
@@ -566,7 +495,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
 
     internal (Dictionary<VarId, ExactNumber> Numbers, Dictionary<VarId, string> Text,
         Dictionary<VarId, ItemId> Items) ReadVars(
-        YamlNode? node, int talemarkVersion, IReadOnlyDictionary<ItemId, ItemDefinition> items)
+        YamlNode? node, IReadOnlyDictionary<ItemId, ItemDefinition> items)
     {
         var numericVars = new Dictionary<VarId, ExactNumber>();
         var textVars = new Dictionary<VarId, string>();
@@ -583,7 +512,7 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
             {
                 textVars.Add(new VarId(id), text.Value ?? "");
             }
-            else if (talemarkVersion == 2 && value is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } reference }
+            else if (value is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } reference }
                 && reference.StartsWith(ExpressionVocabulary.Item + ExpressionVocabulary.Separator, StringComparison.Ordinal))
             {
                 var name = reference[(ExpressionVocabulary.Item.Length + 1)..];
@@ -605,35 +534,24 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                 }
             }
             else if (value is YamlScalarNode { Value: { } raw } &&
-                TryParseVariableNumber(raw, talemarkVersion, out var number))
+                TryParseVariableNumber(raw, out var number))
             {
                 numericVars.Add(new VarId(id), number);
             }
             else
             {
                 _yaml.Error(value, CompilerDiagnosticCodes.InvalidConfigurationValue,
-                    talemarkVersion == 1 && value is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } legacy }
-                        && legacy.StartsWith(ExpressionVocabulary.Item + ExpressionVocabulary.Separator, StringComparison.Ordinal)
-                        ? $"Variable '{id}' needs a whole number or quoted text value. Item variable initializers require game.talemark: 2."
-                    : talemarkVersion == 1
-                        ? $"Variable '{id}' needs a whole number or quoted text value."
-                        : $"Variable '{id}' needs a decimal number, quoted text, or an item reference such as item:iron-ore.", 0);
+                    $"Variable '{id}' needs a decimal number, quoted text, or an item reference such as item:iron-ore.", 0);
             }
         }
 
         return (numericVars, textVars, itemVars);
     }
 
-    private static bool TryParseVariableNumber(string raw, int talemarkVersion, out ExactNumber number)
+    private static bool TryParseVariableNumber(string raw, out ExactNumber number)
     {
-        if (talemarkVersion == 1 &&
-            int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var integer))
-        {
-            number = ExactNumber.FromInteger(integer);
-            return true;
-        }
 
-        if (talemarkVersion == 2 && !raw.Contains('/') && ExactNumber.TryParse(raw, out number))
+        if (!raw.Contains('/') && ExactNumber.TryParse(raw, out number))
             return true;
 
         number = ExactNumber.Zero;

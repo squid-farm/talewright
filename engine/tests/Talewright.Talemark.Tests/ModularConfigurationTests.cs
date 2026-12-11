@@ -11,7 +11,7 @@ namespace Talewright.Talemark.Tests;
 
 public sealed class ModularConfigurationTests
 {
-    private const string Game = "game: { id: modular, title: Modular, start: start, seed: 42, talemark: 1 }\n";
+    private const string Game = "game: { id: modular, title: Modular, start: start, seed: 42, talemark: 2 }\n";
     private const string Characters = """
         characters:
           player: { first-name: Ada, inventory: [rope] }
@@ -126,7 +126,7 @@ public sealed class ModularConfigurationTests
         var files = new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = """
-                game: { id: dynamic-keys, title: Dynamic keys, start: start, talemark: 1 }
+                game: { id: dynamic-keys, title: Dynamic keys, start: start, talemark: 2 }
                 characters:
                   player: { first-name: Ada }
                   plural: { first-name: Bea }
@@ -226,9 +226,7 @@ public sealed class ModularConfigurationTests
         Assert.Contains("images/camp-art.jpeg", source.ImagePaths);
         var result = StoryCompiler.Compile(source);
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var notice = Assert.Single(result.Diagnostics);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
+        Assert.Empty(result.Diagnostics);
         Assert.Equal("Tomas Okafor", result.Story!.World.Characters[new("guide")].FullName);
         var files = source.Files.ToDictionary();
         const string guide = "  guide:\n";
@@ -254,9 +252,7 @@ public sealed class ModularConfigurationTests
         var source = StorySource.FromDirectory(Path.Combine(root.FullName, "samples", "LostRelic"));
         var original = StoryCompiler.Compile(source);
         Assert.True(original.Success, string.Join("\n", original.Diagnostics));
-        var notice = Assert.Single(original.Diagnostics);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
+        Assert.Empty(original.Diagnostics);
         Assert.Equal(new[] { "guild-wary", "courage-earned", "watch-bell", "dream-ready" },
             original.Story!.Triggers.Select(trigger => trigger.Id));
         var files = source.Files.ToDictionary();

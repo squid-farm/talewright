@@ -155,16 +155,6 @@ public sealed class HeldItemPropertySyntaxTests
     }
 
     [Fact]
-    public void Item_variable_property_assignment_requires_talemark_2()
-    {
-        var result = Compile("=== start\n~ var:chosen = item:sword; var:chosen:sharpness = 1\n-> END",
-            Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal));
-        var diagnostic = Assert.Single(result.Errors);
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-        Assert.Contains("game.talemark: 2", diagnostic.Message);
-    }
-
-    [Fact]
     public void Repeated_changes_hit_the_front_copy_and_the_next_take_removes_it()
     {
         var result = Compile("""
@@ -345,16 +335,6 @@ public sealed class HeldItemPropertySyntaxTests
         Assert.Equal(code, Assert.Single(result.Errors).Code);
     }
 
-    [Fact]
-    public void Definition_assignment_requires_talemark_2()
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = Compile("=== start\n~ item:sword:sharpness = 8\n-> END", manifest);
-        var diagnostic = Assert.Single(result.Errors);
-        Assert.Contains("game.talemark: 2", diagnostic.Message);
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-    }
-
     [Theory]
     [InlineData("{player:inventory:sword:missing}", CompilerDiagnosticCodes.UnknownNameOrProperty)]
     [InlineData("~ player:inventory:sword:sharpness = \"bright\"", CompilerDiagnosticCodes.TypeMismatch)]
@@ -439,40 +419,6 @@ public sealed class HeldItemPropertySyntaxTests
                 .GetItemGroups(EntityId.Player, new ItemId("water")).Select(group =>
                     (group.Quantity, group.Name, Properties: group.Properties.OrderBy(property => property.Key)
                         .Select(property => property.Value).ToArray())));
-    }
-
-    [Theory]
-    [InlineData("{player:inventory:coin:weight}")]
-    [InlineData("~ player:inventory:coin:weight = 2")]
-    [InlineData("~ player:inventory:coin:name = \"Coin\"")]
-    public void Divisible_item_properties_remain_unsupported_in_talemark_1(string source)
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = Compile($"=== start\n{source}\n-> END", manifest);
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, Assert.Single(result.Errors).Code);
-    }
-
-    [Fact]
-    public void Held_item_properties_require_talemark_2_with_an_actionable_message()
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = Compile("=== start\n{player:inventory:sword:sharpness}\n-> END", manifest);
-        var diagnostic = Assert.Single(result.Errors);
-
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-        Assert.Contains("game.talemark: 2", diagnostic.Message);
-        Assert.Equal(new SourceLocation("main.tale", 2, 25), diagnostic.Location);
-    }
-
-    [Fact]
-    public void Held_name_assignment_requires_talemark_2()
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = Compile("=== start\n~ player:inventory:sword:name = \"sharp sword\"\n-> END", manifest);
-        var diagnostic = Assert.Single(result.Errors);
-
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-        Assert.Contains("game.talemark: 2", diagnostic.Message);
     }
 
     [Fact]

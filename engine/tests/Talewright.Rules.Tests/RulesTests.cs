@@ -165,18 +165,18 @@ public class RulesTests
     [InlineData(BinaryOp.Multiply, int.MinValue, -1, int.MaxValue)]
     [InlineData(BinaryOp.Divide, int.MinValue, -1, int.MaxValue)]
     [InlineData(BinaryOp.Divide, 12, 0, 0)]
-    [InlineData(BinaryOp.Divide, -5, 2, -2)]
+    [InlineData(BinaryOp.Divide, -5, 2, -3)]
     [InlineData(BinaryOp.Add, 12, 3, 15)]
     [InlineData(BinaryOp.Subtract, 12, 3, 9)]
     [InlineData(BinaryOp.Multiply, -12, 3, -36)]
     [InlineData(BinaryOp.Divide, -12, 3, -4)]
-    public void Arithmetic_saturates_without_changing_normal_results(BinaryOp op, int left, int right, int expected)
+    public void Integer_projection_rounds_and_saturates_arithmetic_results(BinaryOp op, int left, int right, int expected)
     {
         Assert.Equal(expected, Eval(new BinaryExpr(op, new NumberLiteral(left), new NumberLiteral(right)), NewLog()).Number);
     }
 
     [Fact]
-    public void Arithmetic_saturates_at_every_operation_in_a_chain()
+    public void Arithmetic_preserves_intermediate_values_beyond_int32()
     {
         var expression = new BinaryExpr(
             BinaryOp.Subtract,
@@ -185,7 +185,7 @@ public class RulesTests
                 new NumberLiteral(1)),
             new NumberLiteral(1));
 
-        Assert.Equal(int.MaxValue - 1, Eval(expression, NewLog()).Number);
+        Assert.Equal(int.MaxValue, Eval(expression, NewLog()).Number);
     }
 
     [Theory]

@@ -29,22 +29,6 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
         return root is null ? null : new StoryYamlReader(yaml, options, statGuidance, analysis).Read(root);
     }
 
-    internal static int ReadTalemarkVersion(StorySource source)
-    {
-        if (!source.Files.TryGetValue(StorySource.ManifestFileName, out var text))
-            return 1;
-        var yaml = new StoryYamlContext(StorySource.ManifestFileName, new DiagnosticBag());
-        var root = yaml.Parse(StorySource.ManifestFileName, text);
-        if (root is null || Get(root, ManifestVocabulary.Game) is not YamlMappingNode game)
-            return 1;
-        return Get(game, ManifestVocabulary.Talemark) is
-               YamlScalarNode { Style: YamlDotNet.Core.ScalarStyle.Plain } scalar &&
-               int.TryParse(scalar.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) &&
-               version is 1 or 2
-            ? version
-            : 1;
-    }
-
     private StoryManifest Read(YamlMappingNode root)
     {
         var gameNode = Get(root, ManifestVocabulary.Game);
@@ -58,18 +42,18 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
             ManifestVocabulary.Start, ManifestVocabulary.Randomness, ManifestVocabulary.Seed,
             ManifestVocabulary.Undo, ManifestVocabulary.Autosave, ManifestVocabulary.CharacterSheet,
             ManifestVocabulary.Ruleset, ManifestVocabulary.Creation);
-        var talemarkVersion = ReadTalemarkVersion(game);
-        if (_analysis is not null) _analysis.TalemarkVersion = talemarkVersion;
+        ValidateTalemarkVersion(game);
+        const int talemarkVersion = 2;
 
-        var ruleset = new StoryYamlRulesetReader(_yaml, _options, _statGuidance, _analysis, talemarkVersion)
+        var ruleset = new StoryYamlRulesetReader(_yaml, _options, _statGuidance, _analysis)
             .Read(Get(game, ManifestVocabulary.Ruleset));
         var world = new StoryYamlWorldReader(_yaml, _statGuidance);
-        var items = world.ReadItems(Get(root, ManifestVocabulary.Items), ruleset, talemarkVersion);
+        var items = world.ReadItems(Get(root, ManifestVocabulary.Items), ruleset);
         var factions = world.ReadFactions(Get(root, ManifestVocabulary.Factions));
-        var characters = world.ReadCharacters(Get(root, ManifestVocabulary.Characters), root, ruleset, items, talemarkVersion);
+        var characters = world.ReadCharacters(Get(root, ManifestVocabulary.Characters), root, ruleset, items);
         var flags = world.ReadFlags(Get(root, ManifestVocabulary.Flags));
         var declaredFlags = flags.Keys.ToArray();
-        var (numericVars, textVars, itemVars) = world.ReadVars(Get(root, ManifestVocabulary.Vars), talemarkVersion, items);
+        var (numericVars, textVars, itemVars) = world.ReadVars(Get(root, ManifestVocabulary.Vars), items);
 
         var manifest = new StoryManifest
         {
@@ -118,34 +102,28 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
         }
 
         ReadTriggers(Get(root, ManifestVocabulary.Triggers), manifest.Triggers);
-        manifest.Creation = world.ReadCreation(Get(game, ManifestVocabulary.Creation), ruleset, talemarkVersion);
+        manifest.Creation = world.ReadCreation(Get(game, ManifestVocabulary.Creation), ruleset);
         return manifest;
     }
 
-    private int ReadTalemarkVersion(YamlMappingNode game)
+    private void ValidateTalemarkVersion(YamlMappingNode game)
     {
         if (Get(game, ManifestVocabulary.Talemark) is not { } talemark)
-        {
-            _yaml.Diagnostics.Information(
-                CompilerDiagnosticCodes.MissingTalemarkVersion,
-                "game.talemark is not set. Add 'talemark: 1' to preserve the current integer arithmetic. " +
-                "See the language-version migration guide: https://github.com/squid-farm/talewright/blob/main/docs/guide/language-versions.md",
-                _yaml.At(game));
-            return 1;
-        }
+            return;
 
-        if (talemark is YamlScalarNode { Style: YamlDotNet.Core.ScalarStyle.Plain } scalar &&
-            int.TryParse(scalar.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) &&
-            version is 1 or 2)
-        {
-            return version;
-        }
+        var plain = talemark is YamlScalarNode { Style: YamlDotNet.Core.ScalarStyle.Plain } scalar
+            ? scalar.Value
+            : null;
+        if (plain == "2")
+            return;
 
         _yaml.Diagnostics.Error(
             CompilerDiagnosticCodes.InvalidConfigurationValue,
-            "game.talemark must be the plain integer 1 or 2; quoted or other values are invalid.",
+            plain == "1"
+                ? "Talemark 1 is retired. Migrate your story to Talemark 2 or use a compatible Talewright v0 player. " +
+                  "See https://github.com/squid-farm/talewright/blob/main/docs/guide/language-versions.md."
+                : "game.talemark must be the plain integer 2 or be omitted.",
             _yaml.At(talemark));
-        return 1;
     }
 
     private (CharacterSheetVisibility Visibility, IReadOnlyList<RawStatVisibilityRule> StatRules)

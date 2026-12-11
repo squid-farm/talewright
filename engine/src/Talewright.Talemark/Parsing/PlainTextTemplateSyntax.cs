@@ -67,7 +67,7 @@ internal static class PlainTextTemplateSyntax
         {
             if (text[index] == TextVocabulary.QuoteMark)
             {
-                var quoted = QuotedStringSyntax.Scan(text, index, text.Length, talemarkVersion: 2);
+                var quoted = QuotedStringSyntax.Scan(text, index, text.Length);
                 if (!quoted.Closed)
                     return -1;
                 index = quoted.End - 1;

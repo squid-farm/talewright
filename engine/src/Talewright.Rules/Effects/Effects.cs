@@ -87,16 +87,11 @@ public static class EffectExecutor
             ResolveSkillCheck = resolveSkillCheck,
             Trace = observeExpression,
         };
-        var integerArithmetic = state.World.TalemarkVersion == 1;
         ExactNumber Eval(Expr e) => ExpressionEvaluator.EvaluateExactNumber(e, context);
-        int EvalWhole(Expr e) => integerArithmetic
-            ? ExpressionEvaluator.EvaluateNumber(e, context)
-            : Eval(e).ToInt32RoundedAwayFromZero();
+        int EvalWhole(Expr e) => Eval(e).ToInt32RoundedAwayFromZero();
 
         IEnumerable<GameEvent> events = effect switch
         {
-            ChangeStat e when integerArithmetic => StateChanges.SetStat(state, e.Character, e.Stat,
-                Apply(state.GetBaseStat(e.Character, e.Stat), e.Op, EvalWhole(e.Amount))),
             ChangeStat e when state.Ruleset.IsFractionalResource(e.Stat) =>
                 StateChanges.SetStat(state, e.Character, e.Stat,
                     Apply(state, state.GetExactBaseStat(e.Character, e.Stat), e.Op, Eval(e.Amount))),
@@ -104,8 +99,6 @@ public static class EffectExecutor
                 Apply(state.GetBaseStat(e.Character, e.Stat), e.Op, EvalWhole(e.Amount))),
             ChangeStanding e => StateChanges.SetStanding(state, e.Faction,
                 Apply(state.GetStanding(e.Faction), e.Op, EvalWhole(e.Amount))),
-            ChangeVariable e when integerArithmetic => StateChanges.SetVariable(state, e.Variable,
-                Apply(state.GetVariable(e.Variable), e.Op, EvalWhole(e.Amount))),
             ChangeVariable e => StateChanges.SetVariable(state, e.Variable,
                 Apply(state, state.GetExactVariable(e.Variable), e.Op, Eval(e.Amount))),
             SetTextVariable e when e.Value.Type == ExprType.Text =>
@@ -118,16 +111,12 @@ public static class EffectExecutor
                     e.Property, e.Op, e.Amount, context)),
             ChangeItemReferenceProperty e => ChangeReferencedItemProperty(state, e, context),
             GiveItem e => e.Item.Resolve(context) is { } item
-                ? integerArithmetic
-                    ? StateChanges.GiveItem(e.Character, item, EvalWhole(e.Quantity))
-                    : StateChanges.GiveItem(state, e.Character, item, Eval(e.Quantity))
+                ? StateChanges.GiveItem(state, e.Character, item, Eval(e.Quantity))
                 : [],
             TakeItem e when e.Item.ResolveReference(context) is { IsGroup: true } group =>
                 StateChanges.TakeItemGroup(state, e.Character, group, Eval(e.Quantity)),
             TakeItem e => e.Item.Resolve(context) is { } item
-                ? integerArithmetic
-                    ? StateChanges.TakeItem(state, e.Character, item, EvalWhole(e.Quantity))
-                    : StateChanges.TakeItem(state, e.Character, item, Eval(e.Quantity))
+                ? StateChanges.TakeItem(state, e.Character, item, Eval(e.Quantity))
                 : [],
             _ => throw new NotSupportedException($"Unknown effect {effect.GetType().Name}."),
         };
@@ -214,9 +203,6 @@ public static class EffectExecutor
 
     private static ExactNumber Apply(IGameStateView state, ExactNumber current, AssignOp op, ExactNumber amount)
     {
-        if (state.World.TalemarkVersion == 1)
-            return ExactNumber.FromInteger(Apply(current.ToInt32RoundedAwayFromZero(), op,
-                amount.ToInt32RoundedAwayFromZero()));
 
         return op switch
         {

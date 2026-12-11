@@ -14,8 +14,7 @@ namespace Talewright.Talemark.Formatting;
 /// <remarks>
 /// Reparse against the same story symbols, ruleset and predicate registrations. Parsed expressions
 /// round-trip structurally; C#-constructed numeric negations may normalize to literals.
-/// Text literals escape double quotes and backslashes using Talemark string syntax. Pass the
-/// story's Talemark version when formatting version 2 literals that contain braces.
+/// Text literals escape double quotes, backslashes and literal braces using Talemark string syntax.
 /// This API does not format substitutions' modifier chains or reproduce original source text.
 /// </remarks>
 public static class ExpressionFormatter
@@ -24,18 +23,18 @@ public static class ExpressionFormatter
     /// <exception cref="ArgumentNullException">The expression is null.</exception>
     /// <exception cref="ArgumentException">The tree has invalid operands, names or enum values.</exception>
     /// <exception cref="NotSupportedException">The expression kind cannot be represented.</exception>
-    public static string Format(Expr expression) => Format(expression, 1);
+    public static string Format(Expr expression) => Write(expression);
 
-    /// <summary>Returns Talemark text using the specified language version's string escapes.</summary>
+    /// <summary>Returns Talemark text for the supported language version (2).</summary>
     public static string Format(Expr expression, int talemarkVersion)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        if (talemarkVersion is not (1 or 2))
+        if (talemarkVersion != 2)
             throw new ArgumentOutOfRangeException(nameof(talemarkVersion), talemarkVersion, "Unsupported Talemark version.");
-        return Write(expression, talemarkVersion);
+        return Write(expression);
     }
 
-    private static string Write(Expr expression, int talemarkVersion)
+    private static string Write(Expr expression)
     {
         ArgumentNullException.ThrowIfNull(expression);
         var output = new StringBuilder();
@@ -77,7 +76,7 @@ public static class ExpressionFormatter
                     pending.Push(FormatAction.ForExpression(binary.Left, precedence, precedence == 4));
                     break;
                 default:
-                    pending.Push(FormatAction.ForText(Atom(current, talemarkVersion)));
+                    pending.Push(FormatAction.ForText(Atom(current)));
                     break;
             }
 
@@ -87,11 +86,11 @@ public static class ExpressionFormatter
         return output.ToString();
     }
 
-    private static string Atom(Expr expression, int talemarkVersion) => expression switch
+    private static string Atom(Expr expression) => expression switch
     {
         NumberLiteral number => number.Value.ToCanonicalString(),
         BoolLiteral boolean => boolean.Value ? True : False,
-        TextLiteral literal => Quote(literal.Value, talemarkVersion),
+        TextLiteral literal => Quote(literal.Value),
         InterpolatedTextExpr interpolated => QuoteInterpolated(interpolated.Template),
         TierLiteral tier => TierName(tier.Tier.Id),
         StatRef stat => Reference(Character(stat.Character), StatName(stat.Stat.Value)),
@@ -107,7 +106,7 @@ public static class ExpressionFormatter
         ItemNameRef item => item.Item switch
         {
             FixedItemOperand fixedItem => Reference(Item, Name(fixedItem.Item.Value)),
-            ResolvedItemOperand resolved => Write(resolved.Expression, talemarkVersion),
+            ResolvedItemOperand resolved => Write(resolved.Expression),
             _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
         },
         InventoryItemNameRef item => item.Item switch
@@ -115,15 +114,15 @@ public static class ExpressionFormatter
             FixedItemOperand fixedItem => Reference(
                 Character(item.Character), Inventory, Name(fixedItem.Item.Value)),
             ResolvedItemOperand resolved => Reference(
-                Character(item.Character), Inventory, Write(resolved.Expression, talemarkVersion)),
+                Character(item.Character), Inventory, Write(resolved.Expression)),
             _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
         },
         ItemPropertyRef property => Reference(Item, Name(property.Item.Value), Name(property.Property)),
         ItemComparison comparison =>
-            $"{Operand(comparison.Item, talemarkVersion)} {ExpressionVocabulary.Spelling(comparison.Op)} {ComparisonItem(comparison.Expected)}",
-        ItemReferencePropertyRef property => Reference(Operand(property.Item, talemarkVersion), Name(property.Property)),
-        HasItem item => $"{Character(item.Character)} {Has} {HasItemOperand(item.Item, talemarkVersion)}" +
-            (item.Quantity is null ? "" : $" {Write(item.Quantity, talemarkVersion)}"),
+            $"{Operand(comparison.Item)} {ExpressionVocabulary.Spelling(comparison.Op)} {ComparisonItem(comparison.Expected)}",
+        ItemReferencePropertyRef property => Reference(Operand(property.Item), Name(property.Property)),
+        HasItem item => $"{Character(item.Character)} {Has} {HasItemOperand(item.Item)}" +
+            (item.Quantity is null ? "" : $" {Write(item.Quantity)}"),
         Visited visited => $"{Player} {ExpressionVocabulary.Visited} {Name(visited.Scene.Value)}",
         SceneVisitCountRef visits => Reference(
             visits.IsSceneAlias
@@ -138,23 +137,23 @@ public static class ExpressionFormatter
             FixedItemOperand fixedItem => Reference(
                 Character(count.Character), Inventory, Name(fixedItem.Item.Value), Count),
             ResolvedItemOperand resolved => Reference(
-                Character(count.Character), Inventory, Write(resolved.Expression, talemarkVersion), Count),
+                Character(count.Character), Inventory, Write(resolved.Expression), Count),
             _ => throw new NotSupportedException($"Unknown item operand '{count.Item.GetType().Name}'."),
         },
         InventoryItemPropertyRef property => Reference(
             Character(property.Character), Inventory, Name(property.Item.Value), Name(property.Property)),
-        SkillCheckExpr check => SkillCheck(check, talemarkVersion),
+        SkillCheckExpr check => SkillCheck(check),
         NamedPredicate predicate => $"{PredicateMarker}{Name(predicate.Name)}",
         UnaryExpr or BinaryExpr => throw new InvalidOperationException("Composite expressions are formatted separately."),
         _ => throw new NotSupportedException($"Expression kind '{expression.GetType().Name}' has no Talemark spelling."),
     };
 
-    private static string SkillCheck(SkillCheckExpr check, int talemarkVersion)
+    private static string SkillCheck(SkillCheckExpr check)
     {
         var actor = check.Actor == EntityId.Player ? "" : check.Actor.Value + " ";
         var difficulty = check.Difficulty is null
             ? ""
-            : $" {SceneVocabulary.Difficulty} {Write(check.Difficulty, talemarkVersion)}";
+            : $" {SceneVocabulary.Difficulty} {Write(check.Difficulty)}";
         var hidden = check.IsHidden ? ", " + SceneVocabulary.Hidden : "";
         return $"{SceneVocabulary.SkillCheck} {actor}{check.Skill.Value}{difficulty}{hidden}";
     }
@@ -167,17 +166,17 @@ public static class ExpressionFormatter
         return name == SceneVocabulary.SkillCheck ? Reference(Item, name) : name;
     }
 
-    private static string Operand(ItemOperand operand, int talemarkVersion) => operand switch
+    private static string Operand(ItemOperand operand) => operand switch
     {
         FixedItemOperand fixedItem => Reference(Item, Name(fixedItem.Item.Value)),
-        ResolvedItemOperand resolved => Write(resolved.Expression, talemarkVersion),
+        ResolvedItemOperand resolved => Write(resolved.Expression),
         _ => throw new NotSupportedException($"Unknown item operand '{operand.GetType().Name}'."),
     };
 
-    private static string HasItemOperand(ItemOperand operand, int talemarkVersion) => operand switch
+    private static string HasItemOperand(ItemOperand operand) => operand switch
     {
         FixedItemOperand fixedItem => Name(fixedItem.Item.Value),
-        ResolvedItemOperand resolved => Write(resolved.Expression, talemarkVersion),
+        ResolvedItemOperand resolved => Write(resolved.Expression),
         _ => throw new NotSupportedException($"Unknown item operand '{operand.GetType().Name}'."),
     };
 
@@ -247,12 +246,10 @@ public static class ExpressionFormatter
         _ => 9,
     };
 
-    private static string Quote(string value, int talemarkVersion)
+    private static string Quote(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return talemarkVersion == 2
-            ? TextVocabulary.QuoteMark + EscapeInterpolatedLiteral(value) + TextVocabulary.QuoteMark
-            : QuotedStringSyntax.Quote(value);
+        return TextVocabulary.QuoteMark + EscapeInterpolatedLiteral(value) + TextVocabulary.QuoteMark;
     }
 
     private static string QuoteInterpolated(PlainTextTemplate template)
@@ -267,7 +264,7 @@ public static class ExpressionFormatter
                     break;
                 case PlainTextSubstitutionPart substitution:
                     content.Append(SceneVocabulary.InlineOpen)
-                        .Append(Write(substitution.Value, 2));
+                        .Append(Write(substitution.Value));
                     foreach (var modifier in substitution.Modifiers)
                     {
                         content.Append(FormatPlainTextModifier(modifier));
@@ -304,7 +301,7 @@ public static class ExpressionFormatter
                     break;
                 case PlainTextSubstitutionPart substitution:
                     content.Append(SceneVocabulary.InlineOpen)
-                        .Append(Write(substitution.Value, 2));
+                        .Append(Write(substitution.Value));
                     foreach (var modifier in substitution.Modifiers)
                         content.Append(FormatPlainTextModifier(modifier));
                     content.Append(SceneVocabulary.InlineClose);

@@ -77,6 +77,8 @@ public sealed class SavePortabilityTests(WebHostFixture host, ITestOutputHelper 
         {
             ("broken"u8.ToArray(), "malformed"),
             (valid[..^1], "malformed"),
+            ([.. valid[..4], 4, .. valid[5..]], "unsupported format"),
+            ([.. valid[..4], 5, .. valid[5..]], "unsupported format"),
             ([.. valid[..4], 99, .. valid[5..]], "unsupported format"),
             ("""{"formatVersion":2,"storyId":"player-test"}"""u8.ToArray(), "unsupported format"),
             (SaveFormat.Write(decoded with { ContentFingerprint = "different", Continuation = null }), $"Version {story.Version} of {story.Title} has changed"),

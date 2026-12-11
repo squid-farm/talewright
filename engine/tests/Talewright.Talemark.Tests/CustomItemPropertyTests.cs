@@ -87,21 +87,16 @@ public sealed class CustomItemPropertyTests
         AssertRange(diagnostic, expression, property);
     }
 
-    [Theory]
-    [InlineData("weight", "game.talemark: 2", CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, 1)]
-    [InlineData("unknown", "Unknown item property", CompilerDiagnosticCodes.UnknownNameOrProperty, 2)]
-    public void Item_properties_cannot_be_assigned_and_unknown_properties_stay_unknown(
-        string property, string message, string code, int version)
+    [Fact]
+    public void Assigning_an_unknown_item_property_reports_the_property_location()
     {
-        var line = $"~ item:rope:{property} = 2";
-        var result = Compile($"=== start\n{line}\n-> END",
-            Manifest.Replace("talemark: 2", $"talemark: {version}", StringComparison.Ordinal)
-                .Replace("weight: 1.25", version == 1 ? "weight: 1" : "weight: 1.25", StringComparison.Ordinal));
+        const string line = "~ item:rope:unknown = 2";
+        var result = Compile($"=== start\n{line}\n-> END");
         var diagnostic = Assert.Single(result.Errors);
 
-        Assert.Equal(code, diagnostic.Code);
-        Assert.Contains(message, diagnostic.Message);
-        AssertRange(diagnostic, line, property);
+        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, diagnostic.Code);
+        Assert.Contains("Unknown item property", diagnostic.Message);
+        AssertRange(diagnostic, line, "unknown");
     }
 
     private static CompilationResult Compile(string tale, string? manifest = null) =>

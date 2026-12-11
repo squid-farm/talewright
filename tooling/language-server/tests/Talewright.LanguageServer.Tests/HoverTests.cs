@@ -79,7 +79,7 @@ public sealed partial class ServerTests
         Assert.Contains("(text)", Text(await Hover(client, "start.tale", marked)));
         await client.Open(StorySource.ManifestFileName, Manifest + declarations.Replace("\"sunny\"", "0"), 1);
         await client.Diagnostics(StorySource.ManifestFileName, 1);
-        Assert.Contains("(integer)", Text(await Hover(client, "start.tale", marked)));
+        Assert.Contains("(number)", Text(await Hover(client, "start.tale", marked)));
         await client.Change(StorySource.ManifestFileName, Manifest + declarations, 2);
         await client.Diagnostics(StorySource.ManifestFileName, 2);
         Assert.Contains("(text)", Text(await Hover(client, "start.tale", marked)));

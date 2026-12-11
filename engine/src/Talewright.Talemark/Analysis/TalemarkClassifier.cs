@@ -9,7 +9,7 @@ public static class TalemarkClassifier
 {
     /// <summary>Parses and classifies one <c>.tale</c> file without resolving any story symbols.</summary>
     public static IReadOnlyList<TalemarkClassification> Classify(string file, string text,
-        CancellationToken cancellationToken = default, int talemarkVersion = 1)
+        CancellationToken cancellationToken = default, int talemarkVersion = 2)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(text);
@@ -19,14 +19,14 @@ public static class TalemarkClassifier
     }
 
     internal static IReadOnlyList<TalemarkClassification> Classify(string file, TaleFileSyntax syntax,
-        CancellationToken cancellationToken, int talemarkVersion = 1)
+        CancellationToken cancellationToken, int talemarkVersion = 2)
     {
         var classifier = new Classifier(file, syntax, cancellationToken, talemarkVersion);
         return classifier.Run();
     }
 
     internal static void ClassifyExpressionSyntax(string text, Func<int, SourceLocation> locate,
-        ICollection<TalemarkClassification> output, CancellationToken cancellationToken, int talemarkVersion = 1)
+        ICollection<TalemarkClassification> output, CancellationToken cancellationToken, int talemarkVersion = 2)
     {
         var tokens = Lexer.Tokenize(text, talemarkVersion);
         var previousWasHash = false;
@@ -38,10 +38,10 @@ public static class TalemarkClassifier
             var token = tokens[index];
             if (token.Kind == TokenKind.End)
                 continue;
-            if (token.TalemarkVersion == 2 && token.Kind is TokenKind.String or TokenKind.Error)
+            if (token.Kind is TokenKind.String or TokenKind.Error)
             {
                 var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
-                    cancellationToken: cancellationToken, talemarkVersion: talemarkVersion);
+                    cancellationToken: cancellationToken);
                 if (PlainTextTemplateSyntax.HasSubstitutions(literal))
                 {
                     ClassifyInterpolatedString(token, literal, locate, output, cancellationToken, talemarkVersion);

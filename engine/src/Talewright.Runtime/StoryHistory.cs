@@ -364,11 +364,6 @@ public sealed partial class StoryHistory
         }
 
         var changed = save.StoryVersion != story.Version || save.ContentFingerprint != story.ContentFingerprint;
-        var semanticsChanged = save.TalemarkVersion != story.TalemarkVersion;
-        if (semanticsChanged && (save.ReplayEvidence is null || save.ReplayChoiceIdentities is null))
-        {
-            throw Incompatible(story, save);
-        }
         if (changed && (save.ReplayEvidence is null || save.ReplayChoiceIdentities is null
             || save.ReplayChoiceIdentities.Count != save.Choices.Count || !CanRecordEvidence(story)
             || !IsFingerprint(save.ContentFingerprint) || !IsFingerprint(story.ContentFingerprint)

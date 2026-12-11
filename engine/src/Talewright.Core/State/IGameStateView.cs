@@ -35,53 +35,35 @@ public interface IGameStateView
     int GetStat(EntityId character, StatId stat);
 
     /// <summary>Exact stored value. Version-2 state views must implement this member.</summary>
-    ExactNumber GetExactBaseStat(EntityId character, StatId stat) => World.TalemarkVersion == 1
-        ? GetBaseStat(character, stat)
-        : throw new NotSupportedException("This state view does not expose exact stats.");
+    ExactNumber GetExactBaseStat(EntityId character, StatId stat) => throw new NotSupportedException("This state view does not expose exact stats.");
 
     /// <summary>Exact effective value. Version-2 state views must implement this member.</summary>
-    ExactNumber GetExactStat(EntityId character, StatId stat) => World.TalemarkVersion == 1
-        ? GetStat(character, stat)
-        : throw new NotSupportedException("This state view does not expose exact stats.");
+    ExactNumber GetExactStat(EntityId character, StatId stat) => throw new NotSupportedException("This state view does not expose exact stats.");
 
     /// <summary>Returns the legacy int32 projection of an item quantity.</summary>
     int GetItemCount(EntityId character, ItemId item);
 
     /// <summary>Returns the exact quantity. Version-2 state views must implement this member.</summary>
-    ExactNumber GetExactItemCount(EntityId character, ItemId item) => World.TalemarkVersion == 1
-        ? ExactNumber.FromInteger(GetItemCount(character, item))
-        : throw new NotSupportedException("This state view does not expose exact inventory quantities.");
+    ExactNumber GetExactItemCount(EntityId character, ItemId item) => throw new NotSupportedException("This state view does not expose exact inventory quantities.");
 
     /// <summary>Items with a positive projected count, in insertion order.</summary>
     IEnumerable<KeyValuePair<ItemId, int>> GetInventory(EntityId character);
 
     /// <summary>Items with a positive exact quantity, in insertion order.</summary>
-    IEnumerable<KeyValuePair<ItemId, ExactNumber>> GetExactInventory(EntityId character) => World.TalemarkVersion == 1
-        ? GetInventory(character).Select(item => KeyValuePair.Create(item.Key, ExactNumber.FromInteger(item.Value)))
-        : throw new NotSupportedException("This state view does not expose exact inventory quantities.");
+    IEnumerable<KeyValuePair<ItemId, ExactNumber>> GetExactInventory(EntityId character) => throw new NotSupportedException("This state view does not expose exact inventory quantities.");
 
     /// <summary>Reads the current world-level value of a declared item property.</summary>
-    ItemPropertyValue GetItemDefinitionProperty(ItemId item, string property)
-    {
-        if (World.TalemarkVersion != 1)
-            throw new NotSupportedException("This state view does not expose item definition properties.");
-        if (!World.Items.TryGetValue(item, out var definition))
-            throw new KeyNotFoundException($"Unknown item '{item}'.");
-        return definition.CustomProperties.TryGetValue(property, out var value)
-            ? value
-            : throw new KeyNotFoundException($"Item '{item}' has no declared property '{property}'.");
-    }
+    ItemPropertyValue GetItemDefinitionProperty(ItemId item, string property) =>
+        throw new NotSupportedException("This state view does not expose item definition properties.");
 
     /// <summary>Returns explicitly changed world-level properties for an item.</summary>
     IReadOnlyDictionary<string, ItemPropertyValue> GetItemDefinitionOverrides(ItemId item) =>
-        World.TalemarkVersion == 1
-            ? new Dictionary<string, ItemPropertyValue>()
-            : throw new NotSupportedException("This state view does not expose item definition overrides.");
+        throw new NotSupportedException("This state view does not expose item definition overrides.");
 
     /// <summary>Ordered held groups for a Talemark 2 item; divisible items have one tally.</summary>
     IReadOnlyList<HeldItemGroup> GetItemGroups(EntityId character, ItemId item)
     {
-        if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(item, out var definition))
+        if (!World.Items.TryGetValue(item, out var definition))
             return [];
         var quantity = GetExactItemCount(character, item);
         return quantity > 0 ? [new HeldItemGroup(quantity, definition.CustomProperties, definition.Name)] : [];
@@ -117,9 +99,7 @@ public interface IGameStateView
     int GetVariable(VarId variable);
 
     /// <summary>Returns the exact numeric value. Version-2 state views must implement this member.</summary>
-    ExactNumber GetExactVariable(VarId variable) => World.TalemarkVersion == 1
-        ? ExactNumber.FromInteger(GetVariable(variable))
-        : throw new NotSupportedException("This state view does not expose exact numeric variables.");
+    ExactNumber GetExactVariable(VarId variable) => throw new NotSupportedException("This state view does not expose exact numeric variables.");
 
     string GetTextVariable(VarId variable);
 

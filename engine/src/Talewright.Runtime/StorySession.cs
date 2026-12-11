@@ -136,7 +136,7 @@ public sealed class StorySession : IStorySession
             }
             foreach (var (stat, value) in stats.OrderBy(kv => kv.Key.Value, StringComparer.Ordinal))
             {
-                if (story.TalemarkVersion == 2 && story.World.Ruleset.IsFractionalResource(stat))
+                if (story.World.Ruleset.IsFractionalResource(stat))
                 {
                     var exact = !character.Stats.ContainsKey(stat.Value)
                         && story.Creation.Presets.FirstOrDefault(p => p.Id == character.Preset)?.ExactStats is { } exactStats

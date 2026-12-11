@@ -109,20 +109,6 @@ public sealed class NumericModifierTests
     }
 
     [Fact]
-    public void Talemark_one_rejects_numeric_modifiers_with_a_version_guidance_diagnostic()
-    {
-        var result = Compile(1, "vars: { amount: 0 }",
-            "=== a\n@requires 1#round == 1\n-> END");
-
-        Assert.False(result.Success);
-        var diagnostic = Assert.Single(result.Errors);
-        Assert.Equal("TW2006", diagnostic.Code);
-        Assert.Contains("game.talemark: 2", diagnostic.Message);
-        Assert.Equal(new SourceLocation("main.tale", 2, 12), diagnostic.Location);
-        Assert.Equal(new SourceLocation("main.tale", 2, 18), diagnostic.EndLocation);
-    }
-
-    [Fact]
     public void Nonnumeric_modifier_diagnostic_highlights_the_complete_operator()
     {
         var result = Compile(2, "vars: { amount: 0 }",

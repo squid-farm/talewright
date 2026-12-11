@@ -198,21 +198,19 @@ For prose, `{item:pants#that#capitalize} {item:pants#one-many("is", "are")} expe
 gives "Those pants are expensive." `#a` produces "some pants" or "some armor";
 `#the` always adds "the". Uncountable armor still takes "this armor is".
 The defaults are singular agreement and countable names, independent of inventory
-quantity. In Talemark 1, `~ var:chosen = item:pants` copies name text only.
-In Talemark 2 it remembers the item: `{var:chosen}` still displays its name,
+quantity. `~ var:chosen = item:pants` remembers the item: `{var:chosen}` displays its name,
 while `player has var:chosen` and `take player var:chosen` use the remembered item.
 Use `item:pants:name` when you only want text.
 See the [item-name grammar table](../reference/talemark-syntax.md#item-name-grammar).
-See [remembering an item](../reference/talemark-syntax.md#remember-an-item-talemark-2)
+See [remembering an item](../reference/talemark-syntax.md#remember-an-item)
 for comparisons, counts and crafting.
 
 ### Read and spend item counts
 
-In Talemark 2, declare an item `divisible: true` to hold fractional amounts, for example
+Declare an item `divisible: true` to hold fractional amounts, for example
 `credits: {name: credits, divisible: true}`. Divisibility is independent of name grammar.
 Other items stay whole: each incoming amount is rounded to the nearest whole number, with
-halves away from zero. Talemark 2 is available starting with v0.8.0; see
-[language versions](language-versions.md).
+halves away from zero.
 
 Use `{player:inventory:credits:count}` in prose, arithmetic and conditions to read the
 quantity held by any character. It returns 0 when the character holds none and is

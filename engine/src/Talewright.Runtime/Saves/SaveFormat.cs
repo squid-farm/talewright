@@ -21,7 +21,7 @@ public sealed record SavedGame
     public byte[]? ReplayEvidence { get; init; }
     public IReadOnlyList<byte[]>? ReplayChoiceIdentities { get; init; }
     public SaveContinuation? Continuation { get; init; }
-    public int TalemarkVersion { get; init; } = 1;
+    public int TalemarkVersion { get; init; } = 2;
 }
 
 /// <summary>Reads and writes save files: a short header followed by a zlib-compressed MessagePack array.</summary>
@@ -55,6 +55,9 @@ public static class SaveFormat
 
     internal static byte[] Write(SavedGame save, int maxDecodedBytes)
     {
+        if (save.TalemarkVersion != 2)
+            throw new ArgumentOutOfRangeException(nameof(save), "Only Talemark 2 saves can be written.");
+
         var body = EncodeBody(save);
         if (body.Length > maxDecodedBytes)
         {
@@ -83,13 +86,8 @@ public static class SaveFormat
     /// <summary>Decodes a save. Throws <see cref="InvalidDataException"/> with a player-facing message.</summary>
     public static SavedGame Read(ReadOnlySpan<byte> data) => Read(data, out _);
 
-    internal static SavedGame Read(ReadOnlySpan<byte> data, out bool summaryDamaged)
-    {
-        var body = Decompress(data);
-        var version = data[Magic.Length];
-        return DecodeBody(version < 6 ? StripLegacyFields(body, version == 4 ? 10 : 11) : body,
-            out summaryDamaged, requireVersion: version == 6);
-    }
+    internal static SavedGame Read(ReadOnlySpan<byte> data, out bool summaryDamaged) =>
+        DecodeBody(Decompress(data), out summaryDamaged);
 
     internal static int DecodedBodyLength(ReadOnlySpan<byte> data) => Decompress(data).Length;
 
@@ -99,12 +97,12 @@ public static class SaveFormat
     internal static byte[] EncodeBody(SavePayload payload) =>
         MessagePackSerializer.Serialize(payload, SerializerOptions);
 
-    internal static SavedGame DecodeBody(ReadOnlySpan<byte> body, out bool summaryDamaged, bool requireVersion = false)
+    internal static SavedGame DecodeBody(ReadOnlySpan<byte> body, out bool summaryDamaged)
     {
-        var payload = Deserialize<SavePayload>(body, requireVersion ? ValidateCurrentShape : ValidateShape);
-        if (payload.TalemarkVersion is not (1 or 2))
+        var payload = Deserialize<SavePayload>(body, ValidateShape);
+        if (payload.TalemarkVersion != 2)
         {
-            throw new InvalidDataException(MalformedMessage);
+            throw new InvalidDataException(UnsupportedMessage);
         }
         if (string.IsNullOrEmpty(payload.StoryId))
         {
@@ -299,7 +297,7 @@ public static class SaveFormat
     private static void ValidateShape(ref MessagePackReader reader)
     {
         var count = reader.ReadArrayHeader();
-        if (count > MaxArrayFields)
+        if (count is < 12 or > MaxArrayFields)
         {
             throw new InvalidDataException(MalformedMessage);
         }
@@ -374,16 +372,6 @@ public static class SaveFormat
         {
             throw new InvalidDataException(MalformedMessage);
         }
-    }
-
-    private static void ValidateCurrentShape(ref MessagePackReader reader)
-    {
-        var copy = reader;
-        if (copy.ReadArrayHeader() < 12)
-        {
-            throw new InvalidDataException(MalformedMessage);
-        }
-        ValidateShape(ref reader);
     }
 
     private static void ValidateContinuation(ref MessagePackReader reader, bool hasEvidence)
@@ -538,125 +526,6 @@ public static class SaveFormat
         }
     }
 
-    private static byte[] StripLegacyFields(ReadOnlySpan<byte> body, int retainedFields)
-    {
-        var bytes = body.ToArray();
-        try
-        {
-            var reader = new MessagePackReader(new ReadOnlySequence<byte>(bytes));
-            var fields = reader.ReadArrayHeader();
-            if (fields > MaxArrayFields)
-            {
-                throw new InvalidDataException(MalformedMessage);
-            }
-            if (fields <= retainedFields && retainedFields == 10)
-            {
-                return bytes;
-            }
-
-            var output = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(output);
-            writer.WriteArrayHeader(Math.Min(fields, retainedFields));
-            for (var field = 0; field < fields; field++)
-            {
-                if (field == 10 && retainedFields == 11)
-                {
-                    StripLegacyContinuation(ref reader, ref writer);
-                }
-                else
-                {
-                    var raw = reader.ReadRaw();
-                    if (field < retainedFields) writer.WriteRaw(raw);
-                }
-            }
-
-            static void StripLegacyContinuation(ref MessagePackReader reader, ref MessagePackWriter writer)
-            {
-                var tree = reader;
-                ValidateContinuationTree(ref tree, 0);
-                if (reader.TryReadNil())
-                {
-                    writer.WriteNil();
-                    return;
-                }
-                var fields = reader.ReadArrayHeader();
-                if (fields > MaxArrayFields) throw new InvalidDataException(MalformedMessage);
-                writer.WriteArrayHeader(fields);
-                for (var field = 0; field < fields; field++)
-                {
-                    if (field is 0 or 2) StripLegacyCheckpoint(ref reader, ref writer);
-                    else writer.WriteRaw(reader.ReadRaw());
-                }
-            }
-
-            static void StripLegacyCheckpoint(ref MessagePackReader reader, ref MessagePackWriter writer)
-            {
-                if (reader.TryReadNil())
-                {
-                    writer.WriteNil();
-                    return;
-                }
-                var fields = reader.ReadArrayHeader();
-                if (fields > MaxArrayFields) throw new InvalidDataException(MalformedMessage);
-                writer.WriteArrayHeader(fields);
-                for (var field = 0; field < fields; field++)
-                {
-                    if (field == 2)
-                    {
-                        var characters = reader.ReadArrayHeader();
-                        writer.WriteArrayHeader(characters);
-                        for (var i = 0; i < characters; i++) StripLegacyCharacter(ref reader, ref writer);
-                    }
-                    else if (field is 3 or 4 or 5 or 7) StripLegacyPairs(ref reader, ref writer);
-                    else writer.WriteRaw(reader.ReadRaw());
-                }
-            }
-
-            static void StripLegacyCharacter(ref MessagePackReader reader, ref MessagePackWriter writer)
-            {
-                var fields = reader.ReadArrayHeader();
-                if (fields > MaxArrayFields) throw new InvalidDataException(MalformedMessage);
-                writer.WriteArrayHeader(fields);
-                for (var field = 0; field < fields; field++)
-                {
-                    if (field is 4 or 5) StripLegacyPairs(ref reader, ref writer);
-                    else writer.WriteRaw(reader.ReadRaw());
-                }
-            }
-
-            static void StripLegacyPairs(ref MessagePackReader reader, ref MessagePackWriter writer)
-            {
-                var count = reader.ReadArrayHeader();
-                writer.WriteArrayHeader(count);
-                for (var i = 0; i < count; i++)
-                {
-                    var fields = reader.ReadArrayHeader();
-                    writer.WriteArrayHeader(Math.Min(fields, 2));
-                    for (var field = 0; field < fields; field++)
-                    {
-                        var raw = reader.ReadRaw();
-                        if (field < 2) writer.WriteRaw(raw);
-                    }
-                }
-            }
-            writer.Flush();
-            if (!reader.End)
-            {
-                throw new InvalidDataException(MalformedMessage);
-            }
-            return output.WrittenSpan.ToArray();
-        }
-        catch (InvalidDataException)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is MessagePackSerializationException or EndOfStreamException
-            or InvalidOperationException or ArgumentException or OverflowException)
-        {
-            throw new InvalidDataException(MalformedMessage, ex);
-        }
-    }
-
     private static void ValidateCharacter(ref MessagePackReader reader)
     {
         if (reader.TryReadNil())
@@ -790,7 +659,7 @@ public static class SaveFormat
             throw new InvalidDataException(text.Length > 0 && text[0] == (byte)'{' ? UnsupportedMessage : MalformedMessage);
         }
 
-        if (data.Length <= Magic.Length || data[Magic.Length] is not (4 or 5 or Version))
+        if (data.Length <= Magic.Length || data[Magic.Length] != Version)
         {
             throw new InvalidDataException(data.Length == Magic.Length ? MalformedMessage : UnsupportedMessage);
         }

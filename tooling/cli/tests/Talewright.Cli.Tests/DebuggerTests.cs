@@ -295,7 +295,7 @@ public sealed class DebuggerTests : IDisposable
         field.Enabled = true;
         field.Value = "not an integer";
         model.ApplyEdits();
-        Assert.Contains("32-bit integer", model.Error);
+        Assert.Contains("var:count requires a decimal number", model.Error);
         Assert.Same(frame, session.Current);
         Assert.Empty(session.Commands);
         Assert.True(field.Enabled);
@@ -327,7 +327,7 @@ public sealed class DebuggerTests : IDisposable
         Assert.Contains("Seed", model.Error);
         Assert.Same(original, model.Session);
         model.Seed = "7";
-        var number = model.Numbers[0];
+        var number = model.Numbers.Single(field => field.Label == "faction:guild");
         number.Enabled = true;
         number.Value = "999999999999";
         model.Start();

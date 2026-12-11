@@ -10,7 +10,7 @@ before the next step. Separate `~` lines are separate batches.
 `story.talewright.yaml`:
 
 ```yaml
-game: { id: guild-job, title: A Guild Job, start: job, talemark: 1 }
+game: { id: guild-job, title: A Guild Job, start: job }
 characters:
   player: { first-name: Ada }
 items:
@@ -63,8 +63,8 @@ quantity applies an item's modifiers once, regardless of its size.
 Stat assignments are clamped to the ruleset's minimum/maximum; bare faction references are names,
 so mutate `:standing`, not `faction:guild`.
 
-Flags are boolean; variables are numbers or text. Talemark 1 numbers are integers; Talemark 2
-number variables can keep fractions. The initial declaration fixes a variable's type.
+Flags are boolean; variables can hold numbers, text or item references. Number variables
+retain exact fractions. The initial declaration fixes a variable's type.
 Text allows `=` and case-sensitive `==`/`!=`, not arithmetic, concatenation or implicit conversions.
 Copying a variable copies its current value, not a live reference.
 Effects can introduce flags and variables without YAML declarations, but declare initial values

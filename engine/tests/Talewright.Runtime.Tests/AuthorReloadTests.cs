@@ -584,7 +584,7 @@ public sealed class AuthorReloadTests
         {
             Assert.DoesNotContain(candidate.Events, gameEvent => gameEvent is FlagChanged changed
                 && changed.Flag == new FlagId("ready"));
-            Assert.Contains(candidate.Events, gameEvent => gameEvent is VariableChanged changed
+            Assert.Contains(candidate.Events, gameEvent => gameEvent is ExactVariableChanged changed
                 && changed.Variable == new VarId("count"));
         }
         if (change == "removed-item")
@@ -712,7 +712,6 @@ public sealed class AuthorReloadTests
     [InlineData("removed-character")]
     [InlineData("removed-item")]
     [InlineData("divisible")]
-    [InlineData("version-1")]
     [InlineData("removed-property")]
     [InlineData("retyped-property")]
     [InlineData("unchanged")]
@@ -724,7 +723,6 @@ public sealed class AuthorReloadTests
             characters: {player: {first-name: Tester}, guide: {first-name: Guide}}
             items: {sword: {sharpness: 5}, shield: {durability: 10}}
             """;
-        var version = change == "version-1" ? 1 : 2;
         var guide = change == "removed-character" ? "" : "guide: {first-name: Guide}";
         var sword = change switch
         {
@@ -735,7 +733,7 @@ public sealed class AuthorReloadTests
             _ => "sword: {sharpness: 5}",
         };
         var candidateManifest = $$"""
-            game: {id: reload, title: Reload, start: start, talemark: {{version}}}
+            game: {id: reload, title: Reload, start: start}
             characters:
               player: {first-name: Tester}
               {{guide}}
@@ -758,7 +756,7 @@ public sealed class AuthorReloadTests
         setup.Validate(candidate);
         Assert.Equal(change is "unchanged" or "divisible",
             setup.ItemGroups.Any(value => value.Item == new ItemId("sword")));
-        Assert.Equal(version == 2, setup.ItemGroups.Any(value => value.Item == new ItemId("shield")));
+        Assert.Contains(setup.ItemGroups, value => value.Item == new ItemId("shield"));
     }
 
     [Fact]
@@ -799,7 +797,7 @@ public sealed class AuthorReloadTests
         Assert.True(historyChanged);
         Assert.Equal(new SceneId("current"), candidate.Current.Scene);
         Assert.DoesNotContain(candidate.Setup.Stats, stat => stat.Stat == new StatId("hp"));
-        Assert.DoesNotContain(candidate.Events, gameEvent => gameEvent is StatChanged changed
+        Assert.DoesNotContain(candidate.Events, gameEvent => gameEvent is ExactStatChanged changed
             && changed.Stat == new StatId("hp"));
         Assert.Equal(candidate.Events, candidate.Checkpoint!.Reenter().Events);
     }
@@ -935,12 +933,11 @@ public sealed class AuthorReloadTests
             return text;
         }));
         var options = new CompilerOptions { Modifiers = modifiers };
-        var yaml = Yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
-        var original = Compile(Tale, yaml, options);
+        var original = Compile(Tale, Yaml, options);
         var session = AuthorSession.Create(original, new("start"), seed: 42);
         session.Reload(original);
         var candidate = Compile(Tale.Replace("Old passage.",
-            """~ var:label = "{player:first-name#upper}" """), yaml, options);
+            """~ var:label = "{player:first-name#upper}" """), Yaml, options);
         var error = Assert.Throws<AuthorReloadException>(() => session.Reload(candidate));
         Assert.Contains("custom text modifiers", error.Message);
         Assert.Equal(0, calls);
@@ -949,13 +946,12 @@ public sealed class AuthorReloadTests
     [Fact]
     public void Interpolated_expression_reloads_preserve_replayed_state()
     {
-        var yaml = Yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
         var tale = Tale.Replace("~ set flag:ready",
             "~ set flag:ready\n~ var:label = \"Count: {var:count}\"");
-        var session = AuthorSession.Create(Compile(tale, yaml), new("start"), seed: 42);
+        var session = AuthorSession.Create(Compile(tale, Yaml), new("start"), seed: 42);
         session.Choose("c0");
         var before = session.State.GetTextVariable(new("label"));
-        var updated = session.Reload(Compile(tale.Replace("Old passage.", "Updated."), yaml));
+        var updated = session.Reload(Compile(tale.Replace("Old passage.", "Updated."), Yaml));
         Assert.Equal(before, updated.State.GetTextVariable(new("label")));
         Assert.Contains("Updated.", updated.Current.Document.ToPlainText());
     }

@@ -92,7 +92,7 @@ public sealed class StoryCondition
     /// <summary>Distinct state references in first-use order across the condition parts.</summary>
     public IReadOnlyList<StoryStateRead> Reads { get; }
 
-    internal static StoryCondition FromExpressions(IEnumerable<Expr> expressions, int talemarkVersion = 1)
+    internal static StoryCondition FromExpressions(IEnumerable<Expr> expressions, int talemarkVersion = 2)
     {
         var parts = expressions.ToArray();
         if (parts.Any(expression => expression.Type != ExprType.Bool))

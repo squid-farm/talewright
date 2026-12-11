@@ -81,11 +81,11 @@ public sealed class PlayerDiagnosticsTests
     public void Informational_compiler_diagnostics_are_not_reported_as_warnings_or_errors()
     {
         var diagnostics = new PlayerDiagnostics();
-        diagnostics.RecordCompiler(new Diagnostic(DiagnosticSeverity.Information, "TW4008",
-            "game.talemark is not set.", SourceLocation.None));
+        diagnostics.RecordCompiler(new Diagnostic(DiagnosticSeverity.Information, "TEST-INFO",
+            "Compiler information.", SourceLocation.None));
 
         Assert.Contains("Recent warnings and errors: 0", diagnostics.CreateReport());
-        Assert.DoesNotContain("TW4008", diagnostics.CreateReport());
+        Assert.DoesNotContain("TEST-INFO", diagnostics.CreateReport());
     }
 
     [Fact]

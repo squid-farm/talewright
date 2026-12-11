@@ -1408,7 +1408,7 @@ public class CompilerTests
             $"pronouns: {{ subject: xe, object: xem, possessive-pronoun: {{ determiner: xyr, independent: xyrs }}, reflexive: xemself, agreement: {agreement} }}");
         var story = Ok("""
             === a
-            {player:pronoun#one-many("author's singular, {form} (#one-many)", "author's plural, {form} (#one-many)")}
+            {player:pronoun#one-many("author's singular, \{form\} (#one-many)", "author's plural, \{form\} (#one-many)")}
             -> END
             """, yaml);
         Assert.Equal(expected, Render(story, story.GetScene(new SceneId("a"))));
@@ -1590,7 +1590,7 @@ public class CompilerTests
     [Theory]
     [InlineData("\"hash # stays\"", "hash # stays")]
     [InlineData("(\"hash # stays\")#capitalize", "Hash # stays")]
-    [InlineData("((\"#object: (literal), {braces}\"))#upper", "#OBJECT: (LITERAL), {BRACES}")]
+    [InlineData("((\"#object: (literal), \\{braces\\}\"))#upper", "#OBJECT: (LITERAL), {BRACES}")]
     public void Quoted_hash_is_literal_until_the_actual_modifier_boundary(string expression, string expected)
     {
         var story = Ok("=== a\n{" + expression + "}\n{if \"#\" == \"#\"}matched{/if}\n-> END");

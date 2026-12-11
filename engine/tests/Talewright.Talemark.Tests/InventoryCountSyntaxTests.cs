@@ -152,15 +152,17 @@ public sealed class InventoryCountSyntaxTests
     }
 
     [Fact]
-    public void Assigning_to_an_inventory_item_name_in_talemark_1_reports_unsupported_held_property()
+    public void Assigning_to_an_inventory_item_name_uses_the_held_property()
     {
         const string reference = "player:inventory:invitation:name";
         var result = Compile($"=== start\n~ {reference} = \"Other\"\n-> END");
 
-        var diagnostic = Assert.Single(result.Errors);
-        Assert.Equal(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess, diagnostic.Code);
-        Assert.Contains("Talemark 2", diagnostic.Message);
-        AssertRange(diagnostic, $"~ {reference} = \"Other\"", "name");
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var effect = Assert.IsType<ChangeItemProperty>(Assert.Single(
+            Assert.Single(result.Story!.Scenes[0].Steps.OfType<EffectStep>()).Effects));
+        Assert.Equal(EntityId.Player, effect.Character);
+        Assert.Equal(new ItemId("invitation"), effect.Item);
+        Assert.Equal("name", effect.Property);
     }
 
     private static void AssertRange(Diagnostic diagnostic, string line, string text)

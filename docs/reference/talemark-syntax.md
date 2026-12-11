@@ -197,8 +197,7 @@ triggers:
 
 Items may declare additional flat custom properties alongside engine settings such as `name` and
 `modifiers`. Custom property values are booleans, numbers or text scalars; lists, mappings, null
-and empty values are invalid. Talemark 1 requires whole-number values, while Talemark 2 retains
-exact decimals. Quoted YAML scalars are text, including numeric- or boolean-looking values.
+and empty values are invalid. Numeric properties retain exact decimals. Quoted YAML scalars are text, including numeric- or boolean-looking values.
 
 Set `stowable: false` to hide an owned item from the character sheet's inventory list. It defaults
 to `true` and affects display only: counts, `has`, `give`, `take`, and held-item modifiers still
@@ -222,13 +221,12 @@ built-in d20-style stats and levelling. A `ruleset` mapping without `base`
 declares only its own `stats` on top of `none`. An unknown ruleset name is an
 error (TW4004) that lists the available rulesets.
 
-In Talemark 2, `resource` stats retain exact fractional values, including their bounds,
+`resource` stats retain exact fractional values, including their bounds,
 starting values and held-item modifiers. For example, `~ player:hp -= 7 * (1 - .25)`
 reduces 20 HP to 14.75. Other stat changes round each incoming amount to the nearest
 whole number, with halves away from zero; the ruleset's level stat stays whole even if
 declared as a resource. A resource used in a check is rounded only
 for that check. Character creation's selectable stat lists remain whole numbers.
-Talemark 1 retains its integer behavior.
 
 Repeated multiplication of a resource keeps exact fractions. For example, a recurring
 `~ player:hp *= .99` removes 1% of the current HP each turn, and can grow increasingly
@@ -629,7 +627,7 @@ Text wraps to fit the player, with tabs at four-space stops.
 | `faction:<id>:tier`                                                                         | Standing tier name (`friendly`, …)        |
 | `faction:<id>:name`, `item:<id>`, `item:<id>:name`                                         | Display names                             |
 | `item:<id>:<property>`                                                                      | A declared custom item property           |
-| `character:inventory:item`, `character:inventory:item:name`                               | Front held group's display name in Talemark 2; declared name when unheld |
+| `character:inventory:item`, `character:inventory:item:name`                               | Front held group's display name; declared name when unheld |
 | `character:inventory:item:<property>`                                                     | A declared property on the front held copy |
 | `var:<id>`, `flag:<id>`                                                                     | Story variables / flags                   |
 
@@ -638,9 +636,9 @@ Every property separator is `:`. For example, use `faction:explorers-guild:stand
 references show the faction name; use `:standing` for a number and `:tier` for a reputation tier.
 `faction:<id>:name` and `item:<id>:name` are explicit display-name forms.
 `character:inventory:<item>` and `character:inventory:<item>:name` are equivalent item-name
-references. In Talemark 2 they read the held display name, falling back to the declared item name
+references. They read the held display name, falling back to the declared item name
 when unheld. A divisible item has one held tally; a non-divisible item reads its front group.
-Talemark 1 always reads the declared name. The item definition's
+The item definition's
 `name-agreement` and `uncountable` settings still control item grammar. After a character ID,
 `inventory` is reserved for this namespace rather than a character property. The bare
 `character:inventory` namespace has no printable value. `item:<id>` and `item:<id>:name` always
@@ -649,8 +647,8 @@ For these terms, see the [glossary](glossary.md).
 
 Any character id can replace `player`.
 
-`item:<id>:<property>` reads the current value of a declared custom item property. In Talemark 2,
-you can change this world-level value without holding the item. Talemark 1 properties are read-only.
+`item:<id>:<property>` reads the current value of a declared custom item property. You can
+change this world-level value without holding the item.
 Engine item settings keep their existing meanings and are not custom properties.
 
 | Text manipulator    | Effect                                                                                       |
@@ -663,7 +661,7 @@ Engine item settings keep their existing meanings and are not custom properties.
 | `#this` / `#that`   | Prefix with `this`/`that`, or `these`/`those` for plural agreement                               |
 | `#bold` / `#italic` | Apply bold or italic formatting to the value                                                  |
 
-**Numeric modifiers (Talemark 2).** Apply `#round`, `#round-up` or `#round-down` to an exact
+**Numeric modifiers.** Apply `#round`, `#round-up` or `#round-down` to an exact
 numeric expression. Each returns a whole-number-valued **number**, so the result remains usable
 in arithmetic, comparisons, conditions, assignments and substitutions:
 
@@ -679,8 +677,6 @@ in arithmetic, comparisons, conditions, assignments and substitutions:
 displayed decimal, have no int32 result limit, and chain from left to right. Parenthesize a
 compound expression before applying a modifier. These operations only return a value: displaying
 or evaluating one does not change the source variable; an explicit assignment stores the result.
-They are available only in Talemark 2. Talemark 1 keeps its existing integer expression behavior
-and reports an error if one of these modifiers is used.
 
 `#bold` and `#italic` produce formatted text without changing its characters. They may follow
 text manipulators, and may be chained with each other; text manipulators cannot follow them. Use
@@ -735,7 +731,7 @@ counts, stats, number variables and arithmetic:
 {var:coins - 1#one-many("coin remains", "coins remain")}.
 ```
 
-Version 1 numbers are integers; version 2 compares exact decimal values. On a pronoun reference, selection reads
+On a pronoun reference, selection reads
 the character's effective pronouns at render time, including the player's
 character-creation choice. Built-in `she`, `he` and `it` select the first string;
 `they` selects the second, including singular they. Custom sets use their required
@@ -762,7 +758,7 @@ This adds no general multi-argument manipulator support or grammar inference.
 
 ### Divisible items
 
-Talemark 2 can retain fractional inventory quantities for items marked `divisible: true`.
+Items marked `divisible: true` retain fractional inventory quantities.
 This is independent of `uncountable` and name agreement. Items default to indivisible,
 including shorthand declarations.
 
@@ -784,9 +780,7 @@ The player has exactly `10.9` credits left. Starting quantities and `give`/`take
 amounts for ordinary items round to the nearest whole number, halves away from zero,
 before inventory rules apply. Omitted quantities are one; nonpositive changes have no
 effect, and taking more than is held removes only what is held. A positive fractional
-holding applies its modifiers once. Talemark 1 retains its integer behavior.
-Talemark 2 is available starting with v0.8.0; see
-[language versions](../guide/language-versions.md).
+holding applies its modifiers once.
 
 ### Item-name grammar
 
@@ -826,9 +820,8 @@ The original item reference retains its grammar throughout a manipulator chain:
 `{item:pants#upper#one-many("is", "are")}` still gives "are". Inventory quantity
 does not matter to an item-name reference: one unit of pants remains plural;
 five swords do not change the singular displayed name. Use an inventory count
-reference when wording should depend on quantity. In Talemark 1, assigning
-`~ var:word = item:pants` copies only the text "pants". In Talemark 2, it stores
-an item reference and `{var:word}` still displays "pants". Variable substitutions
+reference when wording should depend on quantity. Assigning `~ var:word = item:pants`
+stores an item reference and `{var:word}` displays "pants". Variable substitutions
 keep their existing text manipulator behavior: `{var:word#that}` gives "that pants",
 and `#one-many` on the variable is invalid. Use `{item:pants}` for item-name grammar.
 
@@ -837,7 +830,7 @@ or add pair/suit/unit wording. Author exceptional phrasing directly; `#a` retain
 the existing a/an rules, not a pronunciation dictionary. These helpers take no
 arguments; only `#one-many` accepts its exact two quoted strings.
 
-### Remember an item (Talemark 2)
+### Remember an item
 
 Assign an item to a variable, then use that variable in another scene:
 
@@ -856,7 +849,7 @@ The ore glows.
 {/if}
 ```
 
-In Talemark 2, a variable first assigned `item:<id>` holds that item, not its name
+A variable first assigned `item:<id>` holds that item, not its name
 text. Copy it with `~ var:remembered = var:first`. `{var:first}` displays its
 name; `player:inventory:var:first:count` reads the held quantity. `give` and
 `take` accept it wherever an item ID normally goes. Compare it with a bare item
@@ -896,7 +889,7 @@ when none is held; giving through a valid group reference grants the item's
 declared values, not the group's changed values.
 Changes through a variable holding nothing or an item without the property do nothing.
 
-Initialize an item variable before the first scene in Talemark 2:
+Initialize an item variable before the first scene:
 
 ```yaml
 vars:
@@ -908,8 +901,7 @@ The item must be declared under `items`. The unquoted reference initializes an
 item variable; the quoted value is ordinary text. Item variables support `=`
 only, not arithmetic or numeric assignment. Their manifest initializer or first
 assignment determines their type. For a text copy instead, write `~ var:word = item:pants:name`.
-Talemark 1 continues copying name text for `item:pants` too. Saves preserve item
-variables without any save-format change.
+Saves preserve item variables.
 
 ### Custom item properties
 
@@ -929,7 +921,7 @@ Read them in any expression context that accepts their type: `{item:rope:weight}
 conditions as appropriate. Engine keys such as `name`, `name-agreement`, `uncountable`, `divisible`, `stowable`, and
 `modifiers` retain their engine behavior and cannot be read as custom properties.
 
-In Talemark 2, change a definition's declared custom properties even when nobody holds the item:
+Change a definition's declared custom properties even when nobody holds the item:
 
 ```tale
 ~ item:rope:weight += 1
@@ -944,7 +936,7 @@ Item names and engine keys remain read-only.
 
 ### Changing a held item property
 
-Talemark 2 can read or change a declared custom property on a held item, or change its display
+You can read or change a declared custom property on a held item, or change its display
 name:
 
 ```tale
@@ -979,13 +971,11 @@ the front group's value for a non-divisible item). When unheld, custom-property 
 current definition value, name reads use the declared name, and a change is a no-op.
 `item:<id>:name` stays read-only and always reads the declaration.
 
-This syntax is available only in Talemark 2. The existing `:count` suffix still means inventory
-quantity. On a character-sheet inventory, Talemark 2 shows each distinct non-divisible held group
+`:count` still means inventory quantity. The character sheet shows each distinct non-divisible held group
 on its own line, using the group's display name and adding a quantity for counts other than one.
 Divisible items remain one line per item, using the tally's held name and fractional quantity.
-Talemark 1 also remains one line per item. Other custom property keys must be declared on the item.
-Unknown keys report TW2001, incompatible value types and `+=`/`-=` on text names report TW2003,
-and Talemark 1 held-property or name assignments report TW2008.
+Other custom property keys must be declared on the item. Unknown keys report TW2001.
+Incompatible value types and `+=`/`-=` on text names report TW2003.
 
 ### Images
 
@@ -1085,13 +1075,13 @@ The Markdown `![alt](path)` form is not supported and reports TW1015.
 ```
 or / and / not            boolean logic
 == != < <= > >=           comparison
-+ - * /                   arithmetic (version 1: integers; version 2: exact numbers)
++ - * /                   exact arithmetic
 player has rope           inventory check (any character id)
 player has rope 2         at least 2 ropes (or use a numeric expression)
 player:inventory:rope:count
                           quantity of rope held by a character; 0 if not held
 player:inventory:sword:sharpness
-                          front held copy's property, or the declared value if not held (Talemark 2)
+                          front held copy's property, or the current definition value if not held
 player visited temple.hall
                           whether the player has entered the scene
 temple.hall:player:visits  number of times the player has entered the scene
@@ -1102,8 +1092,7 @@ hostile … allied          reputation tier names (compare with faction:<id>:tie
 ```
 
 Types are checked at compile time (number, bool, text, tier).
-Version 1 uses integer literals and arithmetic. Version 2 additionally accepts
-decimal literals such as `.25` and `0.25`; numeric variables may use decimal
+Use decimal literals such as `.25` and `0.25`; numeric variables may use decimal
 initial values, including exponent notation such as `1e2` with exponents from
 `-1000` through `1000`, and remain exact through arithmetic and comparisons. For
 example:
@@ -1119,8 +1108,7 @@ vars:
 {if var:amount == 1 / 4}The values are equal.{/if}
 ```
 
-Talemark 2 is available starting with v0.8.0; see the
-[language-version guide](../guide/language-versions.md) before updating an existing story.
+See the [language-version guide](../guide/language-versions.md) for help updating a Talemark 1 story.
 Only player visits are tracked. Scene visit counts are numeric, including for hubs; `scene` refers
 to the scene that owns the expression, even when that expression is evaluated in a hub offer.
 `<scene-id>:player:visits` refers to a named scene. Manifest triggers and character-sheet rules have
@@ -1129,7 +1117,7 @@ Inventory counts are numeric, read-only references for any declared character an
 not held has a count of `0`; use `give` or `take` effects to change inventory.
 `player has rope` checks for any positive quantity. `player has rope 2` checks for at least 2;
 the amount can be an expression such as `var:price / 2`. A supplied zero checks whether the
-count is at least zero, not whether anything is held. In Talemark 2, divisible items and amounts
+count is at least zero, not whether anything is held. Divisible items and amounts
 are compared exactly, without rounding. Item variables can be used in place of the item ID.
 Choice history is replay input, not directly queryable in Talemark. There is no general choice or
 event-history query syntax; use flags or variables to track other authored history.
@@ -1187,8 +1175,7 @@ That order does not depend on filesystem enumeration or the reader's choices.
 Later incompatible assignments are errors, not type changes.
 
 Types can flow through forward references and assignment chains. Arithmetic and
-compound assignments require numbers; version 1 keeps integer arithmetic, while
-version 2 supports exact decimals. When a chain has no resolvable type (for
+compound assignments require numbers. When a chain has no resolvable type (for
 example, two variables only assigned from each other), the compiler reports
 TW2007: add an explicit manifest initial value to establish the type.
 
@@ -1204,17 +1191,16 @@ Talemark expression strings decode `\"` and `\\` exactly once:
 
 The first two values contain ordinary quotes and a single backslash. In the interpolated examples,
 the substitutions are evaluated when the expression is evaluated; `#one-many` chooses its first
-argument only for the value 1. Use `\{` and `\}` for literal braces inside a Talemark 2 expression
-string or `#one-many` argument. A Talemark 2 quoted string with no substitutions remains a
+argument only for the value 1. Use `\{` and `\}` for literal braces inside an expression
+string or `#one-many` argument. A quoted string with no substitutions remains a
 literal `Text` value. These interpolations produce plain text: `#bold`, `#italic` and
 `{image(...)}` are compile errors inside them. Other escapes such as `\n` are errors; this does not
 change YAML quoting or ordinary dialogue. Image paths do not interpolate. See the
 [operator registry](talemark-operators.md#reader-text-quotes-and-escapes) and runnable
 [TextVariables example](../../examples/TextVariables).
 
-In Talemark 2, `#one-many` arguments can also contain plain-text substitutions:
-`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Talemark 1 expression
-strings and `#one-many` arguments remain literal.
+`#one-many` arguments can also contain plain-text substitutions:
+`{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`.
 
 Separate effects with `;` on a `~` line or inside a choice/outcome's `{ }`.
 Triggers and leveling settle after the whole batch, before the next line. For example,

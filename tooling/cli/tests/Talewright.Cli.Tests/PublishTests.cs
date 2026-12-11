@@ -28,7 +28,7 @@ public sealed class PublishTests : IDisposable
     public PublishTests()
     {
         Directory.CreateDirectory(Path.Combine(Story, "chapters"));
-        var manifest = new ManifestFaker("publish", "Publish", "a") { Talemark = 1 };
+        var manifest = new ManifestFaker("publish", "Publish", "a") { Talemark = 2 };
         manifest.Character("player", "Tester");
         File.WriteAllText(Path.Combine(Story, "story.talewright.yaml"), manifest.Build(trailingNewline: true));
         File.WriteAllText(Path.Combine(Story, "chapters", "main.tale"), string.Join('\n',
@@ -161,11 +161,11 @@ public sealed class PublishTests : IDisposable
     }
 
     [Fact]
-    public void Missing_talemark_version_is_information_and_does_not_fail_publication()
+    public void Omitted_talemark_version_does_not_fail_publication()
     {
         var manifestPath = Path.Combine(Story, "story.talewright.yaml");
         File.WriteAllText(manifestPath,
-            File.ReadAllText(manifestPath).Replace("  talemark: 1\n", "", StringComparison.Ordinal));
+            File.ReadAllText(manifestPath).Replace("  talemark: 2\n", "", StringComparison.Ordinal));
 
         var result = Run("-a", "--target", "web");
 

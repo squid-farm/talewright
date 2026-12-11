@@ -542,7 +542,7 @@ public sealed class AuthorReloadTests : IDisposable
         Assert.Same(session, model.Session);
         Assert.Same(flag, Assert.Single(model.Flags));
         Assert.True(flag.Enabled);
-        Assert.Contains("32-bit integer", model.Error);
+        Assert.Contains("var:count requires a decimal number", model.Error);
     }
 
     [Fact]

@@ -7,6 +7,5 @@ characters:
 vars:
   boolean: true
   nothing: null
-  fraction: 1.5
   list: []
   mapping: {}

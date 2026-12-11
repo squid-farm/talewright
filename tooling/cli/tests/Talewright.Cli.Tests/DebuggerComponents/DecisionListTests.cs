@@ -102,7 +102,7 @@ public sealed class DecisionListTests : BunitContext
 
         Assert.Equal(
         [
-            "VariableChanged { Variable = count, OldValue = 0, NewValue = 1 }",
+            "ExactVariableChanged { Variable = count, OldValue = 0, NewValue = 1 }",
             "TriggerFired { TriggerId = counted }",
             "FlagChanged { Flag = ready, Value = True }",
         ], Events(Decision(list, "EntryEffect cave step:9:1")));

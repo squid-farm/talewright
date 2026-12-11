@@ -454,7 +454,7 @@ public sealed class StoryCompatibilityTests
     public void Initial_evidence_has_a_frozen_encoding()
     {
         var history = new StoryHistory(TestStories.Linear.Compile(), 42);
-        Assert.Equal("04F5D8BB2AD36D3D0A7873A7CDB25D725E0410DE1012E0EBE5E4C17B15224D7EFE",
+        Assert.Equal("041B0042AD7BEA6CBAD8594E2E2DB3977F70F54D8309B7447584631DB10A36D535",
             Convert.ToHexString(SaveFormat.Read(history.Save()).ReplayEvidence!));
     }
 
@@ -467,7 +467,7 @@ public sealed class StoryCompatibilityTests
         history.Back();
 
         var evidence = Convert.ToHexString(SaveFormat.Read(history.Save()).ReplayEvidence!);
-        Assert.Equal("04C27605FEB49677834E3A4790C93A8E6F039A20C91F1B185977DB57995BDCBBF2", evidence);
+        Assert.Equal("041F7C2AD38EA2D47637C67FA45554C996EA348CCAC6FF443BFFE11F2900ECE2B0", evidence);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ public class StoryHistoryTests
 
     private static ManifestFaker BuildManifest(bool declareVariables = false, bool? undo = null,
         bool saveTrigger = false, bool multipleSavingTriggers = false, bool repeatedSavingTrigger = false,
-        int talemarkVersion = 1)
+        int talemarkVersion = 2)
     {
         var manifest = new ManifestFaker("history", "History", "a")
         {
@@ -135,15 +135,13 @@ public class StoryHistoryTests
     }
 
     [Theory]
-    [InlineData(1, "0", false)]
-    [InlineData(1, "1", false)]
-    [InlineData(2, "0", false)]
-    [InlineData(2, "1", false)]
-    [InlineData(2, ".25", true)]
-    public void Non_stowable_ownership_and_modifiers_survive_play_and_saves(int version, string startingCount, bool divisible)
+    [InlineData("0", false)]
+    [InlineData("1", false)]
+    [InlineData(".25", true)]
+    public void Non_stowable_ownership_and_modifiers_survive_play_and_saves(string startingCount, bool divisible)
     {
         StoryDefinition Story(bool stowable) => Compile($$"""
-            game: { id: ship-story, title: Ship, talemark: {{version}}, start: a, ruleset: rpg }
+            game: { id: ship-story, title: Ship, start: a, ruleset: rpg }
             items: { ship: { name: Ebon Hawk, stowable: {{stowable.ToString().ToLowerInvariant()}}, divisible: {{divisible.ToString().ToLowerInvariant()}}, modifiers: { hp: 2 } } }
             characters:
               player: { first-name: Alex, stats: { hp: 10 }, inventory: { ship: {{startingCount}} } }
@@ -326,52 +324,6 @@ public class StoryHistoryTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Numeric_version_change_continues_from_checkpoint_even_with_unchanged_fingerprint(bool sameFingerprint)
-    {
-        const string yaml = """
-            game: { id: arithmetic-save, title: Arithmetic, talemark: 1, start: a }
-            vars: { amount: 0 }
-            characters: { player: { first-name: Tester } }
-            """;
-        const string tale = """
-            === a
-            ~ var:amount = 1 / 3
-            * [Next] -> b
-            === b
-            ~ var:amount += 1
-            * [Next] -> c
-            === c
-            * [Again] -> c
-            """;
-        // Simulate the future omission-default change: identical source fingerprints but different compiled semantics.
-        var oldYaml = sameFingerprint ? yaml.Replace("talemark: 1, ", "", StringComparison.Ordinal) : yaml;
-        var oldStory = Compile(oldYaml, tale);
-        var newStory = Compile(yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal), tale);
-        if (sameFingerprint)
-            newStory = WithFingerprint(newStory, oldStory.ContentFingerprint);
-        var history = new StoryHistory(oldStory, 42);
-        history.Choose("c0");
-        history.Choose("c0");
-        history.Back();
-        var bytes = history.Save();
-        var copy = bytes.ToArray();
-
-        var restored = StoryHistory.Restore(newStory, bytes);
-        Assert.NotNull(restored.Continuation);
-        Assert.True(restored.Continuation.RedoDiscarded);
-        Assert.False(restored.CanBack);
-        Assert.False(restored.CanForward);
-        Assert.Equal(ExactNumber.One, restored.State.GetExactVariable(new("amount")));
-        Assert.Equal(history.Transcript.Count, restored.Transcript.Count);
-        Assert.Equal(copy, bytes);
-        var reloaded = StoryHistory.Restore(newStory, restored.Save());
-        Assert.Equal(ExactNumber.One, reloaded.State.GetExactVariable(new("amount")));
-        Assert.Equal(restored.Transcript.Count, reloaded.Transcript.Count);
-    }
-
-    [Theory]
     [InlineData("1/0")]
     [InlineData("2/6")]
     [InlineData("1e99999")]
@@ -397,27 +349,6 @@ public class StoryHistoryTests
     }
 
     [Fact]
-    public void Fractional_checkpoint_cannot_be_rounded_into_version_one()
-    {
-        const string yaml = """
-            game: { id: exact-downgrade, title: Exact, talemark: 2, start: a }
-            vars: { amount: 0 }
-            characters: { player: { first-name: Tester } }
-            """;
-        const string tale = "=== a\n~ var:amount = 1 / 3\n* [Next] -> b\n=== b\n* [Again] -> b";
-        var story = Compile(yaml, tale);
-        var history = new StoryHistory(story, 42);
-        history.Choose("c0");
-        var bytes = history.Save();
-        var copy = bytes.ToArray();
-        var older = Compile(yaml.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal), tale);
-
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(older, bytes));
-        Assert.Equal(copy, bytes);
-        Assert.Equal(ExactNumber.FromFraction(1, 3), history.State.GetExactVariable(new("amount")));
-    }
-
-    [Fact]
     public void Checkpoint_preserves_values_beyond_int32()
     {
         var story = Compile("""
@@ -438,45 +369,6 @@ public class StoryHistoryTests
         var expected = ExactNumber.Parse("100000000000000000000/3");
         Assert.Equal(expected, restored.State.GetExactVariable(new("amount")));
         Assert.Equal(expected, restored.State.GetExactItemCount(EntityId.Player, new("coin")));
-    }
-
-    [Theory]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    public void Replay_only_migration_requires_matching_original_source_and_evidence(byte format)
-    {
-        const string yaml = "game: { id: old-replay, title: Replay, talemark: 1, start: a }\nvars: { amount: 0 }\ncharacters: { player: { first-name: Tester } }";
-        const string tale = "=== a\n~ var:amount = 1 / 3\n* [Next] -> b\n=== b\n* [Again] -> b";
-        var original = Compile(yaml, tale);
-        var updated = Compile(yaml.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal), tale);
-        var history = new StoryHistory(original, 42);
-        history.Choose("c0");
-        var replay = SaveFormat.Read(history.Save()) with { Continuation = null };
-        var bytes = SaveFormat.Write(replay);
-        bytes[4] = format;
-        var copy = bytes.ToArray();
-
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(updated, bytes));
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(updated, bytes, updated));
-        var changedOriginal = Compile(yaml, tale.Replace("=== a\n", "=== a\nChanged source.\n", StringComparison.Ordinal));
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(updated, bytes, changedOriginal));
-        var evidence = replay.ReplayEvidence!.ToArray();
-        evidence[^1] ^= 1;
-        var damaged = SaveFormat.Write(replay with { ReplayEvidence = evidence });
-        damaged[4] = format;
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(updated, damaged, original));
-        var identities = replay.ReplayChoiceIdentities!.Select(identity => identity.ToArray()).ToArray();
-        identities[0][0] ^= 1;
-        var wrongChoice = SaveFormat.Write(replay with { ReplayChoiceIdentities = identities });
-        wrongChoice[4] = format;
-        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(updated, wrongChoice, original));
-        var restored = StoryHistory.Restore(updated, bytes, original);
-        Assert.NotNull(restored.Continuation);
-        Assert.Equal(ExactNumber.Zero, restored.State.GetExactVariable(new("amount")));
-        Assert.Equal(history.Transcript.Count, restored.Transcript.Count);
-        Assert.Equal(copy, bytes);
-        Assert.Equal(ExactNumber.Zero, StoryHistory.Restore(updated, restored.Save()).State.GetExactVariable(new("amount")));
     }
 
     private static StoryDefinition WithFingerprint(StoryDefinition story, string? fingerprint) => new()
@@ -1417,6 +1309,9 @@ public class StoryHistoryTests
 
     [Theory]
     [InlineData("format-old", "unsupported format")]
+    [InlineData("format-4", "unsupported format")]
+    [InlineData("format-5", "unsupported format")]
+    [InlineData("talemark-1", "unsupported format")]
     [InlineData("format-new", "unsupported format")]
     [InlineData("json", "unsupported format")]
     [InlineData("story-id", "different story")]
@@ -1432,6 +1327,9 @@ public class StoryHistoryTests
         var invalid = damage switch
         {
             "format-old" => [.. before[..4], 2, .. before[5..]],
+            "format-4" => [.. before[..4], 4, .. before[5..]],
+            "format-5" => [.. before[..4], 5, .. before[5..]],
+            "talemark-1" => SaveFormat.Pack(SaveFormat.EncodeBody(SaveFormat.Read(before) with { TalemarkVersion = 1 })),
             "format-new" => [.. before[..4], 99, .. before[5..]],
             "json" => """{"formatVersion":2,"storyId":"history"}"""u8.ToArray(),
             "story-id" => Mutate(before, save => save with { StoryId = "other" }),
@@ -1445,9 +1343,11 @@ public class StoryHistoryTests
             _ => throw new ArgumentOutOfRangeException(nameof(damage)),
         };
 
+        var originalBytes = invalid.ToArray();
         var error = Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(history.Story, invalid));
 
         Assert.Contains(message, error.Message);
+        Assert.Equal(originalBytes, invalid);
         Assert.Equal(before, history.Save());
     }
 

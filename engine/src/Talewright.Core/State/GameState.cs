@@ -49,7 +49,7 @@ public sealed class GameState : IGameStateView
             var cs = new CharacterState();
             foreach (var stat in world.Ruleset.Stats)
             {
-                var resource = world.TalemarkVersion == 2 && world.Ruleset.IsFractionalResource(stat.Id);
+                var resource = world.Ruleset.IsFractionalResource(stat.Id);
                 if (resource)
                 {
                     var initial = character.ExactStats is not null && character.ExactStats.TryGetValue(stat.Id, out var exactValue)
@@ -66,19 +66,15 @@ public sealed class GameState : IGameStateView
             }
             if (character.ExactInventory is { } exactInventory)
                 foreach (var (item, qty) in exactInventory)
-                    cs.Inventory[item] = world.TalemarkVersion == 2 &&
-                        world.Items.TryGetValue(item, out var definition) && definition.Divisible
-                            ? qty
-                            : qty.ToInt32RoundedAwayFromZero();
+                    cs.Inventory[item] = world.Items.TryGetValue(item, out var definition) && definition.Divisible
+                        ? qty
+                        : qty.ToInt32RoundedAwayFromZero();
 
-            if (world.TalemarkVersion == 2)
+            foreach (var (item, quantity) in cs.Inventory)
             {
-                foreach (var (item, quantity) in cs.Inventory)
-                {
-                    if (quantity > 0 && IsGroupedItem(world, item))
-                        cs.ItemGroups[item] = [NewGroup(quantity, world.Items[item].CustomProperties,
-                            world.Items[item].Name)];
-                }
+                if (quantity > 0 && IsGroupedItem(world, item))
+                    cs.ItemGroups[item] = [NewGroup(quantity, world.Items[item].CustomProperties,
+                        world.Items[item].Name)];
             }
             state._characters[character.Id] = cs;
         }
@@ -168,18 +164,14 @@ public sealed class GameState : IGameStateView
                 break;
             case ItemsGranted e:
                 var inv = Character(e.Character).Inventory;
-                inv[e.Item] = World.TalemarkVersion == 1
-                    ? unchecked(inv.GetValueOrDefault(e.Item).ToInt32RoundedAwayFromZero() + e.Quantity)
-                    : inv.GetValueOrDefault(e.Item) + e.Quantity;
+                inv[e.Item] = inv.GetValueOrDefault(e.Item) + e.Quantity;
                 if (IsGroupedItem(World, e.Item))
                     ChangeGroupQuantity(e.Character, e.Item, ExactNumber.FromInteger(e.Quantity));
                 break;
             case ItemsRemoved e:
                 var inventory = Character(e.Character).Inventory;
                 var previous = inventory.GetValueOrDefault(e.Item);
-                var left = World.TalemarkVersion == 1
-                    ? unchecked(inventory.GetValueOrDefault(e.Item).ToInt32RoundedAwayFromZero() - e.Quantity)
-                    : inventory.GetValueOrDefault(e.Item) - e.Quantity;
+                var left = inventory.GetValueOrDefault(e.Item) - e.Quantity;
                 if (left > 0)
                 {
                     inventory[e.Item] = left;
@@ -288,7 +280,7 @@ public sealed class GameState : IGameStateView
     public int GetBaseStat(EntityId character, StatId stat)
     {
         var state = Character(character);
-        return World.TalemarkVersion == 2 && state.ExactStats.TryGetValue(stat, out var exact)
+        return state.ExactStats.TryGetValue(stat, out var exact)
             ? exact.ToInt32RoundedAwayFromZero() : state.Stats.GetValueOrDefault(stat);
     }
 
@@ -296,31 +288,10 @@ public sealed class GameState : IGameStateView
         Character(character).ExactStats.TryGetValue(stat, out var exact)
             ? exact : Character(character).Stats.GetValueOrDefault(stat);
 
-    public int GetStat(EntityId character, StatId stat)
-    {
-        if (World.TalemarkVersion == 2)
-            return GetExactStat(character, stat).ToInt32RoundedAwayFromZero();
-        var value = GetBaseStat(character, stat);
-        foreach (var (item, qty) in Character(character).Inventory)
-        {
-            if (qty > 0 && World.Items.TryGetValue(item, out var def) && def.Modifiers.TryGetValue(stat, out var bonus))
-            {
-                value += bonus;
-            }
-        }
-
-        foreach (var modifier in World.Ruleset.Modifiers)
-        {
-            value += modifier.GetModifier(this, character, stat);
-        }
-
-        return World.Ruleset.StatsById.TryGetValue(stat, out var definition) ? definition.Clamp(value) : value;
-    }
+    public int GetStat(EntityId character, StatId stat) => GetExactStat(character, stat).ToInt32RoundedAwayFromZero();
 
     public ExactNumber GetExactStat(EntityId character, StatId stat)
     {
-        if (World.TalemarkVersion == 1)
-            return GetStat(character, stat);
         var value = GetExactBaseStat(character, stat);
         Ruleset.StatsById.TryGetValue(stat, out var definition);
         var resource = Ruleset.IsFractionalResource(stat);
@@ -423,7 +394,7 @@ public sealed class GameState : IGameStateView
 
     private void ChangeItemDefinitionProperty(ItemDefinitionPropertyChanged change)
     {
-        if (World.TalemarkVersion != 2 || !World.Items.TryGetValue(change.Item, out var definition)
+        if (!World.Items.TryGetValue(change.Item, out var definition)
             || !definition.CustomProperties.TryGetValue(change.Property, out var declared))
             throw new InvalidOperationException($"Item property '{change.Item}:{change.Property}' cannot be changed.");
         var value = new ItemPropertySnapshot(change.Property, change.Kind, change.NewValue).ToValue();
@@ -656,7 +627,7 @@ public sealed class GameState : IGameStateView
             right.TryGetValue(property.Key, out var value) && value == property.Value);
 
     private static bool IsGroupedItem(WorldDefinition world, ItemId item) =>
-        world.TalemarkVersion == 2 && world.Items.ContainsKey(item);
+        world.Items.ContainsKey(item);
 
     private static ExactNumber Min(ExactNumber left, ExactNumber right) => left < right ? left : right;
     private static ExactNumber Max(ExactNumber left, ExactNumber right) => left > right ? left : right;

@@ -67,12 +67,12 @@ public sealed class StoryWorkspace
     private readonly Dictionary<string, string> _disk;
     private readonly HashSet<string> _imagePaths;
     private readonly Dictionary<string, (int Version, string Text)> _open = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (int Version, TaleFileSyntax Syntax)> _syntax = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaleFileSyntax> _syntax = new(StringComparer.Ordinal);
     private readonly CompilerOptions _options;
     private readonly bool _missingMetadata;
     private readonly Func<StorySource, CompilerOptions, CancellationToken, Task<StoryAnalysis>> _analyze;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
-    private readonly Func<string, int, CancellationToken, TaleFileSyntax> _parseSyntax;
+    private readonly Func<string, CancellationToken, TaleFileSyntax> _parseSyntax;
     private readonly SemaphoreSlim _analysisGate;
     private long _revision;
     private StoryAnalysis? _current;
@@ -92,7 +92,7 @@ public sealed class StoryWorkspace
     internal StoryWorkspace(StorySource source, CompilerOptions? options, bool requiresProjectMetadata,
         Func<StorySource, CompilerOptions, CancellationToken, Task<StoryAnalysis>>? analyze,
         Func<TimeSpan, CancellationToken, Task>? delay, SemaphoreSlim? analysisGate = null,
-        Func<string, int, CancellationToken, TaleFileSyntax>? parseSyntax = null)
+        Func<string, CancellationToken, TaleFileSyntax>? parseSyntax = null)
     {
         _disk = source.Files.ToDictionary(StringComparer.Ordinal);
         _imagePaths = source.ImagePaths.ToHashSet(StringComparer.Ordinal);
@@ -101,7 +101,7 @@ public sealed class StoryWorkspace
         _analyze = analyze ?? ((snapshot, compilerOptions, token) =>
             Task.Run(() => AnalyzeSnapshot(snapshot, compilerOptions, token), token));
         _delay = delay ?? Task.Delay;
-        _parseSyntax = parseSyntax ?? ((text, version, token) => TaleSyntaxParser.Parse(text, token, version));
+        _parseSyntax = parseSyntax ?? ((text, token) => TaleSyntaxParser.Parse(text, token));
         _analysisGate = analysisGate ?? new SemaphoreSlim(1, 1);
     }
 
@@ -117,7 +117,7 @@ public sealed class StoryWorkspace
 
     internal StoryAnalysis AnalyzeSnapshot(StorySource snapshot, CompilerOptions options, CancellationToken token) =>
         StoryAnalyzer.Analyze(snapshot, options, token,
-            (path, text, version, cancellationToken) => GetSyntax(path, text, version, cancellationToken));
+            (path, text, _, cancellationToken) => GetSyntax(path, text, cancellationToken));
 
     /// <summary>Analyzes an edited copy of the story with this workspace's options, reusing unchanged files' syntax.</summary>
     internal StoryAnalysis AnalyzeEdited(StorySource edited, CancellationToken token) =>
@@ -128,20 +128,20 @@ public sealed class StoryWorkspace
         get
         {
             lock (_gate)
-                return _syntax.ToDictionary(entry => entry.Key, entry => entry.Value.Syntax, StringComparer.Ordinal);
+                return new Dictionary<string, TaleFileSyntax>(_syntax, StringComparer.Ordinal);
         }
     }
 
     internal void ReuseSyntaxFrom(StoryWorkspace previous)
     {
-        KeyValuePair<string, (int Version, TaleFileSyntax Syntax)>[] entries;
+        KeyValuePair<string, TaleFileSyntax>[] entries;
         lock (previous._gate)
             entries = previous._syntax.ToArray();
         lock (_gate)
         {
             foreach (var (path, cached) in entries)
                 if (TryGetText(path, out var text) &&
-                    string.Equals(text, cached.Syntax.Text, StringComparison.Ordinal))
+                    string.Equals(text, cached.Text, StringComparison.Ordinal))
                     _syntax[path] = cached;
         }
     }
@@ -276,17 +276,15 @@ public sealed class StoryWorkspace
             }
             files[path] = text;
             var source = new StorySource(files, images);
-            var talemarkVersion = snapshot?.TalemarkVersion ?? StoryYamlReader.ReadTalemarkVersion(source);
             var syntax = path.EndsWith(StorySource.TaleExtension, StringComparison.OrdinalIgnoreCase)
-                ? GetSyntax(path, text, talemarkVersion, cancellationToken)
+                ? GetSyntax(path, text, cancellationToken)
                 : null;
             var additionalTagNames = snapshot is null && syntax is not null &&
                 syntax.Scenes.Any(scene => scene.Lines.Any(line =>
                     line.MetadataKey is SceneMetadataKey.Tags or SceneMetadataKey.Hub))
                 ? files.Where(pair => pair.Key != path &&
                         pair.Key.EndsWith(StorySource.TaleExtension, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(pair => DeclaredTags(GetSyntax(pair.Key, pair.Value, talemarkVersion,
-                    cancellationToken)))
+                .SelectMany(pair => DeclaredTags(GetSyntax(pair.Key, pair.Value, cancellationToken)))
                     .Distinct(StringComparer.Ordinal).ToArray()
                 : null;
             var analysis = StoryAnalyzer.AnalyzeCurrentFile(source, path, syntax, snapshot, _options,
@@ -311,13 +309,8 @@ public sealed class StoryWorkspace
     internal IReadOnlyList<SceneNavigationSymbol> GetSceneSymbols(string? file = null)
     {
         var files = new List<(string Path, string Text)>();
-        StorySource source;
         lock (_gate)
         {
-            var sourceFiles = _disk.ToDictionary(StringComparer.Ordinal);
-            foreach (var (openPath, document) in _open)
-                sourceFiles[openPath] = document.Text;
-            source = new StorySource(sourceFiles, _imagePaths);
             var paths = file is null
                 ? _disk.Keys.Concat(_open.Keys).Distinct(StringComparer.Ordinal).ToArray()
                 : [Normalize(file)];
@@ -327,11 +320,10 @@ public sealed class StoryWorkspace
                     files.Add((path, text));
         }
 
-        var talemarkVersion = StoryYamlReader.ReadTalemarkVersion(source);
         var symbols = new List<SceneNavigationSymbol>();
         foreach (var (path, text) in files)
         {
-            var syntax = GetSyntax(path, text, talemarkVersion, CancellationToken.None);
+            var syntax = GetSyntax(path, text, CancellationToken.None);
             for (var index = 0; index < syntax.Scenes.Count; index++)
             {
                 var scene = syntax.Scenes[index];
@@ -420,22 +412,20 @@ public sealed class StoryWorkspace
         finally { _analysisGate.Release(); }
     }
 
-    private TaleFileSyntax GetSyntax(string path, string text, int talemarkVersion,
-        CancellationToken cancellationToken)
+    private TaleFileSyntax GetSyntax(string path, string text, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
-            if (_syntax.TryGetValue(path, out var cached) && cached.Version == talemarkVersion &&
-                string.Equals(cached.Syntax.Text, text, StringComparison.Ordinal))
-                return cached.Syntax;
+            if (_syntax.TryGetValue(path, out var cached) && string.Equals(cached.Text, text, StringComparison.Ordinal))
+                return cached;
 
         Interlocked.Increment(ref _syntaxParseCount);
-        var syntax = _parseSyntax(text, talemarkVersion, cancellationToken);
+        var syntax = _parseSyntax(text, cancellationToken);
         lock (_gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (TryGetText(path, out var current) && string.Equals(current, text, StringComparison.Ordinal))
-                _syntax[path] = (talemarkVersion, syntax);
+                _syntax[path] = syntax;
         }
         return syntax;
     }
@@ -472,7 +462,7 @@ public sealed class StoryWorkspace
         if (path is null || _currentFileAnalysis?.File == path)
             _currentFileAnalysis = null;
         if (path is not null && _syntax.TryGetValue(path, out var syntax) &&
-            (!TryGetText(path, out var text) || !string.Equals(text, syntax.Syntax.Text, StringComparison.Ordinal)))
+            (!TryGetText(path, out var text) || !string.Equals(text, syntax.Text, StringComparison.Ordinal)))
             _syntax.Remove(path);
         _revision++;
         _current = null;

@@ -183,6 +183,7 @@ public sealed class DelimiterScannerTests
 
         var result = DelimiterScanner.Scan(text, DelimiterScanMode.CodeGroup);
 
+        Assert.InRange(result.WorkUnits, text.Length, ExpressionSyntaxParser.MaximumNestingDepth * text.Length);
         Assert.Equal(result.Pairs.OrderBy(pair => pair.OpenOffset), result.Pairs);
         foreach (var pair in result.Pairs)
         {

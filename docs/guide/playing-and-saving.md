@@ -139,15 +139,10 @@ In those cases the player says, “This save cannot continue in the updated stor
 with the story version that created it.” The failed load leaves your current game and save file
 untouched.
 
-Saves made before checkpoint continuation was introduced, including format-4 saves, keep the old
-replay-only behavior: they load only when the updated story can replay their saved history. If the
-history no longer matches, the save remains unchanged and can still be opened with the earlier
-story version. Keep a copy of each version you release; exporting a save backs it up but does not
-make it compatible with a changed story.
-
-A change in Talemark arithmetic version also counts as an update, even if the story files have not
-changed. A supported checkpoint can continue at a new Back boundary. Replay-only saves that require
-the old arithmetic cannot be migrated automatically by the player; keep the old story and player.
+Only format-6 Talemark 2 saves load in the current player. Format-4 and format-5 saves and
+Talemark 1 saves are not migrated, even if they contain a checkpoint. Open them with the story and
+player version that created them. Keep copies of both: exporting a save backs it up but does not
+make it compatible. See [language versions](language-versions.md) for links and migration guidance.
 
 The [save format notes](../developer/save-format.md#compatibility) have the exact rules.
 

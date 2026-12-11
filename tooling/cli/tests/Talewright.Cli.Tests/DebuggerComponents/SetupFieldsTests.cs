@@ -13,7 +13,7 @@ public sealed class SetupFieldsTests : BunitContext
         var fields = Show(model);
 
         Assert.Equal("Prerequisite overrides", fields.Find("details > summary").TextContent);
-        Assert.Equal(["Flags", "Integer variables, standings, base stats and inventory", "Text variables"],
+        Assert.Equal(["Flags", "Variables, standings, base stats and inventory", "Text variables"],
             fields.FindAll("legend").Select(legend => legend.TextContent));
         Assert.Equal(["Override flag:ready"], Labels(fields, 0));
         var numbers = Labels(fields, 1);

@@ -75,7 +75,7 @@ public sealed record TaleCast(string Player, IReadOnlyList<TaleCharacter> Compan
         .. Items.Select(item => SubstitutionFaker.Item(new TaleItemRef(item.Id))),
     ];
 
-    public string Manifest(string id, string start, int seed, int? talemark = 1)
+    public string Manifest(string id, string start, int seed, int? talemark = 2)
     {
         var manifest = new ManifestFaker(id, id, start, seed)
         {

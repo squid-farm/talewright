@@ -80,7 +80,7 @@ For Talemark 2 resource stats, use `IGameStateView.GetExactBaseStat` and `GetExa
 instead of the legacy integer projections. `StatDefinition.ExactMin`, `ExactMax` and
 `ExactDefault`, character `ExactStats`, item `ExactModifiers`, and
 `IStatModifier.GetExactModifier` carry exact values; use the exact `StateChanges` overloads
-to emit resource changes. The integer APIs remain appropriate for Talemark 1 and whole stats.
+to emit resource changes. The integer APIs remain appropriate for whole stats.
 
 - [C# story example](../../examples/CSharpStory/README.md): registering a predicate and validating Talemark at build time.
 - [Extension points](architecture.md#6-extension-points): what can be replaced and where.

@@ -42,7 +42,7 @@ internal static class ExpressionParser
     internal static void CollectDeclarations(string text, ISet<FlagId> flags,
         IDictionary<VarId, ExactNumber> variables, Action<string, bool, int>? declaration = null,
         Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default,
-        int talemarkVersion = 1) =>
+        int talemarkVersion = 2) =>
         CollectDeclarations(Lexer.Tokenize(text, talemarkVersion), text.Length, flags, variables, declaration,
             typedDeclaration, location);
 

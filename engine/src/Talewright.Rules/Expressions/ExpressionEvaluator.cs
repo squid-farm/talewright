@@ -95,9 +95,7 @@ public static class ExpressionEvaluator
                     returnedValue = unary.Op switch
                     {
                         UnaryOp.Not => Value.Of(!returnedValue.Bool),
-                        UnaryOp.Negate => context.State.World.TalemarkVersion == 1
-                            ? Value.Of(Arithmetic.Saturate(-(long)returnedValue.Number))
-                            : Value.Of(-returnedValue.ExactNumber),
+                        UnaryOp.Negate => Value.Of(-returnedValue.ExactNumber),
                         UnaryOp.Round => ApplyNumericModifier(unary.Op, returnedValue.ExactNumber, context),
                         UnaryOp.RoundUp => ApplyNumericModifier(unary.Op, returnedValue.ExactNumber, context),
                         UnaryOp.RoundDown => ApplyNumericModifier(unary.Op, returnedValue.ExactNumber, context),
@@ -214,9 +212,7 @@ public static class ExpressionEvaluator
             InterpolatedTextExpr e => Value.Of(context.Predicates.RenderPlainText?.Invoke(e.Template, context)
                 ?? throw new InvalidOperationException("Interpolated text requires a plain-text renderer.")),
             TierLiteral e => Value.Of(e.Tier),
-            StatRef e => state.World.TalemarkVersion == 1
-                ? Value.Of(state.GetStat(e.Character, e.Stat))
-                : Value.Of(state.GetExactStat(e.Character, e.Stat)),
+            StatRef e => Value.Of(state.GetExactStat(e.Character, e.Stat)),
             StandingRef e => Value.Of(state.GetStanding(e.Faction)),
             StandingTierRef e => state.Ruleset.TierFor(state.GetStanding(e.Faction)) is { } tier
                 ? Value.Of(tier)
@@ -227,8 +223,7 @@ public static class ExpressionEvaluator
             NameRef e => Value.Of(Name(state, e)),
             PronounRef e => Value.Of(Pronoun(state, e)),
             FactionNameRef e => Value.Of(state.World.Factions[e.Faction].Name),
-            ItemPropertyRef e => ItemProperty(state.World.TalemarkVersion == 1
-                ? e.Value : state.GetItemDefinitionProperty(e.Item, e.Property)),
+            ItemPropertyRef e => ItemProperty(state.GetItemDefinitionProperty(e.Item, e.Property)),
             Visited e => Value.Of(state.VisitCount(e.Scene) > 0),
             SceneVisitCountRef e => Value.Of(e.Scene is { } scene
                 ? state.VisitCount(scene)
@@ -344,8 +339,6 @@ public static class ExpressionEvaluator
 
     private static Value ApplyNumericModifier(UnaryOp op, ExactNumber value, EvaluationContext context)
     {
-        if (context.State.World.TalemarkVersion == 1)
-            throw new InvalidOperationException("Numeric rounding modifiers require Talemark 2.");
 
         return Value.Of(op switch
         {
@@ -367,19 +360,6 @@ public static class ExpressionEvaluator
 
     private static Value Numeric(Value left, Value right, EvaluationContext context, BinaryOp op)
     {
-        if (context.State.World.TalemarkVersion == 1)
-        {
-            var value = op switch
-            {
-                BinaryOp.Add => Arithmetic.Saturate((long)left.Number + right.Number),
-                BinaryOp.Subtract => Arithmetic.Saturate((long)left.Number - right.Number),
-                BinaryOp.Multiply => Arithmetic.Saturate((long)left.Number * right.Number),
-                BinaryOp.Divide => right.Number == 0 ? 0 :
-                    Arithmetic.Saturate((long)left.Number / right.Number),
-                _ => throw new NotSupportedException(op.ToString()),
-            };
-            return Value.Of(value);
-        }
 
         if (op == BinaryOp.Divide && right.ExactNumber == ExactNumber.Zero)
             return Value.Of(ExactNumber.Zero);
