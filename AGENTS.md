@@ -35,3 +35,10 @@ and [architecture tour](docs/developer/architecture.md) as well.
   do not create a separate policy or infer one from a historical plan.
 
 Unrelated tasks do not need to read the full language-change documentation.
+
+## Breaking and retirement changes
+
+Before changing an established default, retiring a language or save version, or removing a
+compatibility path, read [breaking and retirement changes](docs/developer/breaking-changes.md).
+Deliver behavior changes and deletions separately. A deletion must not change surviving test
+expectations, goldens or budgets.
