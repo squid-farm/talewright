@@ -30,7 +30,7 @@ for source in \
   curl --fail --silent --show-error --location --retry 3 \
     "https://raw.githubusercontent.com/$source" -o "$output/licenses/$repo.txt"
 done
-for package in "$cache"/microsoft.*/{9.0.1,10.0.13} "$cache/microsoft.netcore.app.runtime.$rid/"*; do
+for package in "$cache"/microsoft.*/{9.0.1,10.0.13,10.0.16} "$cache/microsoft.netcore.app.runtime.$rid/"*; do
   if [[ -d "$package" ]]; then
     name=$(basename "$(dirname "$package")")-$(basename "$package")
     mkdir -p "$output/licenses/$name"

@@ -52,6 +52,8 @@ internal static class ExpressionCompletion
         {
             if (token.Kind is not (TokenKind.String or TokenKind.Error))
                 continue;
+            if (token.Source.AsSpan(token.Offset, token.Length).IndexOf(SceneVocabulary.InlineOpen) < 0)
+                continue;
 
             var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length);
             for (var index = 0; index < literal.Value.Length; index++)

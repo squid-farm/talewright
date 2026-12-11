@@ -109,14 +109,14 @@ The reader requires the decoded length to equal the declared length and the file
 body's Adler-32 checksum. .NET's `ZLibStream` accepts a truncated stream or one missing its checksum,
 so these checks are done explicitly.
 
-Any other format version is reported as unsupported. Reading version 4 is compatibility support, not
-save migration; a later save writes version 6.
+Any other format version is reported as unsupported. Format 6 is the only supported reader and
+writer version; older formats are not migrated.
 
 ## Array-key rules
 
 Array positions are permanent. Never reorder or reuse a position; add new fields only at the end.
 Readers skip unknown trailing positions, while new readers supply defaults for missing top-level
-trailing positions. The version bump prevents a version-4 reader from silently replaying
+trailing positions. The format-version boundary prevents older readers from silently replaying
 base-relative choices from the story start. The MessagePack source generator and frozen layout tests
 keep the annotated key positions and wire layout aligned.
 
@@ -125,8 +125,7 @@ The save format does not depend on reflection, typeless deserialization, or dyna
 the generated formatter works in desktop and Blazor WebAssembly builds.
 
 `SaveFormatTests` enforces these rules:
-- A frozen v4 sample from before replay evidence must keep loading; its bytes are pinned separately
-  from the current writer's extended array.
+- Unsupported format versions and arithmetic versions are rejected.
 - The top-level and nested array positions, types, and ordering are checked against a representative
   save.
 - Missing trailing fields and unknown trailing fields are covered.
