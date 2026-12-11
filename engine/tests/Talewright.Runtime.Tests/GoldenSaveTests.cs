@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using Talewright.Core.Events;
 using Talewright.Core.Identity;
@@ -107,17 +109,21 @@ public class GoldenSaveTests
         var fixture = Path.Combine(Root, "engine", "tests", "Talewright.Runtime.Tests", "SaveSamples", "golden",
             "lost-relic-trigger.twtrigger");
         var bytes = File.ReadAllBytes(fixture);
-        Assert.Equal("7A1D18BC47C14B508D5343DE4B07930C897552B764D7BEFBC01B0CE964EF80A7",
-            Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("TWTC"u8.ToArray(), bytes[..4]);
+        Assert.Equal((byte)1, bytes[4]);
 
         var (story, expected) = CreateLostRelicTriggerCheckpoint();
-        var expectedCheckpoint = TriggerSaveCodec.Decode(TriggerSaveCodec.Encode(expected));
         var checkpoint = TriggerSaveCodec.Decode(bytes);
-        var expectedSave = SaveFormat.Read(expectedCheckpoint.Data);
-        var save = SaveFormat.Read(checkpoint.Data);
-        Assert.Equal(expected.TriggerId, expectedCheckpoint.TriggerId);
+        Assert.Equal(expected.TriggerId, checkpoint.TriggerId);
         Assert.Equal("courage-earned", checkpoint.TriggerId);
-        Assert.Equal(SaveFormat.EncodeBody(expectedSave), SaveFormat.EncodeBody(save));
+        var expectedBody = DecompressSaveBody(expected.Data);
+        var fixtureBody = DecompressSaveBody(checkpoint.Data);
+        Assert.Equal("33798588128CBA2C2841E6A2A2B92DB92E5168A8F38D33687085611622E4A989",
+            Convert.ToHexString(SHA256.HashData(fixtureBody)));
+        Assert.Equal(expectedBody, fixtureBody);
+
+        var save = SaveFormat.Read(checkpoint.Data);
+        Assert.Equal(2, save.TalemarkVersion);
         Assert.NotNull(save.Continuation);
         var history = StoryHistory.Restore(story, checkpoint.Data);
 
@@ -129,6 +135,21 @@ public class GoldenSaveTests
         Assert.Empty(history.Events.OfType<DiceRolled>());
         AssertSameEvidence(save, history);
         Assert.Null(history.Continuation);
+    }
+
+    private static byte[] DecompressSaveBody(byte[] data)
+    {
+        Assert.Equal("TWSV"u8.ToArray(), data[..4]);
+        Assert.Equal(SaveFormat.Version, data[4]);
+        var declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(5, sizeof(uint)));
+
+        using var compressed = new MemoryStream(data[9..], writable: false);
+        using var zlib = new ZLibStream(compressed, CompressionMode.Decompress);
+        using var body = new MemoryStream();
+        zlib.CopyTo(body);
+
+        Assert.Equal(declaredLength, body.Length);
+        return body.ToArray();
     }
 
     [Fact]

@@ -26,7 +26,11 @@ The Lost Relic saves come from one playthrough of [`samples/LostRelic`](../../..
 
 The checked-in Lost Relic does not mark `courage-earned` as a saving trigger. To exercise the trigger-checkpoint envelope without changing the sample story's behavior, the checkpoint test compiles a test-only source overlay that adds `save: true` to that existing trigger. It replays the quick-save choices, then pins and restores the resulting `TriggerSaveCodec` envelope. The other Lost Relic saves use the unchanged sample source.
 
-Each save has a fixed summary time, and its SHA-256 is pinned in `GoldenSaveTests`.
+Each save has a fixed summary time. `GoldenSaveTests` pins the standalone save-file hashes and the
+trigger save's decompressed MessagePack body hash. It does not pin the trigger envelope's compressed
+bytes: zlib output can vary across machines even when the decoded body is identical. The trigger test
+also checks the envelope header and trigger ID, then compares the raw decompressed body with the body
+generated from the same playthrough.
 The Talemark 1 retirement regenerated these playthroughs with the same seeds, choices, cursors,
 character selections and summaries. The older bytes aren't accepted by the current player.
 
