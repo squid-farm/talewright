@@ -341,25 +341,6 @@ internal sealed class ExpressionSyntaxParser
 
     private ExpressionNode ParseUnary()
     {
-        if (_tokens.TalemarkVersion == 1)
-        {
-            if (Peek.Kind == TokenKind.Minus)
-            {
-                var op = Next();
-                if (TryReadMinimumMagnitude())
-                {
-                    var number = new NumberExpressionNode(ExactNumber.FromInteger(int.MinValue),
-                        new(op.Offset, TokenAt(_position - 1).Offset + TokenAt(_position - 1).Length - op.Offset));
-                    return ParseNumberModifiers(number);
-                }
-
-                var operand = ParseNested(op, ParseUnary);
-                return new UnaryExpressionNode(UnaryOp.Negate, operand, Span(op),
-                    new(op.Offset, operand.Span.End - op.Offset));
-            }
-
-            return ParseNumberModifiers(ParsePrimary());
-        }
 
         var prefixes = new List<Token>();
         while (Peek.Kind == TokenKind.Minus)
@@ -392,40 +373,6 @@ internal sealed class ExpressionSyntaxParser
         return ParseNumberModifiers(expression);
     }
 
-    private bool TryReadMinimumMagnitude()
-    {
-        var position = _position;
-        var parentheses = 0;
-        while (TokenAt(position).Kind == TokenKind.LeftParen)
-        {
-            parentheses++;
-            if (parentheses + _nestingDepth + 1 > MaximumNestingDepth)
-            {
-                return false;
-            }
-
-            position++;
-        }
-
-        if (_tokens.TalemarkVersion != 1 || TokenAt(position) is not { Kind: TokenKind.Number } number ||
-            !long.TryParse(number.Text, out var magnitude) || magnitude != -(long)int.MinValue)
-        {
-            return false;
-        }
-
-        position++;
-        for (var index = 0; index < parentheses; index++, position++)
-        {
-            if (TokenAt(position).Kind != TokenKind.RightParen)
-            {
-                return false;
-            }
-        }
-
-        _position = position;
-        return true;
-    }
-
     private ExpressionNode ParsePrimary()
     {
         var token = Peek;
@@ -433,13 +380,6 @@ internal sealed class ExpressionSyntaxParser
         {
             case TokenKind.Number:
                 Next();
-                if (_tokens.TalemarkVersion == 1)
-                {
-                    return int.TryParse(token.Text, out var integer)
-                        ? new NumberExpressionNode(ExactNumber.FromInteger(integer), Span(token))
-                        : Fail<ExpressionNode>(CompilerDiagnosticCodes.NumberTooLarge,
-                            $"Number '{token.Text}' is too large.", token.Offset);
-                }
 
                 return ExactNumber.TryParse(token.Text.ToString(), out var exact)
                     ? new NumberExpressionNode(exact, Span(token))
@@ -447,8 +387,7 @@ internal sealed class ExpressionSyntaxParser
                         $"Invalid decimal number '{token.Text}'.", token.Offset, token.Length);
             case TokenKind.String:
                 Next();
-                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
-                    talemarkVersion: _tokens.TalemarkVersion);
+                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length);
                 if (literal.NestingLimitOffset >= 0)
                     Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
                         $"Expression is nested more than {MaximumNestingDepth} levels deep.",
@@ -790,8 +729,7 @@ internal sealed class ExpressionSyntaxParser
                         $"Write the argument to '#{name}' in double quotes, such as #{name}(\"value\").", index);
                 }
 
-                var literal = QuotedStringSyntax.Read(text, index, endOffset,
-                    talemarkVersion: _tokens.TalemarkVersion);
+                var literal = QuotedStringSyntax.Read(text, index, endOffset);
                 if (literal.NestingLimitOffset >= 0)
                     Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
                         $"Expression is nested more than {MaximumNestingDepth} levels deep.",
@@ -819,8 +757,7 @@ internal sealed class ExpressionSyntaxParser
                         Fail(CompilerDiagnosticCodes.InvalidModifier, "Write the plural (second) argument to '#one-many' in double quotes.", index);
                     }
 
-                    literal = QuotedStringSyntax.Read(text, index, endOffset,
-                        talemarkVersion: _tokens.TalemarkVersion);
+                    literal = QuotedStringSyntax.Read(text, index, endOffset);
                     if (literal.NestingLimitOffset >= 0)
                         Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
                             $"Expression is nested more than {MaximumNestingDepth} levels deep.",

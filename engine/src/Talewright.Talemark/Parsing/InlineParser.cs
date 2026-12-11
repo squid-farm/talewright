@@ -147,7 +147,7 @@ internal static class InlineParser
         CancellationToken cancellationToken,
         List<TalemarkClassification>? classifications = null,
         Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null,
-        SceneId? sceneOwner = null, int talemarkVersion = 1)
+        SceneId? sceneOwner = null, int talemarkVersion = 2)
     {
         private int _remaining = CancellationInterval;
 
@@ -223,7 +223,7 @@ internal static class InlineParser
     }
 
     internal static IReadOnlyList<TalemarkClassification> Classify(SourceText source,
-        CancellationToken cancellationToken = default, int talemarkVersion = 1)
+        CancellationToken cancellationToken = default, int talemarkVersion = 2)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var context = new Context(source, null, new DiagnosticBag(), allowImages: true,

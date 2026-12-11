@@ -42,12 +42,12 @@ public sealed class StoryDivertConditionsTests
     }
 
     [Theory]
-    [InlineData(1, "\"{literal}\" == \"{literal}\"")]
-    [InlineData(2, "\"\\{literal\\}\" == \"\\{literal\\}\"")]
-    public void Published_conditions_round_trip_with_the_story_version(int version, string comparison)
+    [InlineData("\"\\{literal\" == \"\\{literal\"")]
+    [InlineData("\"\\{literal\\}\" == \"\\{literal\\}\"")]
+    public void Published_conditions_round_trip_literal_braces(string comparison)
     {
-        var manifest = $$"""
-            game: { id: conditions, title: Conditions, start: start, talemark: {{version}} }
+        const string manifest = """
+            game: { id: conditions, title: Conditions, start: start }
             characters: { player: { first-name: Ada } }
             """;
         var story = Compile($$"""
@@ -303,7 +303,7 @@ public sealed class StoryDivertConditionsTests
     public void Custom_item_property_reads_are_reported_as_static_definition_reads()
     {
         const string manifest = """
-            game: { id: conditions, title: Conditions, start: start, talemark: 1, ruleset: rpg }
+            game: { id: conditions, title: Conditions, start: start, talemark: 2, ruleset: rpg }
             characters: { player: { first-name: Ada } }
             items: { lantern: { name: Lantern, color: blue } }
             """;

@@ -8,7 +8,7 @@ characters and rules go in `story.talewright.yaml`.
 New here? Play a story in the [web player](https://play.trytalewright.com/), then follow
 **[Your first story](guide/first-story.md)**.
 
-**Coming in v0.8.0:** [Talemark 2 and the planned default change](guide/talemark-2.md).
+**Current language:** [Talemark 2 and migration from Talemark 1](guide/talemark-2.md).
 
 | Guide | |
 |---|---|

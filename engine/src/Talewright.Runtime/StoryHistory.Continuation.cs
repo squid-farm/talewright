@@ -5,6 +5,32 @@ namespace Talewright.Runtime;
 
 public sealed partial class StoryHistory
 {
+    private sealed class SavedTranscriptFrames(IReadOnlyList<FramePayload> payloads) : IReadOnlyList<HistoryFrame>
+    {
+        private readonly HistoryFrame?[] _decoded = new HistoryFrame?[payloads.Count];
+
+        public int Count => _decoded.Length;
+
+        public HistoryFrame this[int index]
+        {
+            get
+            {
+                var cached = Volatile.Read(ref _decoded[index]);
+                if (cached is not null) return cached;
+                var decoded = TranscriptCodec.Decode(payloads[index]);
+                return Interlocked.CompareExchange(ref _decoded[index], decoded, null) ?? decoded;
+            }
+        }
+
+        public IEnumerator<HistoryFrame> GetEnumerator()
+        {
+            for (var index = 0; index < Count; index++)
+                yield return this[index];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     private ContinuationCheckpoint? _origin;
     private IReadOnlyList<HistoryFrame> _prefix = [];
     private CheckpointPayload? _retained;
@@ -37,39 +63,6 @@ public sealed partial class StoryHistory
     public static StoryHistory Restore(StoryDefinition story, ReadOnlySpan<byte> data)
         => Restore(story, data, replayTransitionObserved: null);
 
-    /// <summary>
-    /// Restores a replay-only save across arithmetic versions using its original compiled story.
-    /// The original source fingerprint, choice identities and replay evidence must all match.
-    /// </summary>
-    public static StoryHistory Restore(StoryDefinition story, ReadOnlySpan<byte> data, StoryDefinition originalStory)
-    {
-        ArgumentNullException.ThrowIfNull(originalStory);
-        var save = SaveFormat.Read(data);
-        RequireSameStory(story, save);
-        if (save.Continuation is not null || save.TalemarkVersion == story.TalemarkVersion)
-            return Restore(story, data);
-
-        try
-        {
-            return RestoreByReplay(story, save);
-        }
-        catch (InvalidDataException)
-        {
-            // Validate and reconstruct the original replay before crossing a new boundary.
-        }
-
-        if (save.TalemarkVersion != 1 || save.ReplayEvidence is null || save.ReplayChoiceIdentities is null
-            || originalStory.TalemarkVersion != save.TalemarkVersion
-            || originalStory.Id != save.StoryId || originalStory.Version != save.StoryVersion
-            || !IsFingerprint(save.ContentFingerprint)
-            || originalStory.ContentFingerprint != save.ContentFingerprint)
-            throw Incompatible(story, save);
-
-        var original = RestoreByReplay(originalStory, save);
-        var continuation = original.CaptureContinuation().Payload;
-        return ResumeFromCheckpoint(story, continuation, save);
-    }
-
     internal static StoryHistory Restore(StoryDefinition story, ReadOnlySpan<byte> data,
         Action<ReplayTransitionKind>? replayTransitionObserved)
     {
@@ -80,8 +73,7 @@ public sealed partial class StoryHistory
             return RestoreByReplay(story, save, replayTransitionObserved);
         }
 
-        var changed = save.StoryVersion != story.Version || save.ContentFingerprint != story.ContentFingerprint
-            || save.TalemarkVersion != story.TalemarkVersion;
+        var changed = save.StoryVersion != story.Version || save.ContentFingerprint != story.ContentFingerprint;
         if (!changed)
         {
             return continuation.Base is null
@@ -153,7 +145,7 @@ public sealed partial class StoryHistory
                 all.CursorAutomaticContinuationError)
             {
                 _origin = origin,
-                _prefix = saved.Transcript!.Take(saved.BaseTranscriptLength).Select(TranscriptCodec.Decode).ToArray(),
+                _prefix = new SavedTranscriptFrames(saved.Transcript!.Take(saved.BaseTranscriptLength).ToArray()),
                 _retained = origin.Retained,
             };
         }
@@ -173,7 +165,7 @@ public sealed partial class StoryHistory
             new ReplayCursor(0, 0), null, null, [], KeyOf(save), null)
         {
             _origin = current,
-            _prefix = saved.Transcript!.Select(TranscriptCodec.Decode).ToArray(),
+            _prefix = new SavedTranscriptFrames(saved.Transcript!),
             _retained = current.Retained,
             Continuation = new ContinuationReport
             {

@@ -377,7 +377,7 @@ public static class StoryAnalyzer
                 mutableScenes.UnionWith(currentScenes);
                 var resolveDeclarations = declarations.AsEnumerable();
                 var mutableItemVariables = context?.ItemVariables.Where(textVariables.ContainsKey).ToHashSet() ?? [];
-                if (context is not null && collector.TalemarkVersion == 2)
+                if (context is not null)
                 {
                     // Re-infer every non-manifest variable: aliases can depend on an edited first assignment.
                     foreach (var (id, origin) in context.VariableTypeOrigins)
@@ -398,7 +398,7 @@ public static class StoryAnalyzer
                     previousWorld.Items.Values, previousWorld.Factions.Values, mutableFlags, numbers, textVariables,
                     previousWorld.InitialFlags.Where(pair => mutableFlags.Contains(pair.Key)).ToDictionary(),
                     previousWorld.TalemarkVersion);
-                var discoveryDiagnostics = context is not null && collector.TalemarkVersion == 2
+                var discoveryDiagnostics = context is not null
                     ? new DiagnosticBag() : diagnostics;
                 var localUnresolved = VariableDiscovery.Resolve(baseWorld, mutableFlags, mutableScenes,
                     resolveDeclarations.ToArray(), numbers, textVariables, options, discoveryDiagnostics, mutableItemVariables);
@@ -502,7 +502,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     internal List<AuthoredScene> Scenes { get; } = [];
     internal List<Diagnostic> RecoveryImageDiagnostics { get; } = [];
     internal StorySymbols? SymbolContext { get; set; }
-    internal int TalemarkVersion { get; set; } = 1;
+    internal int TalemarkVersion { get; set; } = 2;
 
     private void AddSite(CompletionSite site) => CompletionSites.Add(CompletionSiteSource.Of(site));
 
@@ -1138,7 +1138,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
             (ManifestVocabulary.Items, AuthoringSymbolKind.Item, ManifestVocabulary.SymbolItem),
             (ManifestVocabulary.Factions, AuthoringSymbolKind.Faction, ManifestVocabulary.SymbolFaction),
             (ManifestVocabulary.Vars, AuthoringSymbolKind.Variable,
-                TalemarkVersion == 1 ? ManifestVocabulary.SymbolInteger : ManifestVocabulary.SymbolNumber),
+                ManifestVocabulary.SymbolNumber),
         })
         {
             if (Get(root, name) is YamlMappingNode map)
@@ -1159,9 +1159,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     {
         AuthoredWorld = world;
         TalemarkVersion = world.TalemarkVersion;
-        var numberType = world.TalemarkVersion == 1
-            ? ManifestVocabulary.SymbolInteger
-            : ManifestVocabulary.SymbolNumber;
+        var numberType = ManifestVocabulary.SymbolNumber;
         foreach (var id in world.Variables.Keys) _variableTypes[id.Value] = numberType;
         foreach (var id in world.TextVariables.Keys) _variableTypes[id.Value] = ManifestVocabulary.SymbolText;
         foreach (var id in unresolved ?? new HashSet<VarId>())

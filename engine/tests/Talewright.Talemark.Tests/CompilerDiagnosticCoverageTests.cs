@@ -45,12 +45,11 @@ public sealed class CompilerDiagnosticCoverageTests
           player: {first-name: Ada}
         """;
 
-    private const string Talemark1DivisibleItemsYaml = """
+    private const string ItemVariableYaml = """
         game:
           id: coverage
           title: Coverage
           start: start
-          talemark: 1
         characters:
           player: {first-name: Ada}
         items:
@@ -58,6 +57,7 @@ public sealed class CompilerDiagnosticCoverageTests
             name: coin
             divisible: true
             weight: 1
+        vars: {chosen: item:coin}
         """;
 
     // A C#-registered ruleset with a stat but no skill-check rule.
@@ -89,7 +89,8 @@ public sealed class CompilerDiagnosticCoverageTests
     private static readonly DiagnosticCase[] Cases =
     [
         Error("TW1001", Scene("* { ~ set flag:left } -> END")),
-        Error("TW1002", Scene("~ var:visits = 2147483648\n-> END")),
+        Error("TW1002", Scene("@priority 2147483648\n-> END"),
+            new(MainFile, 2, 11), Scene("@priority 2147483647\n-> END")),
         Error("TW1003", Scene("~ set var:visits\n-> END"), new(MainFile, 2, 7),
             Scene("~ var:visits += 1\n-> END")),
         Error("TW1004", Scene("A {unclosed\n-> END")),
@@ -117,8 +118,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW2005", Scene("{if @Lucky}x{/if}\n-> END")),
         Error("TW2006", Scene("{player:name#shout}\n-> END")),
         Error("TW2007", Scene("~ var:x = var:y\n~ var:y = var:x\n-> END")),
-        Error("TW2008", Scene("{player:inventory:coin:weight}\n-> END", Talemark1DivisibleItemsYaml),
-            new(MainFile, 2, 24), Scene("-> END", Talemark1DivisibleItemsYaml)),
+        Error("TW2008", Scene("{player:inventory:var:chosen:weight}\n-> END", ItemVariableYaml),
+            new(MainFile, 2, 30), Scene("{var:chosen:weight}\n-> END", ItemVariableYaml)),
         Error("TW2010", Scene("{image(\"../map.png\", \"Map\")}\n-> END")),
         Error("TW2011", Scene("{image(\"map.bmp\", \"Map\")}\n-> END", imagePaths: ["images/map.bmp"])),
         Error("TW2012", Scene("{image(\"missing.png\", \"Map\")}\n-> END")),
@@ -172,11 +173,6 @@ public sealed class CompilerDiagnosticCoverageTests
             [MainFile] = "=== start\n-> END",
             ["extra/duplicate.talewright.yaml"] = "characters: {player: {first-name: Other}}",
         })),
-        new("TW4008", Story("=== start\n-> END", MinimalYaml), DiagnosticSeverity.Information,
-            Valid: Story("=== start\n-> END", """
-                game: {id: coverage, title: Coverage, start: start, talemark: 1}
-                characters: {player: {first-name: Ada}}
-                """)),
         new("TW4009", Story("=== start\n-> END", """
             game: {id: coverage, title: Coverage, start: start}
             characters: {player: {first-name: Ada}}

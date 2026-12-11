@@ -58,7 +58,7 @@ internal static class AuthorReloadComparison
                 || Equal(pair.Value, value)),
             "an existing faction definition changed");
         Require(oldWorld.Items.All(pair => !newWorld.Items.TryGetValue(pair.Key, out var value)
-                || CompatibleItem(pair.Value, value, oldWorld.TalemarkVersion, newWorld.TalemarkVersion)),
+                || CompatibleItem(pair.Value, value)),
             "an existing item definition changed");
         Require(oldWorld.Flags.All(id => !newWorld.Flags.Contains(id)
                 || oldWorld.InitialFlags[id] == newWorld.InitialFlags[id]),
@@ -96,7 +96,7 @@ internal static class AuthorReloadComparison
                 || Equal(pair.Value, value)),
             "an existing faction definition changed");
         Require(oldWorld.Items.All(pair => !newWorld.Items.TryGetValue(pair.Key, out var value)
-                || CompatibleItem(pair.Value, value, oldWorld.TalemarkVersion, newWorld.TalemarkVersion)),
+                || CompatibleItem(pair.Value, value)),
             "an active item definition changed");
         Require(oldWorld.Flags.All(id => !newWorld.Flags.Contains(id)
                 || oldWorld.InitialFlags[id] == newWorld.InitialFlags[id]),
@@ -110,10 +110,8 @@ internal static class AuthorReloadComparison
             "the active state does not match the current scene's world");
     }
 
-    private static bool CompatibleItem(ItemDefinition original, ItemDefinition candidate, int oldVersion, int newVersion)
+    private static bool CompatibleItem(ItemDefinition original, ItemDefinition candidate)
     {
-        if (oldVersion != 2 || newVersion != 2)
-            return Equal(original, candidate);
         if (!Equal(original, candidate with { CustomProperties = original.CustomProperties }))
             return false;
         return original.CustomProperties.All(property =>
@@ -156,7 +154,10 @@ internal static class AuthorReloadComparison
                 .Where(candidate.Ruleset.StatsById.ContainsKey).ToHashSet();
             var oldStats = oldCharacter.Stats.Where(stat => commonStats.Contains(stat.Key)).ToDictionary();
             var newStats = value.Stats.Where(stat => commonStats.Contains(stat.Key)).ToDictionary();
-            return Equal(oldCharacter with { Stats = oldStats }, value with { Stats = newStats });
+            var oldExactStats = oldCharacter.ExactStats?.Where(stat => commonStats.Contains(stat.Key)).ToDictionary();
+            var newExactStats = value.ExactStats?.Where(stat => commonStats.Contains(stat.Key)).ToDictionary();
+            return Equal(oldCharacter with { Stats = oldStats, ExactStats = oldExactStats },
+                value with { Stats = newStats, ExactStats = newExactStats });
         });
 
     private static bool BuiltInBlocks(IEnumerable<TemplateBlock> blocks) => blocks.All(block => block switch

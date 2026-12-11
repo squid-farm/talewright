@@ -664,7 +664,7 @@ public sealed partial class ServerTests
         Assert.Contains("(text)", Text(await Hover(client, "start.tale", marked)));
         await client.Change("other.tale", "=== other\n~ var:weather = 1\n-> END", 2);
         var number = Assert.Single(Items(await Completion(client, "start.tale", marked)), HasLabel("weather"));
-        Assert.Equal("Variable: integer", number.GetProperty("detail").GetString());
+        Assert.Equal("Variable: number", number.GetProperty("detail").GetString());
         await client.Change("other.tale", "=== other\n~ var:weather = 1\n~ var:weather = \"wrong\"\n-> END", 3);
         Assert.Contains(await client.Diagnostics("other.tale", 3),
             diagnostic => diagnostic.GetProperty("code").GetString() == "TW2003");

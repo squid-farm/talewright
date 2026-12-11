@@ -12,7 +12,7 @@ namespace Talewright.Talemark.Parsing;
 
 /// <summary>Reads ruleset configuration before world declarations resolve their stats.</summary>
 internal sealed class StoryYamlRulesetReader(StoryYamlContext yaml, CompilerOptions options,
-    StatDiagnosticGuidance statGuidance, AnalysisCollector? analysis, int talemarkVersion)
+    StatDiagnosticGuidance statGuidance, AnalysisCollector? analysis)
 {
     private readonly StoryYamlContext _yaml = yaml;
     private readonly CompilerOptions _options = options;
@@ -89,10 +89,8 @@ internal sealed class StoryYamlRulesetReader(StoryYamlContext yaml, CompilerOpti
                         $"{ManifestVocabulary.StatCategoryProgression} or {ManifestVocabulary.StatCategoryCustom}.", 0);
                 }
 
-                ExactNumber ReadNumber(string key, ExactNumber fallback) => talemarkVersion == 1
-                    ? _yaml.Int(Get(stat, key)) ?? fallback
-                    : _yaml.Number(Get(stat, key)) ?? fallback;
-                var resource = talemarkVersion == 2 && parsedCategory == StatCategory.Resource
+                ExactNumber ReadNumber(string key, ExactNumber fallback) => _yaml.Number(Get(stat, key)) ?? fallback;
+                var resource = parsedCategory == StatCategory.Resource
                     && baseRuleset.LevelingRule?.LevelStat != new StatId(id);
                 var minValue = ReadNumber(ManifestVocabulary.Min, 0);
                 var maxValue = ReadNumber(ManifestVocabulary.Max, int.MaxValue);

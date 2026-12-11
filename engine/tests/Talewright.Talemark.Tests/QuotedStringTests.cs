@@ -11,7 +11,7 @@ namespace Talewright.Talemark.Tests;
 public class QuotedStringTests
 {
     private const string Value = "say \"hi\" \\ {x}, # ] ) ;";
-    private const string Encoded = "\"say \\\"hi\\\" \\\\ {x}, # ] ) ;\"";
+    private const string Encoded = "\"say \\\"hi\\\" \\\\ \\{x\\}, # ] ) ;\"";
     private const string Manifest = """
         game: { id: strings, title: Strings, start: a }
         characters:
@@ -60,17 +60,17 @@ public class QuotedStringTests
     }
 
     [Fact]
-    public void Talemark_one_expression_strings_remain_literal()
+    public void Escaped_unmatched_braces_remain_literal_in_expression_strings()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
             ["story.talewright.yaml"] = Manifest,
             ["main.tale"] = """
                 === a
-                @requires "{literal" == "{literal"
-                ~ var:word = "{literal"
-                {if var:word == "{literal"}yes{/if}
-                * [Go] (requires var:word == "{literal") { var:word = "{other" } -> END
+                @requires "\{literal" == "\{literal"
+                ~ var:word = "\{literal"
+                {if var:word == "\{literal"}yes{/if}
+                * [Go] (requires var:word == "\{literal") { var:word = "\{other" } -> END
                 """,
         }));
 
@@ -153,9 +153,9 @@ public class QuotedStringTests
     }
 
     [Fact]
-    public void Talemark_one_one_many_arguments_remain_literal()
+    public void Escaped_braces_in_one_many_arguments_remain_literal()
     {
-        var result = Compile("""{player:pronoun#one-many("{player:first-name}", "other")}""" + "\n-> END");
+        var result = Compile("""{player:pronoun#one-many("\{player:first-name\}", "other")}""" + "\n-> END");
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
         var story = result.Story!;
         var state = new EventLog(story.World, 1).State;

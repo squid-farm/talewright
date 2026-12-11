@@ -42,7 +42,7 @@
         @foreach (var flag in Inspection.Flags.Where(v => Match($"flag:{v.Key}"))) { <li>flag:@flag.Key = @flag.Value</li> }
         @foreach (var variable in Inspection.ExactVariables.Where(v => Match($"var:{v.Key}")))
         {
-            <li>var:@variable.Key (@(Inspection.TalemarkVersion == 1 ? "integer" : "number")) = @variable.Value</li>
+            <li>var:@variable.Key (number) = @variable.Value</li>
         }
         @foreach (var variable in Inspection.TextVariables.Where(v => Match($"var:{v.Key}")))
         {
@@ -54,18 +54,15 @@
     </ul>
     <p class="tool-note">Showing at most 100 scene visit rows. Narrow the inspection filter to find other scenes.</p>
 </details>
-@if (Inspection.TalemarkVersion == 2)
-{
-    <details>
-        <summary>Item definition properties</summary>
-        <ul>
-            @foreach (var value in Inspection.ItemDefinitionProperties.Where(value => Match($"item:{value.Item}:{value.Property.Key}")))
-            {
-                <li>item:@value.Item:@value.Property.Key = @PropertyValue(value.Property)</li>
-            }
-        </ul>
-    </details>
-}
+<details>
+    <summary>Item definition properties</summary>
+    <ul>
+        @foreach (var value in Inspection.ItemDefinitionProperties.Where(value => Match($"item:{value.Item}:{value.Property.Key}")))
+        {
+            <li>item:@value.Item:@value.Property.Key = @PropertyValue(value.Property)</li>
+        }
+    </ul>
+</details>
 
 @code {
     [Parameter, EditorRequired] public AuthorInspection Inspection { get; set; } = null!;

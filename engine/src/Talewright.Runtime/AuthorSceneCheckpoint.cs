@@ -80,15 +80,13 @@ public sealed class AuthorSceneCheckpoint
             Stats = _setup.Stats.Where(value => world.Characters.ContainsKey(value.Character)
                 && world.Ruleset.StatsById.ContainsKey(value.Stat)).ToArray(),
             Inventory = _setup.Inventory.Where(value => world.Items.ContainsKey(value.Item)).ToArray(),
-            ItemGroups = _setup.ItemGroups.Where(value => world.TalemarkVersion == 2
-                && world.Characters.ContainsKey(value.Character)
+            ItemGroups = _setup.ItemGroups.Where(value => world.Characters.ContainsKey(value.Character)
                 && world.Items.TryGetValue(value.Item, out var item)
                 && (!item.Divisible || value.Groups.Count <= 1)
                 && value.Groups.All(group => group.Properties.All(property =>
                     item.CustomProperties.TryGetValue(property.Key, out var declared)
                     && ItemPropertySnapshot.KindOf(declared) == property.Kind))).ToArray(),
-            ItemDefinitionProperties = _setup.ItemDefinitionProperties.Where(value => world.TalemarkVersion == 2
-                && world.Items.TryGetValue(value.Item, out var item)
+            ItemDefinitionProperties = _setup.ItemDefinitionProperties.Where(value => world.Items.TryGetValue(value.Item, out var item)
                 && item.CustomProperties.TryGetValue(value.Property.Key, out var declared)
                 && ItemPropertySnapshot.KindOf(declared) == value.Property.Kind).ToArray(),
         };
@@ -122,14 +120,11 @@ public sealed class AuthorSceneCheckpoint
             ItemPropertyChanged changed => world.Items.TryGetValue(changed.Item, out var item)
                 && item.CustomProperties.TryGetValue(changed.Property, out var value)
                 && ItemPropertySnapshot.KindOf(value) == changed.Kind,
-            ItemDefinitionPropertyChanged changed => world.TalemarkVersion == 2
-                && world.Items.TryGetValue(changed.Item, out var definition)
+            ItemDefinitionPropertyChanged changed => world.Items.TryGetValue(changed.Item, out var definition)
                 && definition.CustomProperties.TryGetValue(changed.Property, out var declared)
                 && ItemPropertySnapshot.KindOf(declared) == changed.Kind,
-            ItemNameChanged changed => world.TalemarkVersion == 2
-                && world.Items.ContainsKey(changed.Item),
-            ItemGroupsRestored changed => world.TalemarkVersion == 2
-                && world.Items.TryGetValue(changed.Item, out var grouped)
+            ItemNameChanged changed => world.Items.ContainsKey(changed.Item),
+            ItemGroupsRestored changed => world.Items.TryGetValue(changed.Item, out var grouped)
                 && (!grouped.Divisible || changed.Groups.Count <= 1)
                 && changed.Groups.All(group => group.Properties.All(property =>
                     !grouped.CustomProperties.TryGetValue(property.Key, out var declared)
@@ -137,32 +132,27 @@ public sealed class AuthorSceneCheckpoint
             LevelChanged => world.Ruleset.LevelingRule is { } leveling
                 && world.Ruleset.StatsById.ContainsKey(leveling.LevelStat),
             _ => true,
-        }).Concat(retainedProperties.Where(changed => world.TalemarkVersion == 2
-            && world.Items.TryGetValue(changed.Item, out var item)
+        }).Concat(retainedProperties.Where(changed => world.Items.TryGetValue(changed.Item, out var item)
             && item.CustomProperties.ContainsKey(changed.Property))).ToList();
-        if (world.TalemarkVersion == 2 && _story.World.TalemarkVersion == 2)
+        foreach (var (id, previous) in _story.World.Items)
         {
-            foreach (var (id, previous) in _story.World.Items)
+            if (!world.Items.TryGetValue(id, out var current) || previous.Divisible != current.Divisible
+                || previous.CustomProperties.Keys.ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(current.CustomProperties.Keys))
+                continue;
+            foreach (var character in world.Characters.Keys)
             {
-                if (!world.Items.TryGetValue(id, out var current) || previous.Divisible != current.Divisible
-                    || previous.CustomProperties.Keys.ToHashSet(StringComparer.Ordinal)
-                        .SetEquals(current.CustomProperties.Keys))
-                    continue;
-                foreach (var character in world.Characters.Keys)
-                {
-                    var groups = State.GetItemGroups(character, id);
-                    if (groups.Count > 0)
-                        events.Add(new ItemGroupsRestored(character, id,
-                            Array.AsReadOnly(groups.Select(group => new ItemGroupSnapshot(
-                                group.Quantity.ToCanonicalString(),
-                                Array.AsReadOnly(group.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
-                                    .Select(property => ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()),
-                                group.Name)).ToArray())));
-                }
+                var groups = State.GetItemGroups(character, id);
+                if (groups.Count > 0)
+                    events.Add(new ItemGroupsRestored(character, id,
+                        Array.AsReadOnly(groups.Select(group => new ItemGroupSnapshot(
+                            group.Quantity.ToCanonicalString(),
+                            Array.AsReadOnly(group.Properties.OrderBy(property => property.Key, StringComparer.Ordinal)
+                                .Select(property => ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()),
+                            group.Name)).ToArray())));
             }
         }
-        var stillRetained = retainedProperties.Where(changed => world.TalemarkVersion != 2
-            || !world.Items.TryGetValue(changed.Item, out var item)
+        var stillRetained = retainedProperties.Where(changed => !world.Items.TryGetValue(changed.Item, out var item)
             || !item.CustomProperties.ContainsKey(changed.Property)).ToArray();
         return new(Scene, Seed, events.AsReadOnly(), _triggerEdges, PendingNotes,
             setup, _character, _entryCommands, _decisions, Array.AsReadOnly(stillRetained));

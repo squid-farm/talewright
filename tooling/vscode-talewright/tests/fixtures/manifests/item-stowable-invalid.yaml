@@ -2,7 +2,7 @@ game:
   id: item-stowable-invalid
   title: Invalid stowable value
   start: beginning
-  talemark: 1
+  talemark: 2
 characters:
   player: { first-name: Ada }
 items:

@@ -215,7 +215,7 @@
     private RenderFragment NumberInput(SetupNumber? field, string label) => field is null
         ? @<span class="state-muted">—</span>
         : @<input class="state-number" aria-label="@($"Edit {label}")"
-                  inputmode="@(field.Kind == SetupNumberKind.Variable && Model.Story?.TalemarkVersion == 2 ||
+                  inputmode="@(field.Kind == SetupNumberKind.Variable ||
                                field.Kind == SetupNumberKind.Inventory &&
                                Model.Story?.World.Items.GetValueOrDefault(new(field.Id))?.Divisible == true
                       ? "decimal" : "numeric")"

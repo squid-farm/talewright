@@ -1,6 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
-using System.Security.Cryptography;
 using MessagePack;
 using Talewright.Runtime.Saves;
 using Talewright.Talemark.Model;
@@ -12,6 +10,7 @@ public class SaveFormatTests
     private const int ReplayChoiceIdLength = 8;
     private static readonly SavedGame Sample = new()
     {
+        TalemarkVersion = 2,
         StoryId = "lost-relic",
         StoryVersion = "1.2.0",
         ContentFingerprint = "sha256:0123456789abcdef",
@@ -109,23 +108,7 @@ public class SaveFormatTests
     }
 
     [Fact]
-    public void Frozen_sample_file_still_decodes_to_the_same_save()
-    {
-        var path = SourcePath("engine", "tests", "Talewright.Runtime.Tests", "SaveSamples", "v4-sample.twsave");
-        var frozen = File.ReadAllBytes(path);
-        Assert.Equal("80E5E696135AF0F9F5FB254B63E8DB06F37B21C126435E3F7418A446FF94717C",
-            Convert.ToHexString(SHA256.HashData(frozen)));
-        AssertSame(Sample, SaveFormat.Read(frozen));
-        var oldBody = Decompress(frozen);
-        var currentBody = SaveFormat.EncodeBody(Sample);
-        Assert.Equal(0x98, oldBody[0]);
-        Assert.Equal(0x9c, currentBody[0]);
-        Assert.Equal(oldBody[1..], currentBody[1..^4]);
-        Assert.Equal([0xc0, 0xc0, 0xc0, 0x01], currentBody[^4..]);
-    }
-
-    [Fact]
-    public void Missing_trailing_fields_and_unknown_future_fields_are_supported()
+    public void Missing_required_fields_are_rejected_and_unknown_trailing_fields_are_supported()
     {
         var missingSummary = MessagePackBody((ref MessagePackWriter writer) =>
         {
@@ -138,11 +121,7 @@ public class SaveFormatTests
             writer.WriteNil();
             writer.WriteArrayHeader(0);
         });
-        var missing = SaveFormat.DecodeBody(missingSummary, out var missingSummaryDamaged);
-        Assert.Equal("story", missing.StoryId);
-        Assert.Empty(missing.Choices);
-        Assert.Null(missing.Summary);
-        Assert.False(missingSummaryDamaged);
+        Assert.Throws<InvalidDataException>(() => SaveFormat.Read(SaveFormat.Pack(missingSummary)));
 
         var futureField = MessagePackBody((ref MessagePackWriter writer) =>
         {
@@ -158,7 +137,7 @@ public class SaveFormatTests
             writer.WriteNil();
             writer.WriteNil();
             writer.WriteNil();
-            writer.Write(1);
+            writer.Write(2);
             writer.Write("future");
         });
         Assert.Equal("story", SaveFormat.DecodeBody(futureField, out _).StoryId);
@@ -186,22 +165,15 @@ public class SaveFormatTests
 
     }
 
-    [Fact]
-    public void Current_format_requires_a_supported_arithmetic_version()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Current_format_requires_talemark_two(int version)
     {
-        var oldBody = MessagePackBody((ref MessagePackWriter writer) =>
-        {
-            writer.WriteArrayHeader(7);
-            writer.Write("story");
-            writer.Write("1");
-            writer.Write("fingerprint");
-            writer.Write(7UL);
-            writer.Write(0);
-            writer.WriteNil();
-            writer.WriteArrayHeader(0);
-        });
-        Assert.Throws<InvalidDataException>(() => SaveFormat.Read(SaveFormat.Pack(oldBody)));
-        Assert.Throws<InvalidDataException>(() => SaveFormat.Read(SaveFormat.Write(Sample with { TalemarkVersion = 3 })));
+        var save = Sample with { TalemarkVersion = version };
+        var bytes = SaveFormat.Pack(SaveFormat.EncodeBody(save));
+        Assert.Equal(SaveFormat.UnsupportedMessage, Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes)).Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => SaveFormat.Write(save));
     }
 
     [Fact]
@@ -400,21 +372,24 @@ public class SaveFormatTests
         Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes));
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void Unsupported_save_formats_are_reported(byte version)
+    {
+        var bytes = SaveFormat.Write(Sample);
+        bytes[4] = version;
+        Assert.Equal(SaveFormat.UnsupportedMessage,
+            Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes)).Message);
+    }
+
     [Fact]
-    public void Unsupported_versions_and_old_json_are_reported()
+    public void Old_json_is_reported_as_unsupported()
     {
         Assert.Equal(SaveFormat.UnsupportedMessage,
             Assert.Throws<InvalidDataException>(() => SaveFormat.Read("{\"formatVersion\":2}"u8)).Message);
-
-        var bytes = SaveFormat.Write(Sample);
-        bytes[4] = 3;
-        Assert.Equal(SaveFormat.UnsupportedMessage,
-            Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes)).Message);
-
-        bytes = SaveFormat.Write(Sample);
-        bytes[4]++;
-        Assert.Equal(SaveFormat.UnsupportedMessage,
-            Assert.Throws<InvalidDataException>(() => SaveFormat.Read(bytes)).Message);
     }
 
     private static SavedGame RandomSave(Random random)
@@ -468,25 +443,6 @@ public class SaveFormatTests
         write(ref writer);
         writer.Flush();
         return buffer.WrittenSpan.ToArray();
-    }
-
-    private static byte[] Decompress(byte[] data)
-    {
-        using var zlib = new ZLibStream(new MemoryStream(data[9..]), CompressionMode.Decompress);
-        using var body = new MemoryStream();
-        zlib.CopyTo(body);
-        return body.ToArray();
-    }
-
-    private static string SourcePath(params string[] parts)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Talewright.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return Path.Combine(directory!.FullName, Path.Combine(parts));
     }
 
     private static void AssertSame(SavedGame expected, SavedGame actual)

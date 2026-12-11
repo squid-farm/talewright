@@ -7,9 +7,15 @@ namespace Talewright.Talemark.Parsing;
 
 internal static class PlainTextTemplateSyntax
 {
-    internal static bool HasSubstitutions(QuotedStringSyntax.Result literal) =>
-        Enumerable.Range(0, literal.Value.Length).Any(index =>
-            literal.Value[index] == SceneVocabulary.InlineOpen && !literal.EscapedBraceIndexes.Contains(index));
+    internal static bool HasSubstitutions(QuotedStringSyntax.Result literal)
+    {
+        for (var index = 0; index < literal.Value.Length; index++)
+            if (literal.Value[index] == SceneVocabulary.InlineOpen &&
+                !literal.EscapedBraceIndexes.Contains(index))
+                return true;
+
+        return false;
+    }
 
     internal static IReadOnlyList<TemplateInline>? Parse(QuotedStringSyntax.Result literal,
         Func<int, SourceLocation> locate, StorySymbols symbols, DiagnosticBag diagnostics)
@@ -67,7 +73,7 @@ internal static class PlainTextTemplateSyntax
         {
             if (text[index] == TextVocabulary.QuoteMark)
             {
-                var quoted = QuotedStringSyntax.Scan(text, index, text.Length, talemarkVersion: 2);
+                var quoted = QuotedStringSyntax.Scan(text, index, text.Length);
                 if (!quoted.Closed)
                     return -1;
                 index = quoted.End - 1;

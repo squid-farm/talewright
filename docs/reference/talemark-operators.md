@@ -41,8 +41,8 @@ Names remain bare. `"Joel's cat"` is text; `weapon.knife` is a name. Single quot
 Talemark string delimiter: apostrophes are ordinary text.
 
 Inside double-quoted strings, `\"` means a literal double quote and `\\` means a literal
-backslash. Image paths and Talemark 1 expression strings and `#one-many` arguments accept only
-those two escapes and remain literal. In Talemark 2, expression strings and `#one-many`
+backslash. Image paths accept only those two escapes and remain literal.
+Expression strings and `#one-many`
 arguments accept plain-text `{expression[#manipulators]}` substitutions and also use `\{`
 and `\}` for literal braces. Quotes inside substitutions do not need escaping. Formatting
 manipulators and images are not allowed in these strings.
@@ -76,7 +76,7 @@ is needed.
 | Line directive | The first characters of a trimmed line. One directive per line. | Scene bodies; metadata directly after `===`. | Story structure: a scene, metadata, choice, speech, effect batch, check block, divert or comment. | `=== camp`, `@title`, `* [Go] -> hall`, `> guide: Hi.`, `~ set flag:x`, `::: skill-check`, `-> hall`, `// note` |
 | Reader text | The default content of a text unit. | Paragraphs, speech text, choice labels, image alt text. | Formatted text shown to the reader. | `**Danger** ahead` |
 | Inline construct | `{` and its matching `}` inside reader text. | Any reader text. | Substituted text, a conditional branch, or media. | `{player:first-name}`, `{if flag:x}`, `{image("map")}` |
-| Expression | An expression slot. | Substitutions, `{if}`, `@requires`, `(requires ...)`, assignment values, quantities and check DCs. | A typed value: number, boolean, text or tier. Talemark 2 numeric postfix operations preserve the number type. Never changes state. | `player:hp > 0`, `player visited camp`, `(player:hp * 0.1)#round-up`, `0.6#round#one-many("point", "points")` |
+| Expression | An expression slot. | Substitutions, `{if}`, `@requires`, `(requires ...)`, assignment values, quantities and check DCs. | A typed value: number, boolean, text or tier. Numeric postfix operations preserve the number type. Never changes state. | `player:hp > 0`, `player visited camp`, `(player:hp * 0.1)#round-up`, `0.6#round#one-many("point", "points")` |
 | Text manipulator | `#name` after a substitution's value. | The end of a substitution only, after any numeric modifiers. | Text or formatted text. Applied left to right. Never changes state. | `#capitalize`, `#bold`, `#one-many("is", "are")` |
 | Effect | A statement in a `~` line or a choice `{ ... }` block, separated by `;`. | Effect lines and choice effects. | A state change, with no value. | `set flag:x`, `give player rope 2`, `var:coins += 1` |
 | Clause | A fixed word, or a word followed by `:`, attached to a directive. | Choices, checks and hub requirements. | Modifies its directive. | `(requires ..., shown "reader text")`, `success:`, `skill-check perception dc 12` |
@@ -94,9 +94,9 @@ reader-text slots may restrict formatting, inline constructs and escapes.
 | Tag | Nonempty text without commas, trimmed. Not a story name. | Commas, or the end of the line. | None. | `@tags` values and `@hub` tags. |
 | Integer literal | A whole number; each slot sets its own range. | End of line. | None. | `@priority` (any integer) and `@hub-limit` (positive). |
 | Expression | The [expression grammar](#value-and-expression-operators) and binding order. | The construct: braces, parentheses or end of line. | Only inside its string literals. | `{if ...}`, substitutions, `@requires`, `(requires ...)`, assignment values. |
-| Literal text | Exact text after decoding quote escapes. No substitutions or formatting. | Double quotes. | `\"` and `\\`; any other escape is an error. | Image paths, Talemark 1 expression strings and manipulator arguments. |
+| Literal text | Exact text after decoding quote escapes. No substitutions or formatting. | Double quotes. | `\"` and `\\`; any other escape is an error. | Image paths. |
 | Reader text | The [reader-text grammar](#reader-text-grammar): formatting and inline constructs. | A text-unit boundary, or double quotes when inside other syntax. | Reader-text escapes, plus `\"` when quoted. | Prose, speech text, choice labels, `@choice-label`, image alt text, and the optional text in a `shown` clause. |
-| Plain-text reader text | Text with substitutions but without formatting, images or conditional blocks. | Double quotes. | `\"`, `\\`, `\{` and `\}` only. | Talemark 2 expression strings and `#one-many` arguments. |
+| Plain-text reader text | Text with substitutions but without formatting, images or conditional blocks. | Double quotes. | `\"`, `\\`, `\{` and `\}` only. | Expression strings and `#one-many` arguments. |
 | Plain line text | The rest of the line, trimmed. No substitutions or formatting. | End of line. | None. | `@title`. |
 
 Reader text that sits inside other syntax, such as a `shown` clause or image alt text, uses double
@@ -133,18 +133,18 @@ New callables follow this guideline. Existing exceptions are listed below.
 | Callable | Family and result | Arguments (slot kind) | Contexts | Notes |
 |---|---|---|---|---|
 | `player visited scene` | Expression predicate; boolean. | One scene name. | Expressions. | True when the player has entered the scene at least once. |
-| `#round`, `#round-up`, `#round-down` | Numeric modifier; number. | None. | Numeric expression slots in Talemark 2. | Round to nearest with midpoint ties away from zero, mathematical ceiling, or mathematical floor. Use exact values; chain left to right and parenthesize compound expressions. |
+| `#round`, `#round-up`, `#round-down` | Numeric modifier; number. | None. | Numeric expression slots. | Round to nearest with midpoint ties away from zero, mathematical ceiling, or mathematical floor. Use exact values; chain left to right and parenthesize compound expressions. |
 | `scene:player:visits`, `<scene>:player:visits` | Expression reference; number. | Owning-scene alias or one scene name. | Expressions. | Counts player entries, including repeated entries. In a scene, `scene` means the containing scene; in hub candidates and their labels/text it remains the candidate scene. Manifest triggers and character rules with no scene owner read the current scene. Other-character visit counts are unsupported. |
-| `item:<id>:<property>` | Expression reference; the declared custom property's scalar type. | Item ID and custom property key. | Expressions and Talemark 2 assignments. | Reads the current definition value; Talemark 1 values are read-only. Engine item settings are not custom properties; `name` remains the display-name property. |
-| `var:<id>:<key>` | Item-variable property reference; text for `name`, otherwise the declared scalar type. | Item variable ID and property key. | Expressions and assignments in Talemark 2. | Reads or changes the item definition or the specific held group. A divisible held item uses its single tally. |
-| `character:inventory:item`, `character:inventory:item:name` | Expression reference; text. | Character ID and item ID. | Expressions. | Talemark 2 reads the held display name, or the declared name when unheld. Divisible items have one tally; non-divisible items read the front group. Talemark 1 reads the declared name. Item grammar still comes from the item definition. |
+| `item:<id>:<property>` | Expression reference; the declared custom property's scalar type. | Item ID and custom property key. | Expressions and assignments. | Reads the current definition value. Engine item settings are not custom properties; `name` remains the display-name property. |
+| `var:<id>:<key>` | Item-variable property reference; text for `name`, otherwise the declared scalar type. | Item variable ID and property key. | Expressions and assignments. | Reads or changes the item definition or the specific held group. A divisible held item uses its single tally. |
+| `character:inventory:item`, `character:inventory:item:name` | Expression reference; text. | Character ID and item ID. | Expressions. | Reads the held display name, or the declared name when unheld. Divisible items have one tally; non-divisible items read the front group. Item grammar still comes from the item definition. |
 | `character:inventory:item:count` | Expression reference; number. | Character ID and item ID. | Expressions. | Reads the held quantity, or 0 when not held; read-only, changed with `give` or `take`. |
-| `character:inventory:item:<property>` | Expression reference; the declared custom property's scalar type. | Character ID, item ID and custom property key. | Expressions in Talemark 2. | Reads the held value, or the current definition value when unheld. Divisible items read their single tally; non-divisible items read the front group. `count` and `name` are engine properties, not custom properties. |
+| `character:inventory:item:<property>` | Expression reference; the declared custom property's scalar type. | Character ID, item ID and custom property key. | Expressions. | Reads the held value, or the current definition value when unheld. Divisible items read their single tally; non-divisible items read the front group. `count` and `name` are engine properties, not custom properties. |
 | `character has item [quantity]` | Expression predicate; boolean. | Character name, item name or item variable, optional numeric expression. | Expressions. | Infix word, not a call. Without a quantity, true for any positive holding; with one, true when the held quantity is at least that amount. |
 | `@Name` | Expression predicate; boolean. | None. | Expressions. | Registered by a C# story project. |
 | `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, `#possessive` | Text manipulator; text. | None. | End of a substitution. | Chain left to right before any formatting manipulator. |
 | `#bold`, `#italic` | Text manipulator; formatted text with a `TextStyle`. | None. | End of a substitution. | Lowered to the same `StyledTemplate` model as prose formatting; can follow text manipulators and each other, but not be followed by text manipulators. |
-| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; Talemark 2 arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
+| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
 | `image("path", "alt")` | Inline construct; media. | Literal-text path, required; reader-text alt, optional. | The whole content of a `{ }` in reader text. | Not an expression; no `#` chaining. |
 | `tag and tag [and tag…]` | Hub intersection; all listed tags. | Two or more distinct tags. | `@hub` only. | Do not mix with `or`. |
 | `tag or tag [or tag…]` | Hub union; at least one listed tag. | Two or more distinct tags. | `@hub` only. | Do not mix with `and`. |
@@ -220,10 +220,10 @@ using the quoted-text rules when it is inside syntax.
 | `:` | Access a named value/property in expressions and substitutions; also select an effect target. Repeats for nested access. Never use `.` instead. | 1 | `{faction:explorers-guild:standing}` | TW2001 unknown name/property or old spelling; TW2004 undeclared flag/variable. |
 | `.` | Group words within one identifier, never access a property. | Name | `{item:weapon.knife}` | Invalid identifiers produce TW1001 in expressions, TW1008 for scenes, TW4003 in YAML. |
 | `-` in names | Separate groups within a name; not subtraction. | Name | `{player:first-name}` | Same identifier diagnostics as `.`. |
-| `#` | Numeric modifier after an expression in Talemark 2, or a text manipulator at the end of a substitution. Numeric modifiers return whole-number-valued numbers and remain usable in arithmetic and comparisons; text manipulators return text or formatted text. Each chain runs left to right. Inside quoted text `#` is literal content unless it is inside a substitution. | After a numeric expression; text manipulators follow the value and any numeric modifiers | `{(var:loss)#round-up}`; `{(0.6)#round#one-many("point", "points")}` | TW2006 invalid modifier, argument syntax, value or incompatible chain. |
+| `#` | Numeric modifier after an expression, or a text manipulator at the end of a substitution. Numeric modifiers return whole-number-valued numbers and remain usable in arithmetic and comparisons; text manipulators return text or formatted text. Each chain runs left to right. Inside quoted text `#` is literal content unless it is inside a substitution. | After a numeric expression; text manipulators follow the value and any numeric modifiers | `{(var:loss)#round-up}`; `{(0.6)#round#one-many("point", "points")}` | TW2006 invalid modifier, argument syntax, value or incompatible chain. |
 | `(` `)` | Group an expression; also bound manipulator arguments, choice conditions, and hub tag groups. | 1 for grouping; otherwise structural | `{(var:coins + 1) * 2}` | TW1001 expression mismatch; TW2006 manipulator; TW1011 choice; TW1006 hub. |
 | `"` | Bound text literals, manipulator string arguments and image arguments. All decode `\"` and `\\`; no single-quoted Talemark string form. | 1 | `{("a # literal")#capitalize}` | TW1001 malformed expression; TW2006 malformed manipulator; TW1014 malformed image; TW1004 enclosing brace not found. |
-| `\` | Escape a quote or backslash inside strings; also escape braces in Talemark 2 expression strings and `#one-many` arguments, or ASCII punctuation and symbols in reader text. | During text scanning | `Literal \{braces\}` | Unsupported string escapes are errors; unescaped `{` can cause TW1004. Not a numeric or boolean operator. |
+| `\` | Escape a quote or backslash inside strings; also escape braces in expression strings and `#one-many` arguments, or ASCII punctuation and symbols in reader text. | During text scanning | `Literal \{braces\}` | Unsupported string escapes are errors; unescaped `{` can cause TW1004. Not a numeric or boolean operator. |
 | `,` | Separate metadata tags, hub arguments, image arguments and manipulator arguments; also introduces the skill-check `hidden` modifier or a requirement's trailing `shown` clause. Each construct defines its own values. | Structural | `{if skill-check perception dc 12, hidden}` | TW1014 invalid image; TW1006 invalid hub or `shown` clause; TW2006 for manipulator arguments; expression errors for invalid check modifiers. `#one-many` is the only manipulator that takes multiple arguments; general multi-argument support is not implemented. |
 | Unary `-` | Negate one number. | 2 | `{var:coins + -3}` | TW2003 non-number; TW1002 oversized literal. |
 | `*` `/` | Integer multiplication and division; two numbers. A slash also appears in `{/if}` and `//` comments, with structural meanings. | 3 | `{var:coins / 2}` | TW2003 non-numbers; TW1001 missing operand. |
@@ -233,28 +233,27 @@ using the quoted-text rules when it is inside syntax.
 | `not` | Negate a boolean condition. | 6 | `{if not player visited camp}New here.{/if}` | TW2003 non-boolean; TW2002 unknown scene. |
 | `and` | Both boolean conditions must hold. | 7 | `{if player:hp > 0 and player has rope}Climb.{/if}` | TW2003 non-booleans. |
 | `or` | At least one boolean condition must hold. | 8 | `{if flag:ready or player:hp > 0}Go.{/if}` | TW2003 non-booleans; TW2004 undeclared flag. |
-| `has` | Inventory predicate: character ID on the left, item ID or (Talemark 2) item variable on the right, followed by an optional numeric quantity. Without a quantity, checks for any positive holding; with one, checks whether the quantity held is at least the specified value. The quantity is a numeric expression through addition/subtraction; comparisons and boolean operators follow the predicate. | 1 | `{if player has rope 2}Ready.{/if}` | TW2001 unknown character/item; TW2003 non-numeric quantity, non-item variable or Talemark 1 item-variable operand. |
+| `has` | Inventory predicate: character ID on the left, item ID or item variable on the right, followed by an optional numeric quantity. Without a quantity, checks for any positive holding; with one, checks whether the quantity held is at least the specified value. The quantity is a numeric expression through addition/subtraction; comparisons and boolean operators follow the predicate. | 1 | `{if player has rope 2}Ready.{/if}` | TW2001 unknown character/item; TW2003 non-numeric quantity or non-item variable. |
 | `player visited <scene>` | Boolean predicate with one bare scene ID. | 1 | `{if player visited camp}Back again.{/if}` | TW2002 unknown scene; other-character subjects are unsupported. |
 | `scene:player:visits`, `<scene>:player:visits` | Numeric visit count for the owning or named scene. | 1 | `{if camp:player:visits > 1}Back again.{/if}` | TW2002 unknown scene; TW2003 non-number in numeric operations. Manifest expressions with no owner use the current scene. |
-| `item:<id>:<property>` | Current custom item definition value with its declared scalar type. | 1 | `{if item:rope:weight >= 2 and item:rope:magical}Use the charm.{/if}` | TW2001 unknown item/property; TW2003 wrong type. Assignments require Talemark 2. |
+| `item:<id>:<property>` | Current custom item definition value with its declared scalar type. | 1 | `{if item:rope:weight >= 2 and item:rope:magical}Use the charm.{/if}` | TW2001 unknown item/property; TW2003 wrong type. |
 | `character:inventory:item`, `character:inventory:item:name` | Shared item display name for any declared character. | 1 | `{if player:inventory:rope == item:rope}Found it.{/if}` | Reads the definition even when not held; unknown character or item is TW2001. |
 | `character:inventory:item:count` | Numeric quantity of an item held by any declared character. | 1 | `{if player:inventory:rope:count >= 2}Enough rope.{/if}` | Reads 0 when not held; unknown character, item or property is TW2001; read-only, use `give` or `take`. |
-| `character:inventory:item:<property>` | Held item's declared custom property. | 1 | `{if player:inventory:sword:durability < 20}Your blade is chipped.{/if}` | Talemark 2 only; divisible items read their single tally, non-divisible items read the front group. Unknown character/item/property is TW2001. Reads the current definition value when unheld. |
-| `var:<id>` (item variable) | In Talemark 2, a variable initialized with unquoted `item:<id>` under `vars:` or first assigned `item:<id>` remembers the item. Substitution displays its name; an item operand accepts it in `has`, `give`, `take` and `character:inventory:var:<id>:count`. A group reference targets that group. | 1 | `~ var:chosen = item:sword`; `{player:inventory:var:chosen:count}` | TW2003 in a numeric context; TW4003 for malformed manifest initializers, TW4005 for unknown items. Unset, removed items and missing groups hold nothing. Talemark 1 copies name text instead. |
-| `var:<id>:<key>` | Property read or Talemark 2 assignment through an item variable: the current definition value for an item, the held value for a group. | 1 | `{var:chosen:sharpness}`; `~ var:chosen:sharpness -= 1` | TW2001 unknown key or non-item variable; TW2003 conflicting scalar types or incompatible assignment. Nothing or a missing property reads the scalar default and cannot be changed. A plain item's `name` cannot be changed; a held group changes one copy, or the whole divisible tally. |
-| `var:<id> == <item-id>`, `var:<id> != <item-id>` | Item identity comparison, Talemark 2 only. The right-hand item ID can be bare, including `true` or `false`, or written `item:<id>` to avoid expression keyword conflicts. Only an item variable can be on the left. | 5 | `{if var:chosen == sword}A blade.{/if}` | TW2001 unknown item; TW2003 non-item operand. Nothing equals no item. |
+| `character:inventory:item:<property>` | Held item's declared custom property. | 1 | `{if player:inventory:sword:durability < 20}Your blade is chipped.{/if}` | Divisible items read their single tally, non-divisible items read the front group. Unknown character/item/property is TW2001. Reads the current definition value when unheld. |
+| `var:<id>` (item variable) | A variable initialized with unquoted `item:<id>` under `vars:` or first assigned `item:<id>` remembers the item. Substitution displays its name; an item operand accepts it in `has`, `give`, `take` and `character:inventory:var:<id>:count`. A group reference targets that group. | 1 | `~ var:chosen = item:sword`; `{player:inventory:var:chosen:count}` | TW2003 in a numeric context; TW4003 for malformed manifest initializers, TW4005 for unknown items. Unset, removed items and missing groups hold nothing. |
+| `var:<id>:<key>` | Property read or assignment through an item variable: the current definition value for an item, the held value for a group. | 1 | `{var:chosen:sharpness}`; `~ var:chosen:sharpness -= 1` | TW2001 unknown key or non-item variable; TW2003 conflicting scalar types or incompatible assignment. Nothing or a missing property reads the scalar default and cannot be changed. A plain item's `name` cannot be changed; a held group changes one copy, or the whole divisible tally. |
+| `var:<id> == <item-id>`, `var:<id> != <item-id>` | Item identity comparison. The right-hand item ID can be bare, including `true` or `false`, or written `item:<id>` to avoid expression keyword conflicts. Only an item variable can be on the left. | 5 | `{if var:chosen == sword}A blade.{/if}` | TW2001 unknown item; TW2003 non-item operand. Nothing equals no item. |
 | `@` in expressions | Named boolean predicate registered by a C# story project; no arguments. Distinct from line metadata. | 1 | `{if @CanPickLock}Try the lock.{/if}` | TW2005 unregistered predicate. |
-| `=` `+=` `-=` | Assign to a stat, variable, held item property, item-variable property or Talemark 2 item definition property; add or subtract a number. Boolean/text properties and text variables support `=` only. Not comparison. | Structural | `~ player:hp -= 3`; `~ item:sword:sharpness = 8`; `~ player:inventory:sword:sharpness += 2`; `~ player:inventory:bottle:name = "partly full"`; `~ var:weather = "stormy"` | TW1003 malformed effect; TW2001 inventory count, item name or undeclared property assignment; TW2003 incompatible types or non-numeric `+=`/`-=`; TW2008 item definition changes or held item property use in Talemark 1. |
+| `=` `+=` `-=` | Assign to a stat, variable, held item property, item-variable property or item definition property; add or subtract a number. Boolean/text properties and text variables support `=` only. Not comparison. | Structural | `~ player:hp -= 3`; `~ item:sword:sharpness = 8`; `~ player:inventory:sword:sharpness += 2`; `~ player:inventory:bottle:name = "partly full"`; `~ var:weather = "stormy"` | TW1003 malformed effect; TW2001 inventory count, item name or undeclared property assignment; TW2003 incompatible types or non-numeric `+=`/`-=`. |
 | `;` | Separate effects inside an effect list, not prose sentences or arguments. | Structural | `* [Pay] { var:coins -= 1; set flag:paid } -> hall` | TW1003 malformed effect; TW1001 unexpected trailing text. |
 
 Effects also use `set flag:id`, `clear flag:id`, `give character item [number-expression]` and
 `take character item [number-expression]`. An omitted inventory quantity is one. These are word
 commands, not additional sigils.
-In Talemark 2, items marked `divisible: true` keep exact fractional amounts; other item
+Items marked `divisible: true` keep exact fractional amounts; other item
 quantities round each incoming amount to the nearest whole number, halves away from zero.
 Resource-category stats keep exact values, while other stats and check difficulty round each
 incoming amount the same way. A resource used in a check is rounded for that check only.
-Talemark 1 retains integer behavior.
 
 Variable assignment can introduce number or text state without YAML declarations.
 Discovery is story-wide; implicit text starts empty until an assignment executes.
@@ -297,17 +296,17 @@ Pronoun forms are properties, not manipulators; for example,
 `#one-many("singular", "plural")` requires exactly two quoted strings, singular
 first and plural second. A number-valued expression selects the first string when
 its displayed value is `1`; every other displayed value selects the second.
-This includes inventory counts, stats, number variables and arithmetic. Version 1
-uses integers; version 2 compares exact values but rounds them for display. Pronoun references select from the effective
+This includes inventory counts, stats, number variables and arithmetic.
+Pronoun references select from the effective
 pronoun set's `agreement` at render time; singular they uses plural agreement.
 On an item-name reference, `{item:pants#one-many("is", "are")}` selects from
 item `name-agreement` instead. Character names, text variables and other
 non-number values are not selector targets. Empty strings are allowed. Following
 text manipulators operate on the selected text, for example
 `#one-many("has", "have")#capitalize`.
-In Talemark 2, the selected argument can contain substitutions, for example
+The selected argument can contain substitutions, for example
 `{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`. Literal braces are
-`\{` and `\}`. Talemark 1 arguments remain literal.
+`\{` and `\}`.
 This is dedicated two-string selector support, not generalized multi-argument parsing.
 Other built-in manipulators take no arguments:
 `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, and the generic text `#possessive`.
@@ -324,9 +323,8 @@ Completion offers `subject`, `object`, `possessive-pronoun` and `reflexive` afte
 `character:pronoun:possessive-pronoun:`. Both possessive properties are explicit; neither is a default.
 Completion currently offers `one-many` on pronoun and item-name references; the
 same selector is valid after number-valued expressions. Its strings are author
-text, not finite argument suggestions. Talemark 2 numeric expressions also complete the three
-numeric modifiers; hover describes their exact rounding behavior. They are not offered in
-Talemark 1.
+text, not finite argument suggestions. Numeric expressions also complete the three numeric
+modifiers; hover describes their exact rounding behavior.
 Wrong targets, missing strings and extra arguments produce TW2006.
 
 ### Image syntax

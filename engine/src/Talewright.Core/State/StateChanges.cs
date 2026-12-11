@@ -13,7 +13,7 @@ public static class StateChanges
 {
     public static IEnumerable<GameEvent> SetStat(IGameStateView state, EntityId character, StatId stat, int value)
     {
-        if (state.World.TalemarkVersion == 2 && state.Ruleset.IsFractionalResource(stat))
+        if (state.Ruleset.IsFractionalResource(stat))
         {
             foreach (var change in SetStat(state, character, stat, ExactNumber.FromInteger(value)))
                 yield return change;
@@ -28,15 +28,13 @@ public static class StateChanges
     }
 
     public static IEnumerable<GameEvent> AdjustStat(IGameStateView state, EntityId character, StatId stat, int delta) =>
-        state.World.TalemarkVersion == 2 && state.Ruleset.IsFractionalResource(stat)
+        state.Ruleset.IsFractionalResource(stat)
             ? SetStat(state, character, stat, state.GetExactBaseStat(character, stat) + delta)
-            : SetStat(state, character, stat, state.World.TalemarkVersion == 2
-                ? (int)Math.Clamp((long)state.GetBaseStat(character, stat) + delta, int.MinValue, int.MaxValue)
-                : state.GetBaseStat(character, stat) + delta);
+            : SetStat(state, character, stat, (int)Math.Clamp((long)state.GetBaseStat(character, stat) + delta, int.MinValue, int.MaxValue));
 
     public static IEnumerable<GameEvent> SetStat(IGameStateView state, EntityId character, StatId stat, ExactNumber value)
     {
-        if (state.World.TalemarkVersion == 1 || !state.Ruleset.IsFractionalResource(stat))
+        if (!state.Ruleset.IsFractionalResource(stat))
             return SetStat(state, character, stat, value.ToInt32RoundedAwayFromZero());
         var def = state.Ruleset.StatsById[stat];
         var old = state.GetExactBaseStat(character, stat);
@@ -45,7 +43,7 @@ public static class StateChanges
     }
 
     public static IEnumerable<GameEvent> AdjustStat(IGameStateView state, EntityId character, StatId stat, ExactNumber delta) =>
-        state.World.TalemarkVersion == 2 && state.Ruleset.IsFractionalResource(stat)
+        state.Ruleset.IsFractionalResource(stat)
             ? SetStat(state, character, stat, state.GetExactBaseStat(character, stat) + delta)
             : AdjustStat(state, character, stat, delta.ToInt32RoundedAwayFromZero());
 
@@ -59,7 +57,7 @@ public static class StateChanges
 
     public static IEnumerable<GameEvent> TakeItem(IGameStateView state, EntityId character, ItemId item, int quantity)
     {
-        if (state.World.TalemarkVersion == 2 && state.World.Items.TryGetValue(item, out var definition) && definition.Divisible)
+        if (state.World.Items.TryGetValue(item, out var definition) && definition.Divisible)
         {
             foreach (var change in TakeItem(state, character, item, ExactNumber.FromInteger(quantity)))
                 yield return change;
@@ -74,14 +72,14 @@ public static class StateChanges
 
     public static IEnumerable<GameEvent> GiveItem(IGameStateView state, EntityId character, ItemId item, ExactNumber quantity)
     {
-        if (state.World.TalemarkVersion == 1 || !state.World.Items[item].Divisible)
+        if (!state.World.Items[item].Divisible)
             return GiveItem(character, item, quantity.ToInt32RoundedAwayFromZero());
         return quantity > 0 ? [new ExactItemsGranted(character, item, quantity.ToCanonicalString())] : [];
     }
 
     public static IEnumerable<GameEvent> TakeItem(IGameStateView state, EntityId character, ItemId item, ExactNumber quantity)
     {
-        if (state.World.TalemarkVersion == 1 || !state.World.Items[item].Divisible)
+        if (!state.World.Items[item].Divisible)
             return TakeItem(state, character, item, quantity.ToInt32RoundedAwayFromZero());
         var held = state.GetExactItemCount(character, item);
         var removed = quantity < held ? quantity : held;
@@ -129,8 +127,6 @@ public static class StateChanges
         string property, ItemPropertyValue value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (state.World.TalemarkVersion != 2)
-            throw new InvalidOperationException("Item definition property changes require Talemark 2.");
         var current = state.GetItemDefinitionProperty(item, property);
         var snapshot = ItemPropertySnapshot.From(property, value);
         if (ItemPropertySnapshot.KindOf(current) != snapshot.Kind)
@@ -164,8 +160,6 @@ public static class StateChanges
         ArgumentNullException.ThrowIfNull(name);
         if (!state.World.Items.TryGetValue(item, out var definition))
             throw new KeyNotFoundException($"Unknown item '{item}'.");
-        if (state.World.TalemarkVersion != 2)
-            throw new InvalidOperationException($"Item '{item}' has no individual copies.");
         var groups = state.GetItemGroups(character, item);
         return groups.Count == 0 || string.Equals(groups[0].Name, name, StringComparison.Ordinal)
             ? []
@@ -255,21 +249,10 @@ public static class StateChanges
     }
 
     public static IEnumerable<GameEvent> SetVariable(IGameStateView state, VarId variable, int value)
-        => state.World.TalemarkVersion == 1
-            ? SetIntegerVariable(state, variable, value)
-            : SetExactVariable(state, variable, ExactNumber.FromInteger(value));
+        => SetExactVariable(state, variable, ExactNumber.FromInteger(value));
 
     public static IEnumerable<GameEvent> SetVariable(IGameStateView state, VarId variable, ExactNumber value)
-        => state.World.TalemarkVersion == 1
-            ? SetIntegerVariable(state, variable, value.ToInt32RoundedAwayFromZero())
-            : SetExactVariable(state, variable, value);
-
-    private static IEnumerable<GameEvent> SetIntegerVariable(IGameStateView state, VarId variable, int value)
-    {
-        var old = state.GetVariable(variable);
-        if (old != value)
-            yield return new VariableChanged(variable, old, value);
-    }
+        => SetExactVariable(state, variable, value);
 
     private static IEnumerable<GameEvent> SetExactVariable(IGameStateView state, VarId variable, ExactNumber value)
     {

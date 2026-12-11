@@ -257,15 +257,10 @@ internal sealed class ContinuationCheckpoint
                 LastName = definition.LastName,
                 Pronouns = PronounsPayload.From(definition.Pronouns),
                 Stats = world.Ruleset.Stats.OrderBy(stat => stat.Id.Value, StringComparer.Ordinal)
-                    .Select(stat => world.TalemarkVersion == 2
-                        ? new NamedValuePayload(stat.Id.Value, state.GetExactBaseStat(id, stat.Id))
-                        : new NamedValuePayload(stat.Id.Value, state.GetBaseStat(id, stat.Id))).ToList(),
+                    .Select(stat => new NamedValuePayload(stat.Id.Value, state.GetExactBaseStat(id, stat.Id))).ToList(),
                 Items = state.GetExactInventory(id).OrderBy(item => item.Key.Value, StringComparer.Ordinal)
-                    .Select(item => world.TalemarkVersion == 2
-                        ? new NamedValuePayload(item.Key.Value, item.Value)
-                        : new NamedValuePayload(item.Key.Value, item.Value.ToInt32RoundedAwayFromZero())).ToList(),
-                ItemGroups = world.TalemarkVersion == 2
-                    ? world.Items.Values
+                    .Select(item => new NamedValuePayload(item.Key.Value, item.Value)).ToList(),
+                ItemGroups = world.Items.Values
                         .OrderBy(item => item.Id.Value, StringComparer.Ordinal)
                         .Select(item => (Item: item.Id, Groups: state.GetItemGroups(id, item.Id)))
                         .Where(item => item.Groups.Count > 0)
@@ -284,8 +279,7 @@ internal sealed class ContinuationCheckpoint
                                         Value = ItemPropertySnapshot.From(property.Key, property.Value).Value,
                                     }).ToList(),
                             }).ToList(),
-                        }).ToList()
-                    : [],
+                        }).ToList(),
             });
         }
         payload.Standings = world.Factions.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
@@ -293,9 +287,7 @@ internal sealed class ContinuationCheckpoint
         payload.Flags = world.Flags.OrderBy(id => id.Value, StringComparer.Ordinal)
             .Select(id => new NamedValuePayload(id.Value, state.GetFlag(id) ? 1 : 0)).ToList();
         payload.Variables = world.Variables.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
-            .Select(id => world.TalemarkVersion == 2
-                ? new NamedValuePayload(id.Value, state.GetExactVariable(id))
-                : new NamedValuePayload(id.Value, state.GetVariable(id))).ToList();
+            .Select(id => new NamedValuePayload(id.Value, state.GetExactVariable(id))).ToList();
         payload.TextVariables = world.TextVariables.Keys.OrderBy(id => id.Value, StringComparer.Ordinal)
             .Select(id => new NamedTextPayload { Id = id.Value, Value = state.GetTextVariable(id) }).ToList();
         payload.Visits = story.Scenes.Select(scene => new NamedValuePayload(scene.Id.Value, state.VisitCount(scene.Id)))
@@ -339,7 +331,7 @@ internal sealed class ContinuationCheckpoint
                     notes.Add($"Item property '{item.Item}:{property.Key}' is no longer declared; its saved value is kept but not used.");
                     continue;
                 }
-                if (world.TalemarkVersion != 2 || ItemPropertySnapshot.KindOf(declared) != (ItemPropertyValueKind)property.Kind)
+                if (ItemPropertySnapshot.KindOf(declared) != (ItemPropertyValueKind)property.Kind)
                     throw Structural($"the item property '{item.Item}:{property.Key}' changed type or is unavailable");
                 events.Add(new ItemDefinitionPropertyChanged(id, property.Key, (ItemPropertyValueKind)property.Kind, property.Value));
             }
@@ -390,10 +382,9 @@ internal sealed class ContinuationCheckpoint
                 }
 
                 var savedValue = stat.Number;
-                if ((world.TalemarkVersion == 1 || !world.Ruleset.IsFractionalResource(statId))
-                    && !FitsInt32(savedValue))
+                if (!world.Ruleset.IsFractionalResource(statId) && !FitsInt32(savedValue))
                     throw Structural($"the stat '{stat.Id}' cannot hold its saved fractional value");
-                var value = world.TalemarkVersion == 2 && world.Ruleset.IsFractionalResource(statId)
+                var value = world.Ruleset.IsFractionalResource(statId)
                     ? statDefinition.ClampExact(savedValue) : statDefinition.Clamp(savedValue.ToInt32RoundedAwayFromZero());
                 if (value != savedValue)
                 {
@@ -419,9 +410,9 @@ internal sealed class ContinuationCheckpoint
                 var before = initial.GetExactItemCount(id, item);
                 var after = knownItems.Contains(item.Value)
                     ? savedItems.GetValueOrDefault(item.Value) : before;
-                if ((world.TalemarkVersion == 1 || !world.Items[item].Divisible) && !FitsInt32(after))
+                if (!world.Items[item].Divisible && !FitsInt32(after))
                     throw Structural($"the item '{item}' cannot hold its saved fractional quantity");
-                if (after != before && world.TalemarkVersion == 2 && world.Items[item].Divisible)
+                if (after != before && world.Items[item].Divisible)
                 {
                     if (after > before) events.Add(new ExactItemsGranted(id, item, (after - before).ToCanonicalString()));
                     else events.Add(new ExactItemsRemoved(id, item, (before - after).ToCanonicalString()));
@@ -431,8 +422,7 @@ internal sealed class ContinuationCheckpoint
                 else if (after != before)
                     events.Add(new ItemsRemoved(id, item, (before - after).ToInt32RoundedAwayFromZero()));
 
-                if (world.TalemarkVersion == 2
-                    && savedCharacter.ItemGroups is not null && knownItems.Contains(item.Value) && after > 0)
+                if (savedCharacter.ItemGroups is not null && knownItems.Contains(item.Value) && after > 0)
                 {
                     if (savedItemGroups.TryGetValue(item.Value, out var savedGroups))
                     {
@@ -498,10 +488,6 @@ internal sealed class ContinuationCheckpoint
             {
                 retained.Variables.Add(variable);
                 notes.Add($"Variable '{variable.Id}' is no longer declared; its saved value {variable.Number.ToCanonicalString()} is kept but not used.");
-            }
-            else if (world.TalemarkVersion == 1 && !FitsInt32(variable.Number))
-            {
-                throw Structural($"the variable '{variable.Id}' cannot hold its saved fractional value");
             }
             else
             {

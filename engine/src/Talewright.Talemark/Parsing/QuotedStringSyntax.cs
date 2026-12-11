@@ -20,22 +20,44 @@ internal static class QuotedStringSyntax
     internal readonly record struct Unit(char Character, int Start, int End, bool Escaped, bool ClosingQuote);
 
     internal static Result Read(string text, int start, int end, ICollection<int>? positions = null,
-        CancellationToken cancellationToken = default, int talemarkVersion = 1)
+        CancellationToken cancellationToken = default, bool interpolate = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var value = new StringBuilder();
         var valueOffsets = new List<int>();
         var escapedBraceIndexes = new HashSet<int>();
-        var scan = Scan(text, start, end, value, positions, cancellationToken, talemarkVersion: talemarkVersion,
+        var scan = Scan(text, start, end, value, positions, cancellationToken, interpolate: interpolate,
             valueOffsets: valueOffsets, escapedBraceIndexes: escapedBraceIndexes);
         return new(value.ToString(), scan.End, scan.Closed, scan.Error, scan.ErrorOffset, valueOffsets,
             escapedBraceIndexes, scan.UnclosedBraceOffset, scan.NestingLimitOffset);
     }
 
+    internal static string ReadValue(string text, int start, int end)
+    {
+        var value = new StringBuilder(Math.Max(0, end - start - 2));
+        Scan(text, start, end, value);
+        return value.ToString();
+    }
+
     internal static ScanResult Scan(string text, int start, int end, StringBuilder? value = null,
         ICollection<int>? positions = null, CancellationToken cancellationToken = default,
-        CancellationCheckpoint? checkpoint = null, int talemarkVersion = 1,
-        ICollection<int>? valueOffsets = null, ISet<int>? escapedBraceIndexes = null, int nestingDepth = 0)
+        CancellationCheckpoint? checkpoint = null, bool interpolate = true,
+        ICollection<int>? valueOffsets = null, ISet<int>? escapedBraceIndexes = null)
+    {
+        Dictionary<(int Start, int Depth), ScanResult>? nestedScans = null;
+        return ScanCore(text, start, end, value, positions, cancellationToken, checkpoint, interpolate,
+            valueOffsets, escapedBraceIndexes, 0, ref nestedScans);
+    }
+
+    internal static ScanResult ScanForDelimiters(string text, int start, CancellationToken cancellationToken,
+        CancellationCheckpoint? checkpoint, ref Dictionary<(int Start, int Depth), ScanResult>? nestedScans) =>
+        ScanCore(text, start, text.Length, null, null, cancellationToken, checkpoint, true, null, null, 0,
+            ref nestedScans);
+
+    private static ScanResult ScanCore(string text, int start, int end, StringBuilder? value,
+        ICollection<int>? positions, CancellationToken cancellationToken, CancellationCheckpoint? checkpoint,
+        bool interpolate, ICollection<int>? valueOffsets, ISet<int>? escapedBraceIndexes, int nestingDepth,
+        ref Dictionary<(int Start, int Depth), ScanResult>? nestedScans)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var i = start + 1;
@@ -64,12 +86,19 @@ internal static class QuotedStringSyntax
                 if (braceDepth == 0)
                     return new(i + 1, true, error, errorOffset, workUnits, NestingLimitOffset: nestingLimitOffset);
 
-                if (nestingDepth + braceDepth >= ExpressionSyntaxParser.MaximumNestingDepth)
+                var depth = nestingDepth + braceDepth;
+                if (depth >= ExpressionSyntaxParser.MaximumNestingDepth)
                     return new(i, false, "Expression nesting limit exceeded.", i, workUnits,
                         interpolationStart, i);
-                var nested = Scan(text, i, end, talemarkVersion: talemarkVersion, cancellationToken: cancellationToken,
-                    checkpoint: checkpoint, nestingDepth: nestingDepth + braceDepth);
-                workUnits += nested.WorkUnits;
+                // Recovery can revisit nested quotes after an attempted interpolation fails to close.
+                var cache = nestedScans ??= [];
+                if (!cache.TryGetValue((i, depth), out var nested))
+                {
+                    nested = ScanCore(text, i, end, null, null, cancellationToken, checkpoint, true,
+                        null, null, depth, ref nestedScans);
+                    cache.Add((i, depth), nested);
+                    workUnits += nested.WorkUnits;
+                }
                 if (nested.NestingLimitOffset >= 0)
                     return new(nested.End, false, nested.Error, nested.ErrorOffset, workUnits,
                         interpolationStart, nested.NestingLimitOffset);
@@ -111,7 +140,7 @@ internal static class QuotedStringSyntax
                     continue;
                 }
 
-                if (talemarkVersion == 2 && braceDepth == 0 &&
+                if (interpolate && braceDepth == 0 &&
                     unit.Character is SceneVocabulary.InlineOpen or SceneVocabulary.InlineClose)
                 {
                     escapedBraceIndexes?.Add(value?.Length ?? valueOffsets?.Count ?? 0);
@@ -139,7 +168,7 @@ internal static class QuotedStringSyntax
                 continue;
             }
 
-            if (talemarkVersion == 2 && character == SceneVocabulary.InlineOpen)
+            if (interpolate && character == SceneVocabulary.InlineOpen)
             {
                 if (braceDepth == 0)
                     interpolationStart = i;
@@ -148,7 +177,7 @@ internal static class QuotedStringSyntax
                 if (nestingDepth + maximumBraceDepth > ExpressionSyntaxParser.MaximumNestingDepth && nestingLimitOffset < 0)
                     nestingLimitOffset = i;
             }
-            else if (talemarkVersion == 2 && character == SceneVocabulary.InlineClose && braceDepth > 0)
+            else if (character == SceneVocabulary.InlineClose && braceDepth > 0)
             {
                 braceDepth--;
                 if (braceDepth == 0)

@@ -52,7 +52,8 @@ public sealed class CharacterCreationTests
         };
         var history = new StoryHistory(story, 42, selection);
         Assert.IsType<CharacterIdentityChanged>(history.Events[0]);
-        Assert.True(history.Events.TakeWhile(e => e is not SceneEntered).All(e => e is CharacterIdentityChanged or StatChanged));
+        Assert.All(history.Events.TakeWhile(e => e is not SceneEntered).Skip(1),
+            e => Assert.True(e is StatChanged or ExactStatChanged));
         Assert.Equal("Robin Vale", history.State.GetCharacterDefinition(EntityId.Player).FullName);
         Assert.Equal("she", history.State.GetCharacterDefinition(EntityId.Player).Pronouns.Subject);
         Assert.Equal(16, history.State.GetBaseStat(EntityId.Player, new StatId("str")));

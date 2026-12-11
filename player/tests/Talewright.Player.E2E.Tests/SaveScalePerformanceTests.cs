@@ -221,7 +221,7 @@ public sealed class SaveScalePerformanceTests : PlayerTest
             """, slot);
         if (await confirm.IsVisibleAsync())
         {
-            await confirm.ClickAsync();
+            await confirm.ClickAsync(new() { Timeout = 180_000 });
         }
         await Expect(SaveStatus.First)
             .ToContainTextAsync($"Loaded '{slot}'.", new() { Timeout = 180_000 });

@@ -42,7 +42,7 @@ internal static class ImageSyntax
         if (index < end && text[index] == TextVocabulary.QuoteMark)
         {
             var pathStart = index;
-            var path = QuotedStringSyntax.Read(text, index, end, cancellationToken: cancellationToken);
+            var path = QuotedStringSyntax.Read(text, index, end, cancellationToken: cancellationToken, interpolate: false);
             index = path.End;
             Add(pathStart, index, TalemarkClassificationKind.String);
         }
@@ -217,7 +217,7 @@ internal static class ImageSyntax
 
             var quote = i;
             var offsets = new List<int>();
-            var literal = QuotedStringSyntax.Read(text, i, end, offsets, cancellationToken);
+            var literal = QuotedStringSyntax.Read(text, i, end, offsets, cancellationToken, interpolate: false);
             cancellationToken.ThrowIfCancellationRequested();
             i = literal.End;
             if (literal.Error == QuotedStringSyntax.InvalidEscape)

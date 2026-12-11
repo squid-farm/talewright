@@ -49,19 +49,6 @@ public class ExactDecimalTests
     }
 
     [Fact]
-    public void Version_one_item_quantity_uses_integer_expression_rules()
-    {
-        var result = CompileInventory(1, """
-            items: { rope: Rope }
-            characters: { player: { first-name: Tester, inventory: { rope: 2 } } }
-            """, "=== a\n@requires player has rope 5 / 2\n-> END");
-        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var story = result.Story!;
-        Assert.True(ExpressionEvaluator.IsTrue(story.Scenes[0].Requires!,
-            EvaluationContext.For(GameState.CreateInitial(story.World, 1))));
-    }
-
-    [Fact]
     public void Version_two_uses_exact_decimal_literals_initial_values_and_arithmetic()
     {
         var result = Compile(2, """
@@ -139,21 +126,9 @@ public class ExactDecimalTests
     }
 
     [Fact]
-    public void Version_one_rejects_decimal_initial_values_and_expressions()
+    public void Division_by_zero_evaluates_to_zero()
     {
-        var initialValue = Compile(1, "vars: { amount: 0.25 }", "=== a\n-> END");
-        var expression = Compile(1, "vars: { amount: 0 }", "=== a\n~ var:amount = 0.25\n-> END");
-
-        Assert.False(initialValue.Success);
-        Assert.False(expression.Success);
-        Assert.Contains(initialValue.Errors, diagnostic => diagnostic.Location.Line == 8);
-        Assert.Contains(expression.Errors, diagnostic => diagnostic.Location.Line == 2);
-    }
-
-    [Fact]
-    public void Version_one_division_by_zero_still_evaluates_to_zero()
-    {
-        var result = Compile(1, "vars: { amount: 0 }", "=== a\n@requires 1 / 0 == 0\n-> END");
+        var result = Compile(2, "vars: { amount: 0 }", "=== a\n@requires .25 / 0 == 0\n-> END");
 
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
         var state = new EventLog(result.Story!.World, 1).State;
@@ -364,27 +339,6 @@ public class ExactDecimalTests
         log.AppendRange(StateChanges.TakeItem(log.State, EntityId.Player, new("liquid"), 2));
         Assert.Equal(ExactNumber.Zero, log.State.GetExactItemCount(EntityId.Player, new("liquid")));
         Assert.Equal("1", Assert.IsType<ExactItemsRemoved>(log.Events[^1]).Quantity);
-    }
-
-    [Fact]
-    public void Version_one_retains_integer_inventory_and_rejects_fractional_initial_values()
-    {
-        const string declarations = """
-            items: { coin: { divisible: true } }
-            characters: { player: { first-name: Tester, inventory: { coin: 3 } } }
-            """;
-        var result = CompileInventory(1, declarations, """
-            === a
-            ~ take player coin 1 / 2
-            -> END
-            """);
-        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var log = new EventLog(result.Story!.World, 1);
-        foreach (var batch in result.Story.Scenes[0].Steps.OfType<EffectStep>())
-            EffectExecutor.ExecuteAll(batch.Effects, log, result.Story.Predicates);
-        Assert.Equal(3, log.State.GetItemCount(EntityId.Player, new("coin")));
-        Assert.Empty(log.Events);
-        Assert.False(CompileInventory(1, declarations.Replace("coin: 3", "coin: .5"), "=== a\n-> END").Success);
     }
 
     [Theory]

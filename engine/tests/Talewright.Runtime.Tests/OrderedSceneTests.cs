@@ -12,7 +12,7 @@ public sealed class OrderedSceneTests
 {
     private static readonly string Manifest = BuildManifest().Build();
 
-    private static ManifestFaker BuildManifest(bool includeArrived = false, int? talemark = 1)
+    private static ManifestFaker BuildManifest(bool includeArrived = false, int? talemark = 2)
     {
         var manifest = new ManifestFaker("order", "Order", "start", 42) { Talemark = talemark, Randomness = "off", BaseRuleset = "rpg" };
         manifest.Character("player", "Ada");

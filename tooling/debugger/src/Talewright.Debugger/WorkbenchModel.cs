@@ -558,7 +558,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 numbers.Add(new(SetupNumberKind.Stat, stat.Id.Value, $"{character.Id}:{stat.Id}",
                     (character.ExactStats is not null && character.ExactStats.TryGetValue(stat.Id, out var exactStat)
                         ? exactStat : character.Stats.TryGetValue(stat.Id, out var initial)
-                            ? initial : story.TalemarkVersion == 2 ? stat.ExactDefault ?? stat.Default : stat.Default)
+                            ? initial : stat.ExactDefault ?? stat.Default)
                         .ToCanonicalString(), character.Id.Value));
             }
             foreach (var item in story.World.Items.Values)
@@ -737,7 +737,6 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
         IEnumerable<SetupFlag> flags, IEnumerable<SetupText> texts, StoryDefinition story)
     {
         var talemarkVersion = story.TalemarkVersion;
-        var variables = new Dictionary<VarId, int>();
         var exactVariables = new Dictionary<VarId, ExactNumber>();
         var standings = new Dictionary<FactionId, int>();
         var stats = new List<AuthorStatValue>();
@@ -750,19 +749,15 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
             switch (field.Kind)
             {
                 case SetupNumberKind.Variable:
-                    if (talemarkVersion == 2 && ExactNumber.TryParse(field.Value, out var exact))
+                    if (ExactNumber.TryParse(field.Value, out var exact))
                         exactVariables.Add(new(field.Id), exact);
-                    else if (talemarkVersion == 1 && int.TryParse(field.Value, NumberStyles.AllowLeadingSign,
-                                 CultureInfo.InvariantCulture, out var variable))
-                        variables.Add(new(field.Id), variable);
-                    else
-                        throw new ArgumentException($"{field.Label} requires a {(talemarkVersion == 1 ? "32-bit integer" : "decimal number")}.");
+                    else throw new ArgumentException($"{field.Label} requires a decimal number.");
                     break;
                 case SetupNumberKind.Standing:
                     standings.Add(new(field.Id), ParseWhole(field));
                     break;
                 case SetupNumberKind.Stat:
-                    if (talemarkVersion == 2 && story.World.Ruleset.IsFractionalResource(new(field.Id)))
+                    if (story.World.Ruleset.IsFractionalResource(new(field.Id)))
                     {
                         if (!ExactNumber.TryParse(field.Value, out var statValue))
                             throw new ArgumentException($"{field.Label} requires a decimal number.");
@@ -774,7 +769,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 case SetupNumberKind.Inventory:
                     if (changedGroupItems.Contains((field.Character!, field.Id)))
                         throw new ArgumentException($"{field.Label} cannot be edited alongside a held group count.");
-                    if (talemarkVersion == 2 && story.World.Items[new(field.Id)].Divisible)
+                    if (story.World.Items[new(field.Id)].Divisible)
                     {
                         if (!ExactNumber.TryParse(field.Value, out var quantity))
                             throw new ArgumentException($"{field.Label} requires a decimal number.");
@@ -820,7 +815,6 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
         return new AuthorSetup
         {
             Flags = flags.Where(field => field.Enabled).ToDictionary(field => field.Id, field => field.Value),
-            Variables = variables,
             ExactVariables = exactVariables,
             TextVariables = texts.Where(field => field.Enabled).ToDictionary(field => field.Id, field => field.Value),
             Standings = standings,

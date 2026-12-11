@@ -63,15 +63,14 @@ public sealed class AuthorInspection
                 .Select(stat => new AuthorStatInspection(stat.Id, stat.Name,
                 state.GetBaseStat(id, stat.Id), state.GetStat(id, stat.Id))
                 {
-                    ExactBaseValue = story.TalemarkVersion == 2 ? state.GetExactBaseStat(id, stat.Id).ToCanonicalString() : null,
-                    ExactEffectiveValue = story.TalemarkVersion == 2 ? state.GetExactStat(id, stat.Id).ToCanonicalString() : null,
+                    ExactBaseValue = state.GetExactBaseStat(id, stat.Id).ToCanonicalString(),
+                    ExactEffectiveValue = state.GetExactStat(id, stat.Id).ToCanonicalString(),
                 }).ToArray();
             var inventory = state.GetExactInventory(id).Select(item => new AuthorItemInspection(item.Key,
                 story.World.Items[item.Key].Name, item.Value.ToInt32RoundedAwayFromZero())
             {
-                ExactQuantity = story.TalemarkVersion == 2 ? item.Value.ToCanonicalString() : null,
-                Groups = story.TalemarkVersion != 2 ? null :
-                    Array.AsReadOnly(state.GetItemGroups(id, item.Key).Select(group => new ItemGroupSnapshot(
+                ExactQuantity = item.Value.ToCanonicalString(),
+                Groups = Array.AsReadOnly(state.GetItemGroups(id, item.Key).Select(group => new ItemGroupSnapshot(
                         group.Quantity.ToCanonicalString(),
                         Array.AsReadOnly(group.Properties.Select(property =>
                             ItemPropertySnapshot.From(property.Key, property.Value)).ToArray()), group.Name)).ToArray()),

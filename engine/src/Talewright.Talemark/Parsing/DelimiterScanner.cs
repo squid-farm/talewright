@@ -146,7 +146,7 @@ internal static class DelimiterScanner
     private static List<OpenDelimiter>? s_openerBuffer;
 
     public static DelimiterScanResult Scan(string text, DelimiterScanMode mode, int startOffset = 0,
-        CancellationToken cancellationToken = default, int talemarkVersion = 1)
+        CancellationToken cancellationToken = default, int talemarkVersion = 2)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentOutOfRangeException.ThrowIfNegative(startOffset);
@@ -175,6 +175,7 @@ internal static class DelimiterScanner
         var workUnits = 0;
         var braceDepth = 0;
         var nestingLimitOffset = -1;
+        Dictionary<(int Start, int Depth), QuotedStringSyntax.ScanResult>? nestedScans = null;
 
         for (var offset = startOffset; offset < text.Length; offset++)
         {
@@ -184,8 +185,8 @@ internal static class DelimiterScanner
 
             if (UsesQuotedStrings(mode, braceDepth) && current == TextVocabulary.QuoteMark)
             {
-                var literal = QuotedStringSyntax.Scan(text, offset, text.Length, cancellationToken: cancellationToken,
-                    checkpoint: checkpoint, talemarkVersion: talemarkVersion);
+                var literal = QuotedStringSyntax.ScanForDelimiters(text, offset, cancellationToken, checkpoint,
+                    ref nestedScans);
                 if (literal.NestingLimitOffset >= 0)
                     nestingLimitOffset = literal.NestingLimitOffset;
                 workUnits += literal.WorkUnits;

@@ -603,11 +603,11 @@ public sealed class StoryCompletionTests
     }
 
     [Fact]
-    public void Numeric_modifier_completion_is_not_offered_to_talemark_one_stories()
+    public void Numeric_modifier_completion_is_offered_without_an_explicit_version()
     {
         var (analysis, position) = Analyze("=== first\n@requires 1#rou|");
 
-        Assert.DoesNotContain(StoryCompletion.Complete(analysis, position),
+        Assert.Contains(StoryCompletion.Complete(analysis, position),
             item => item.Label is "round" or "round-up" or "round-down");
     }
 
