@@ -19,6 +19,8 @@ must be actionable and direct the author to `game.talemark: 2`.
 
 ## Before implementation
 
+- [ ] If the change alters the meaning of existing stories, adds a version-specific branch, or retires
+  a version, follow [breaking and retirement changes](breaking-changes.md).
 - [ ] Read the [naming conventions](naming-conventions.md); keep author-facing
   spelling consistent and resolve any conflicting issue wording before coding.
 - [ ] State the author task in plain English, with one small canonical example.

@@ -12,6 +12,7 @@ For people extending Talewright in C# or working on the engine itself. Writing s
 | [Shared authoring analysis](authoring-analysis.md) | Partial symbols, source ranges, unsaved workspaces, and explicit project metadata |
 | [Design decisions](plan.md) | The principles and decisions behind how Talewright is built |
 | [Roadmap](../roadmap.md) | Where the project is headed |
+| [Breaking and retirement changes](breaking-changes.md) | Default changes, version retirement, PR sequencing and changed test expectations |
 | [Issue tracking](issues.md) | Full claim/status workflow for people and agents |
 | [Releasing and CI](releasing.md) | Workflows, GitHub Pages, version tags, package publication |
 | [CLI setup details](cli-setup.md) | Download verification, system dependencies, .NET tools and source builds |
