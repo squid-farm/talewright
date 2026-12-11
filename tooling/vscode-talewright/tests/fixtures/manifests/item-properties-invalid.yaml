@@ -2,7 +2,7 @@ game:
   id: item-properties-invalid
   title: Invalid item properties
   start: beginning
-  talemark: 1
+  talemark: 2
 characters:
   player: { first-name: Ada }
 items:

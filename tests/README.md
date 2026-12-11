@@ -168,6 +168,8 @@ and event counts. It also compiles and analyzes a 20-chapter `RealisticStory`.
 
 Each operation warms once, then reports median, nearest-rank p95 (the maximum
 of seven samples), and median and maximum current-thread managed allocations.
+Results are grouped by workload and marked PASS or FAIL for enforced budgets,
+or INFO when no budget applies. A final result summarizes the budget checks and lists any failures.
 Compilation and analysis rows also print the source-byte denominator and median
 and maximum allocated bytes per source byte. The denominator is the sum of
 `Encoding.UTF8.GetByteCount` over every text in `StorySource.Files`: it includes

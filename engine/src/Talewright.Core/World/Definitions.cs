@@ -76,7 +76,7 @@ public sealed class WorldDefinition
         IReadOnlyDictionary<VarId, int> variables,
         IReadOnlyDictionary<VarId, string>? textVariables = null,
         IReadOnlyDictionary<FlagId, bool>? initialFlags = null,
-        int talemarkVersion = 1)
+        int talemarkVersion = 2)
         : this(ruleset, characters, items, factions, flags,
             variables.ToDictionary(pair => pair.Key, pair => ExactNumber.FromInteger(pair.Value)),
             textVariables, initialFlags, talemarkVersion)
@@ -92,9 +92,9 @@ public sealed class WorldDefinition
         IReadOnlyDictionary<VarId, ExactNumber> variables,
         IReadOnlyDictionary<VarId, string>? textVariables = null,
         IReadOnlyDictionary<FlagId, bool>? initialFlags = null,
-        int talemarkVersion = 1)
+        int talemarkVersion = 2)
     {
-        if (talemarkVersion is not (1 or 2))
+        if (talemarkVersion is not 2)
             throw new ArgumentOutOfRangeException(nameof(talemarkVersion), talemarkVersion, "Unsupported Talemark version.");
         TalemarkVersion = talemarkVersion;
         Ruleset = ruleset;

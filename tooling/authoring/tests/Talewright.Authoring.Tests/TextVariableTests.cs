@@ -11,7 +11,7 @@ public class TextVariableTests
           id: text-editor
           title: Text editor
           start: a
-          talemark: 1
+          talemark: 2
         characters:
           player: { first-name: Ada }
         vars:
@@ -33,11 +33,11 @@ public class TextVariableTests
         Assert.Empty(text.Diagnostics);
         workspace.Open("story.talewright.yaml", 1, Manifest.Replace("\"sunny\"", "0"));
         var number = (await workspace.AnalyzeAsync(TimeSpan.Zero)).Analysis;
-        AssertType(number, "integer");
+        AssertType(number, "number");
         Assert.Contains(number.Diagnostics, diagnostic => diagnostic.Code == "TW2003");
         workspace.Open("b.tale", 1, "=== b\n~ var:weather =");
         var partial = (await workspace.AnalyzeAsync(TimeSpan.Zero)).Analysis;
-        AssertType(partial, "integer");
+        AssertType(partial, "number");
         Assert.NotEmpty(partial.Diagnostics);
         workspace.Change("story.talewright.yaml", 2, Manifest);
         workspace.Change("b.tale", 2, "=== b\n~ var:weather = \"stormy\"\n-> END");
@@ -77,7 +77,7 @@ public class TextVariableTests
         AssertType(text, "text");
         Assert.Contains(text.Symbols, symbol => symbol.Name == "copy" && symbol.Type == "text");
         workspace.Open("b.tale", 1, "=== b\n~ var:weather = 1\n-> END");
-        AssertType(await Analyze(), "integer");
+        AssertType(await Analyze(), "number");
         workspace.Change("b.tale", 2, "=== b\n~ var:weather = var:copy\n-> END");
         var cycle = await Analyze();
         AssertType(cycle, "unresolved");
@@ -90,7 +90,7 @@ public class TextVariableTests
         workspace.Close("b.tale");
         workspace.UpdateFile("b.tale", "=== b\n~ var:weather = 2\n~ var:weather = \"wrong\"\n-> END");
         var conflict = await Analyze();
-        AssertType(conflict, "integer");
+        AssertType(conflict, "number");
         Assert.Contains(conflict.Diagnostics, diagnostic => diagnostic.Code == "TW2003");
         workspace.UpdateFile("b.tale", null);
         var removed = await Analyze();

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -37,24 +36,26 @@ var harnessStarted = Stopwatch.GetTimestamp();
 Console.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}; OS: {RuntimeInformation.OSDescription}; CPU: {RuntimeInformation.ProcessArchitecture}");
 Console.WriteLine("Seven measured iterations after one warmup; p95 is the maximum of seven. Allocations are current-thread managed bytes.");
 Console.WriteLine("Source bytes are UTF-8 bytes of all supplied text, including the manifest; paths and images are excluded.");
-Console.WriteLine("Workload\tMedian ms\tp95 ms\tMedian allocated MiB\tMedian allocated bytes\tMax allocated bytes\tSource bytes\tMedian B/source byte\tMax B/source byte\tTime budget ms\tAllocation ceiling B/source byte");
-var failed = false;
+Console.WriteLine("PASS/FAIL indicates enforced budgets; INFO is report-only.");
+Console.WriteLine("Each result shows median / p95 time, median MiB, and median / maximum allocations.");
+var failures = new List<string>();
 if (realisticOnly)
 {
     MeasureRealisticCorpus();
-    Console.WriteLine(FormattableString.Invariant($"Harness total, excluding build: {Stopwatch.GetElapsedTime(harnessStarted).TotalSeconds:F2} s"));
-    return failed ? 1 : 0;
+    PrintSummary();
+    return failures.Count == 0 ? 0 : 1;
 }
 if (choiceRecoveryOnly)
 {
     MeasureSlowShape(SlowInputShape.BrokenChoiceLines, "broken choice lines");
     MeasureSlowShape(SlowInputShape.UnclosedChoiceLabel, "unclosed choice label");
-    Console.WriteLine(FormattableString.Invariant($"Harness total, excluding build: {Stopwatch.GetElapsedTime(harnessStarted).TotalSeconds:F2} s"));
-    return failed ? 1 : 0;
+    PrintSummary();
+    return failures.Count == 0 ? 0 : 1;
 }
 
 foreach (var scenes in new[] { 100, 1_000, 10_000 })
 {
+    Console.WriteLine(FormattableString.Invariant($"\n=== {scenes:N0} scenes ==="));
     var source = BenchmarkStories.CreateSceneLoop(scenes);
     var sourceBytes = PerformanceSource.Utf8ByteCount(source);
     var cold = Stopwatch.StartNew();
@@ -119,13 +120,23 @@ var slowShapes = new (SlowInputShape Shape, string Name)[]
     (SlowInputShape.BrokenChoiceLines, "broken choice lines"),
     (SlowInputShape.UnclosedChoiceLabel, "unclosed choice label"),
 };
-Console.WriteLine("Slow-input timings are report-only; 10,000 is opt-in. Inputs past a nesting limit must recover with one TW1016; broken choices must report TW1011.");
+Console.WriteLine("\n=== Slow inputs ===");
+Console.WriteLine("Timings are report-only; 10,000 is opt-in. Inputs past a nesting limit must recover with one TW1016; broken choices must report TW1011.");
 foreach (var (shape, name) in slowShapes)
 {
     MeasureSlowShape(shape, name);
 }
-Console.WriteLine(FormattableString.Invariant($"Harness total, excluding build: {Stopwatch.GetElapsedTime(harnessStarted).TotalSeconds:F2} s"));
-return failed ? 1 : 0;
+PrintSummary();
+return failures.Count == 0 ? 0 : 1;
+
+void PrintSummary() =>
+    Console.WriteLine(BenchmarkReport.Summary(failures, Stopwatch.GetElapsedTime(harnessStarted).TotalSeconds));
+
+void ReportFailure(string message)
+{
+    failures.Add(message);
+    Console.Error.WriteLine(message);
+}
 
 StoryDefinition Compile(StorySource source)
 {
@@ -135,6 +146,7 @@ StoryDefinition Compile(StorySource source)
 
 void MeasureRealisticCorpus()
 {
+    Console.WriteLine("\n=== Realistic corpus ===");
     var profile = new RealisticStoryProfile { Chapters = 20 };
     var realistic = RealisticStory.Create(profile);
     var realisticSource = realistic.ToSource();
@@ -209,18 +221,18 @@ void MeasureCompletionQuery(string name, SourceLocation[] positions, Func<Source
     var maxMicroseconds = times[^1] * 1_000 / positions.Length;
     var medianBytes = allocations[3] / (double)positions.Length;
     var maxBytes = allocations[^1] / (double)positions.Length;
-    Console.WriteLine(FormattableString.Invariant(
-        $"{name}\t{positions.Length} queries\t{medianMicroseconds:F2} median us/query\t{maxMicroseconds:F2} max us/query\t{medianBytes:F0} median B/query\t{maxBytes:F0} max B/query\t{expectedResults} results\t{allocationCeiling:F0} B/query ceiling"));
+    Console.WriteLine(BenchmarkReport.CompletionQuery(name, positions.Length, medianMicroseconds, maxMicroseconds,
+        medianBytes, maxBytes, expectedResults, allocationCeiling));
     if (maxBytes > allocationCeiling)
     {
-        Console.Error.WriteLine(FormattableString.Invariant(
+        ReportFailure(FormattableString.Invariant(
             $"Completion-query allocation ceiling exceeded: {name}: {maxBytes:F0} B/query > {allocationCeiling:F0}."));
-        failed = true;
     }
 }
 
 void MeasureSlowShape(SlowInputShape shape, string name)
 {
+    Console.WriteLine($"\n--- {name} ---");
     foreach (var size in slowSizes)
     {
         var source = SlowInputStories.Create(shape, size);
@@ -292,20 +304,14 @@ void Measure<T>(string name, Func<T> action, double? timeBudget = null, long? so
     Array.Sort(allocations);
     double? medianRatio = sourceBytes is not null ? allocations[3] / (double)sourceBytes.Value : null;
     double? maxRatio = sourceBytes is not null ? allocations[^1] / (double)sourceBytes.Value : null;
-    var sourceLabel = sourceBytes?.ToString(CultureInfo.InvariantCulture) ?? "-";
-    var medianLabel = medianRatio?.ToString("F2", CultureInfo.InvariantCulture) ?? "-";
-    var maxLabel = maxRatio?.ToString("F2", CultureInfo.InvariantCulture) ?? "-";
-    var timeBudgetLabel = timeBudget?.ToString("F0", CultureInfo.InvariantCulture) ?? "-";
-    var allocationBudgetLabel = allocationCeiling?.ToString("F2", CultureInfo.InvariantCulture) ?? "-";
-    Console.WriteLine(FormattableString.Invariant($"{name}\t{times[3]:F2}\t{times[^1]:F2}\t{allocations[3] / (1024.0 * 1024):F2}\t{allocations[3]}\t{allocations[^1]}\t{sourceLabel}\t{medianLabel}\t{maxLabel}\t{timeBudgetLabel}\t{allocationBudgetLabel}"));
+    Console.WriteLine(BenchmarkReport.Measurement(name, times[3], times[^1], allocations[3], allocations[^1],
+        sourceBytes, medianRatio, maxRatio, timeBudget, allocationCeiling));
     if (timeBudget is not null && times[^1] > timeBudget.Value)
     {
-        Console.Error.WriteLine(FormattableString.Invariant($"Performance budget exceeded: {name}: {times[^1]:F2} ms > {timeBudget.Value:F0} ms."));
-        failed = true;
+        ReportFailure(FormattableString.Invariant($"Performance budget exceeded: {name}: {times[^1]:F2} ms > {timeBudget.Value:F0} ms."));
     }
     if (allocationCeiling is not null && maxRatio > allocationCeiling.Value)
     {
-        Console.Error.WriteLine(FormattableString.Invariant($"Allocation ceiling exceeded: {name}: {maxRatio:F2} B/source byte > {allocationCeiling.Value:F2}."));
-        failed = true;
+        ReportFailure(FormattableString.Invariant($"Allocation ceiling exceeded: {name}: {maxRatio:F2} B/source byte > {allocationCeiling.Value:F2}."));
     }
 }

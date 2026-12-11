@@ -14,7 +14,7 @@ internal static partial class TaleSyntaxParser
     private const string LineComment = "//";
 
     public static TaleFileSyntax Parse(string text, CancellationToken cancellationToken = default,
-        int talemarkVersion = 1)
+        int talemarkVersion = 2)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var preamble = new List<TaleLineSyntax>();

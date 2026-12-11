@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../../benchmarks/Talewright.Benchmarks/BenchmarkReport.cs" Link="BenchmarkReport.cs" />
     <None Update="Fixtures/reader-text-emphasis-parity.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

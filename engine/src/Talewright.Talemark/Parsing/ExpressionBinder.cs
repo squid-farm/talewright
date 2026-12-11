@@ -92,8 +92,7 @@ internal sealed class ExpressionBinder
                             call.Offset);
                     }
 
-                    if (binder._tokens.TalemarkVersion == 2 &&
-                        call.ArgumentLiteral is { } singularLiteral && call.PluralArgumentLiteral is { } pluralLiteral)
+                    if (call.ArgumentLiteral is { } singularLiteral && call.PluralArgumentLiteral is { } pluralLiteral)
                     {
                         var singular = PlainTextTemplateSyntax.Parse(singularLiteral, locate, symbols, diagnostics);
                         var plural = PlainTextTemplateSyntax.Parse(pluralLiteral, locate, symbols, diagnostics);
@@ -118,7 +117,7 @@ internal sealed class ExpressionBinder
                     {
                         var knownModifiers = symbols.Modifiers.Names.Select(name =>
                             ExpressionVocabulary.ModifierMarker + name);
-                        if (syntax.Tokens.TalemarkVersion == 2 && value.Type == ExprType.Number)
+                        if (value.Type == ExprType.Number)
                             knownModifiers = knownModifiers.Concat(ExpressionVocabulary.NumericModifierSpellings);
                         binder.Fail(CompilerDiagnosticCodes.InvalidModifier,
                             $"Unknown modifier '#{call.Name}'. Known: {string.Join(", ", knownModifiers)}.",
@@ -238,7 +237,7 @@ internal sealed class ExpressionBinder
 
     private Expr BindText(TextExpressionNode text)
     {
-        if (_tokens.TalemarkVersion != 2 || !PlainTextTemplateSyntax.HasSubstitutions(text.Literal))
+        if (!PlainTextTemplateSyntax.HasSubstitutions(text.Literal))
             return new TextLiteral(text.Value);
 
         var template = PlainTextTemplateSyntax.Parse(text.Literal, _locate, _symbols, _diagnostics);
@@ -503,7 +502,6 @@ internal sealed class ExpressionBinder
                 reference.Property);
         }
 
-        RequireHeldItemProperty(definition, property, reference.Property);
         return new InventoryItemPropertyRef(character, item, property, declaredValue);
     }
 
@@ -511,9 +509,7 @@ internal sealed class ExpressionBinder
     {
         var character = InventoryCharacter(reference.Character);
         var item = ItemValue(reference.Item, inventory: true);
-        return _symbols.World.TalemarkVersion == 2
-            ? new InventoryItemNameRef(character, item)
-            : new ItemNameRef(item);
+        return new InventoryItemNameRef(character, item);
     }
 
     private PronounForm ParsePronounForm(string property, string? subMember, ReferenceExpressionNode reference)
@@ -573,11 +569,6 @@ internal sealed class ExpressionBinder
 
                 if (operand is NumberLiteral number)
                 {
-                    if (_symbols.World.TalemarkVersion == 1)
-                    {
-                        var integer = number.Value.ToInt32RoundedAwayFromZero();
-                        return new NumberLiteral(integer == int.MinValue ? int.MaxValue : -integer);
-                    }
 
                     return new NumberLiteral(-number.Value);
                 }
@@ -585,12 +576,6 @@ internal sealed class ExpressionBinder
                 return new UnaryExpr(UnaryOp.Negate, operand);
             case UnaryOp.Round or UnaryOp.RoundUp or UnaryOp.RoundDown:
                 var modifier = ExpressionVocabulary.NumericModifierSpelling(unary.Operator);
-                if (_symbols.World.TalemarkVersion == 1)
-                {
-                    Fail(CompilerDiagnosticCodes.InvalidModifier,
-                        $"Numeric modifier '{modifier}' is available only in Talemark 2. Set 'game.talemark: 2' to use it.",
-                        unary.OperatorSpan);
-                }
 
                 if (operand.Type != ExprType.Number)
                 {
@@ -766,14 +751,12 @@ internal sealed class ExpressionBinder
         var item = fixedItem.Item;
         if (property == ExpressionVocabulary.Name)
         {
-            var nameDefinition = _symbols.World.Items[item];
             if (effect.Operator != AssignOp.Set)
             {
                 Fail(CompilerDiagnosticCodes.TypeMismatch,
                     $"Text held item names support '{ExpressionVocabulary.Spelling(AssignOp.Set)}' only.",
                     effect.Property);
             }
-            RequireHeldItemProperty(nameDefinition, property, effect.Property);
 
             var name = Bind(effect.Amount);
             if (name.Type != ExprType.Text)
@@ -801,7 +784,6 @@ internal sealed class ExpressionBinder
                 effect.Property);
         }
 
-        RequireHeldItemProperty(definition, property, effect.Property);
         var expectedType = ItemPropertyType(declaredValue);
         if (effect.Operator != AssignOp.Set && expectedType != ExprType.Number)
         {
@@ -820,17 +802,6 @@ internal sealed class ExpressionBinder
         }
 
         return new ChangeItemProperty(character, item, property, effect.Operator, amount);
-    }
-
-    private void RequireHeldItemProperty(ItemDefinition definition, string property, ExpressionSpan span)
-    {
-        if (_symbols.World.TalemarkVersion != 2)
-        {
-            Fail(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
-                "Held item properties and names are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
-                span);
-        }
-
     }
 
     private static ExprType ItemPropertyType(ItemPropertyValue value) => value switch
@@ -868,10 +839,6 @@ internal sealed class ExpressionBinder
             if (!definition.CustomProperties.TryGetValue(property, out var declaredValue))
                 Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
                     $"Unknown item property '{property}' on '{targetName}'.", member);
-            if (_symbols.World.TalemarkVersion != 2)
-                Fail(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
-                    "Item definition property changes are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
-                    member);
             var expected = ItemPropertyType(declaredValue);
             if (effect.Operator != AssignOp.Set && expected != ExprType.Number)
                 Fail(CompilerDiagnosticCodes.TypeMismatch,
@@ -895,10 +862,6 @@ internal sealed class ExpressionBinder
 
         if (effect.Kind == ReferenceNamespace.Variable && effect.Member is { } variableMember)
         {
-            if (_symbols.World.TalemarkVersion != 2)
-                return Fail<Effect>(CompilerDiagnosticCodes.UnsupportedHeldItemPropertyAccess,
-                    "Item variable property changes are available only in Talemark 2. Set 'game.talemark: 2' to use this feature.",
-                    variableMember.Start);
             if (!_symbols.ItemVariables.Contains(variable))
                 return Fail<Effect>(CompilerDiagnosticCodes.UnknownNameOrProperty,
                     $"Variable references do not have properties; use 'var:{targetName}'.", variableMember.Start);
@@ -1032,9 +995,6 @@ internal sealed class ExpressionBinder
         var separator = text.IndexOf(ExpressionVocabulary.Separator);
         if (separator < 0)
             return new FixedItemOperand(inventory ? InventoryItem(span) : Item(span));
-        if (_symbols.World.TalemarkVersion != 2)
-            return Fail<ItemOperand>(CompilerDiagnosticCodes.TypeMismatch,
-                "Item variables are available only in Talemark 2. Set 'game.talemark: 2' to use them.", span.Start);
         var variable = new VarId(text[(separator + 1)..].Trim());
         if (!_symbols.ItemVariables.Contains(variable))
         {

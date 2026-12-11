@@ -21,14 +21,16 @@ public sealed class StateTableTests : BunitContext
         Assert.Equal(model.Inspection!.Characters[0].Stats.Count, stats.Count);
         Assert.Contains("str Strength1010", stats);
         Assert.Contains("level Level11", stats);
-        Assert.Equal(["lantern Lantern: 1"], character.QuerySelectorAll("ul > li").Select(item => item.TextContent));
+        var inventory = Assert.Single(character.QuerySelectorAll("ul > li"));
+        Assert.StartsWith("lantern Lantern:", inventory.TextContent.TrimStart());
+        Assert.Equal(["1 Lantern  (front)"], inventory.QuerySelectorAll(".item-group-list > li").Select(item => item.TextContent));
 
         var world = table.FindAll("details")[1];
         Assert.Equal("Flags, variables, factions, visits and triggers", world.QuerySelector("summary")!.TextContent);
         Assert.Equal(
         [
             "flag:ready = True",
-            "var:count (integer) = 1",
+            "var:count (number) = 1",
             "var:weather (text) = \"sunny\"",
             "faction:river = 1 (Neutral)",
             "hall visits: 1",
@@ -83,17 +85,18 @@ public sealed class StateTableTests : BunitContext
         using var model = ComponentStory.Start();
 
         var byName = Show(model.Inspection!, "VALE");
-        Assert.Equal(["player: Ada Vale", "Flags, variables, factions, visits and triggers"],
+        Assert.Equal(["player: Ada Vale", "Flags, variables, factions, visits and triggers", "Item definition properties"],
             byName.FindAll("details > summary").Select(summary => summary.TextContent));
         Assert.Empty(byName.FindAll("details")[1].QuerySelectorAll("li"));
 
         var byVariable = Show(model.Inspection!, "var:");
-        Assert.Single(byVariable.FindAll("details"));
-        Assert.Equal(["var:count (integer) = 0", "var:weather (text) = \"sunny\""],
+        Assert.Equal(["Flags, variables, factions, visits and triggers", "Item definition properties"],
+            byVariable.FindAll("details > summary").Select(summary => summary.TextContent));
+        Assert.Equal(["var:count (number) = 0", "var:weather (text) = \"sunny\""],
             byVariable.FindAll("li").Select(item => item.TextContent));
 
         var byId = Show(model.Inspection!, "C");
-        Assert.Equal(["var:count (integer) = 0", "cave visits: 0", "counted fired: False"],
+        Assert.Equal(["var:count (number) = 0", "cave visits: 0", "counted fired: False"],
             byId.FindAll("details")[0].QuerySelectorAll("li").Select(item => item.TextContent));
     }
 

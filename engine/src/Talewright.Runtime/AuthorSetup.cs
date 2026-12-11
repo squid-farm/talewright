@@ -79,10 +79,6 @@ public sealed record AuthorSetup
             {
                 throw new ArgumentException($"Setup exact variable '{id}' must name a declared numeric variable and not duplicate an integer setup value.");
             }
-            if (story.TalemarkVersion == 1 && ExactVariables[id].Denominator != System.Numerics.BigInteger.One)
-            {
-                throw new ArgumentException($"Talemark version 1 variable '{id}' must be a whole number.");
-            }
         }
         foreach (var (id, value) in TextVariables)
         {
@@ -110,8 +106,7 @@ public sealed record AuthorSetup
             {
                 throw new ArgumentException($"Duplicate setup stat '{value.Character}:{value.Stat}'.");
             }
-            if (value.ExactValue is { } exact && (world.TalemarkVersion == 1 ||
-                !world.Ruleset.IsFractionalResource(value.Stat))
+            if (value.ExactValue is { } exact && (!world.Ruleset.IsFractionalResource(value.Stat))
                 && exact.Denominator != System.Numerics.BigInteger.One)
                 throw new ArgumentException($"Setup stat '{value.Stat}' requires a whole value.");
         }
@@ -123,7 +118,7 @@ public sealed record AuthorSetup
             {
                 throw new ArgumentException("Every setup item must name a declared character and item with a nonnegative quantity.");
             }
-            if (value.ExactQuantity is { } exact && (world.TalemarkVersion == 1 || !world.Items[value.Item].Divisible)
+            if (value.ExactQuantity is { } exact && (!world.Items[value.Item].Divisible)
                 && exact.Denominator != System.Numerics.BigInteger.One)
                 throw new ArgumentException($"Setup item '{value.Item}' requires a whole quantity.");
             if (!items.Add((value.Character, value.Item)))
@@ -135,7 +130,7 @@ public sealed record AuthorSetup
         var validatedItemGroups = new List<AuthorItemGroupsValue>(ItemGroups.Count);
         foreach (var value in ItemGroups)
         {
-            if (value is null || story.TalemarkVersion != 2 || !world.Characters.ContainsKey(value.Character) ||
+            if (value is null || !world.Characters.ContainsKey(value.Character) ||
                 !world.Items.TryGetValue(value.Item, out var definition) ||
                 value.Groups is null)
             {
@@ -182,8 +177,7 @@ public sealed record AuthorSetup
         var itemProperties = new HashSet<(ItemId, string)>();
         foreach (var value in ItemDefinitionProperties)
         {
-            if (value is null || value.Property is null || string.IsNullOrEmpty(value.Property.Key)
-                || world.TalemarkVersion != 2 || !world.Items.TryGetValue(value.Item, out var item)
+            if (value is null || value.Property is null || string.IsNullOrEmpty(value.Property.Key) || !world.Items.TryGetValue(value.Item, out var item)
                 || !item.CustomProperties.TryGetValue(value.Property.Key, out var declared)
                 || ItemPropertySnapshot.KindOf(declared) != value.Property.Kind
                 || !itemProperties.Add((value.Item, value.Property.Key)))

@@ -39,7 +39,7 @@ internal sealed partial class SavePayload
     public ContinuationPayload? Continuation { get; set; }
 
     [Key(11)]
-    public int TalemarkVersion { get; set; } = 1;
+    public int TalemarkVersion { get; set; } = 2;
 }
 
 [MessagePackObject(AllowPrivate = true)]

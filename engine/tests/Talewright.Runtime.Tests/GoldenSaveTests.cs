@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using Talewright.Core.Events;
 using Talewright.Core.Identity;
@@ -19,7 +21,7 @@ public class GoldenSaveTests
     public void Lost_relic_quick_save_restores_the_trigger_step()
     {
         var (save, history) = Restore("lost-relic-quick.twsave",
-            "82578C92B4EC63CAD76935F64C25343532AAC8EDFEA20F9E493F02C7305EB18C", LostRelic());
+            "AFCC5B6E8776E9C2CAA55897A6B495BFDF3A69BC7B99AA12F09D0302D1EB4B73", LostRelic());
 
         Assert.Equal(11, history.Cursor);
         Assert.False(history.CanForward);
@@ -34,7 +36,7 @@ public class GoldenSaveTests
     public void Lost_relic_continuation_save_replays_against_the_unchanged_sample()
     {
         var (save, history) = Restore("lost-relic-continuation.twsave",
-            "1452158E32301F4FBCE400AABAAE8010AD429E482BADCCA7A6AD011812AD19FE", LostRelic());
+            "33568146474CAEC130B9916F3740C24B7CF4E5AF74363BFAC4B0C8556700C507", LostRelic());
 
         Assert.NotNull(save.Continuation);
         Assert.Null(history.Continuation);
@@ -58,7 +60,7 @@ public class GoldenSaveTests
         Assert.NotEqual(camp, files["chapters/01-camp.tale"]);
         var updated = Compile(new StorySource(files, source.ImagePaths), null);
         var (save, history) = Restore("lost-relic-continuation.twsave",
-            "1452158E32301F4FBCE400AABAAE8010AD429E482BADCCA7A6AD011812AD19FE", updated);
+            "33568146474CAEC130B9916F3740C24B7CF4E5AF74363BFAC4B0C8556700C507", updated);
 
         Assert.NotNull(save.Continuation);
         Assert.NotNull(history.Continuation);
@@ -73,7 +75,7 @@ public class GoldenSaveTests
     public void Lost_relic_named_save_restores_redo_before_the_skill_check()
     {
         var (save, history) = Restore("lost-relic-slot.twsave",
-            "7350B798741A3EE9F2B85EA23311FCB0C69B289A7B52252DE18205124D2D9B88", LostRelic());
+            "6495DBD7A6634CCFF27184CBD80043A2203AACD90B25194208C78BB8993903B8", LostRelic());
 
         Assert.Equal(13, history.Cursor);
         Assert.Equal(14, save.Choices.Count);
@@ -92,7 +94,7 @@ public class GoldenSaveTests
     public void Lost_relic_autosave_restores_keyed_skill_checks()
     {
         var (save, history) = Restore("lost-relic-autosave.twsave",
-            "E3DF4F9FB9071E506D9BDE42B4FCBEBC89D565DF1E98A14FFB94FCBCCEEA5E2F", LostRelic());
+            "4CAA3FBA82C1C12B76F97F71B7862B61AB08C40A50D2690C2B016D6256E2CB55", LostRelic());
 
         Assert.Equal(14, history.Cursor);
         Assert.False(history.CanForward);
@@ -107,32 +109,23 @@ public class GoldenSaveTests
         var fixture = Path.Combine(Root, "engine", "tests", "Talewright.Runtime.Tests", "SaveSamples", "golden",
             "lost-relic-trigger.twtrigger");
         var bytes = File.ReadAllBytes(fixture);
-        Assert.Equal("B227FC8BE03039BA6A70344860E1DE15E2548232CF1428ADC9C945D25C600E99",
-            Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("TWTC"u8.ToArray(), bytes[..4]);
+        Assert.Equal((byte)1, bytes[4]);
 
         var (story, expected) = CreateLostRelicTriggerCheckpoint();
-        var current = TriggerSaveCodec.Decode(TriggerSaveCodec.Encode(expected));
-        Assert.Equal(expected.TriggerId, current.TriggerId);
-        Assert.Equal(expected.Data, current.Data);
-        Assert.Equal(SaveFormat.Version, current.Data[4]);
-        var currentSave = SaveFormat.Read(current.Data);
-        Assert.NotNull(currentSave.Continuation);
-
-        // Compare the unchanged v4 envelope with the v4 projection of the same replay inputs.
-        var legacyBody = SaveFormat.EncodeBody(currentSave with { Continuation = null });
-        Assert.Equal(0x9c, legacyBody[0]);
-        Assert.Equal(0x01, legacyBody[^1]);
-        Assert.Equal(0xc0, legacyBody[^2]);
-        legacyBody[0] = 0x9a;
-        var legacyData = SaveFormat.Pack(legacyBody.AsSpan(0, legacyBody.Length - 2));
-        legacyData[4] = 4;
-        Assert.Equal(bytes, TriggerSaveCodec.Encode(expected with { Data = legacyData }));
-
         var checkpoint = TriggerSaveCodec.Decode(bytes);
+        Assert.Equal(expected.TriggerId, checkpoint.TriggerId);
         Assert.Equal("courage-earned", checkpoint.TriggerId);
+        var expectedBody = DecompressSaveBody(expected.Data);
+        var fixtureBody = DecompressSaveBody(checkpoint.Data);
+        Assert.Equal("33798588128CBA2C2841E6A2A2B92DB92E5168A8F38D33687085611622E4A989",
+            Convert.ToHexString(SHA256.HashData(fixtureBody)));
+        Assert.Equal(expectedBody, fixtureBody);
+
         var save = SaveFormat.Read(checkpoint.Data);
+        Assert.Equal(2, save.TalemarkVersion);
+        Assert.NotNull(save.Continuation);
         var history = StoryHistory.Restore(story, checkpoint.Data);
-        var currentHistory = StoryHistory.Restore(story, current.Data);
 
         Assert.Equal(11, history.Cursor);
         Assert.False(history.CanForward);
@@ -141,19 +134,29 @@ public class GoldenSaveTests
         Assert.Equal(2, history.State.VisitCount(new SceneId("trail.night")));
         Assert.Empty(history.Events.OfType<DiceRolled>());
         AssertSameEvidence(save, history);
-        Assert.Null(currentHistory.Continuation);
-        Assert.Equal(history.Cursor, currentHistory.Cursor);
-        Assert.Equal(history.Current.Scene, currentHistory.Current.Scene);
-        Assert.Equal(history.Events, currentHistory.Events);
-        AssertCampAndTrigger(currentHistory);
-        AssertSameEvidence(currentSave, currentHistory);
+        Assert.Null(history.Continuation);
+    }
+
+    private static byte[] DecompressSaveBody(byte[] data)
+    {
+        Assert.Equal("TWSV"u8.ToArray(), data[..4]);
+        Assert.Equal(SaveFormat.Version, data[4]);
+        var declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(5, sizeof(uint)));
+
+        using var compressed = new MemoryStream(data[9..], writable: false);
+        using var zlib = new ZLibStream(compressed, CompressionMode.Decompress);
+        using var body = new MemoryStream();
+        zlib.CopyTo(body);
+
+        Assert.Equal(declaredLength, body.Length);
+        return body.ToArray();
     }
 
     [Fact]
     public void Csharp_story_save_restores_through_registered_extensions()
     {
         var (save, history) = Restore("csharp-story.twsave",
-            "7ECAF2710CB6FE954AFAE98DDBCB0A6C6FBEEE0F820E13AC098CF4F4BBB0C55D", CSharpStory());
+            "4EC952D739F604434D19063F293D91BE3863F1B475528F708241EDD78E106D1F", CSharpStory());
 
         Assert.NotNull(save.ReplayChoiceIdentities);
         Assert.Equal(1, history.Cursor);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Narrative.Templates;
@@ -50,10 +51,10 @@ public class ExpressionFormatterTests
     [InlineData("\"River Guild\"", "\"River Guild\"")]
     [InlineData("\"\"", "\"\"")]
     [InlineData("\"Joel's cat\"", "\"Joel's cat\"")]
-    [InlineData("\"a\\\\b # {text} (x)\"", "\"a\\\\b # {text} (x)\"")]
+    [InlineData("\"a\\\\b # \\{text\\} (x)\"", "\"a\\\\b # \\{text\\} (x)\"")]
     [InlineData(" \"say \\\"hi\\\"\" ", "\"say \\\"hi\\\"\"")]
     [InlineData("\"\\\\\\\"\"", "\"\\\\\\\"\"")]
-    [InlineData("(\"a \\\" } # , ] )\")", "\"a \\\" } # , ] )\"")]
+    [InlineData("(\"a \\\" \\} # , ] )\")", "\"a \\\" \\} # , ] )\"")]
     [InlineData("\"雪\"", "\"雪\"")]
     [InlineData("friendly", "friendly")]
     [InlineData("player:dex", "player:dex")]
@@ -74,8 +75,8 @@ public class ExpressionFormatterTests
     [InlineData("player:pronoun:reflexive", "player:pronoun:reflexive")]
     [InlineData("faction:river:name", "faction:river")]
     [InlineData("item:lantern", "item:lantern")]
-    [InlineData("player:inventory:lantern", "item:lantern")]
-    [InlineData("player:inventory:lantern:name", "item:lantern")]
+    [InlineData("player:inventory:lantern", "player:inventory:lantern")]
+    [InlineData("player:inventory:lantern:name", "player:inventory:lantern")]
     [InlineData("player has lantern", "player has lantern")]
     [InlineData("player has lantern 20", "player has lantern 20")]
     [InlineData("player has lantern var:coins + 2", "player has lantern var:coins + 2")]
@@ -133,11 +134,10 @@ public class ExpressionFormatterTests
     [InlineData("\"Nested: {\"\\{literal\\}\"}\"")]
     public void Talemark_two_formatting_round_trips_literal_braces(string source)
     {
-        var manifest = Manifest.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
-        var parsed = Parse(source, manifest);
-        var formatted = ExpressionFormatter.Format(parsed, 2);
+        var parsed = Parse(source);
+        var formatted = ExpressionFormatter.Format(parsed);
         Assert.Equal(source, formatted);
-        Assert.Equal(formatted, ExpressionFormatter.Format(Parse(formatted, manifest), 2));
+        Assert.Equal(formatted, ExpressionFormatter.Format(Parse(formatted)));
     }
 
     [Fact]
@@ -219,13 +219,12 @@ public class ExpressionFormatterTests
             "player:inventory:lantern:count", "@CanGo", "not true", "1 + 2",
         ];
         var covered = representatives.Select(source => Parse(source).GetType()).ToHashSet();
-        var version2Manifest = Manifest.Replace("talemark: 1", "talemark: 2", StringComparison.Ordinal);
-        covered.Add(Parse("\"{var:coins}\"", version2Manifest).GetType());
-        covered.Add(Parse("player:inventory:lantern", version2Manifest).GetType());
-        covered.Add(Parse("player:inventory:lantern:color", version2Manifest).GetType());
+        covered.Add(Parse("\"{var:coins}\"").GetType());
+        covered.Add(Parse("player:inventory:lantern").GetType());
+        covered.Add(Parse("player:inventory:lantern:color").GetType());
         var itemVariable = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
-            [StorySource.ManifestFileName] = version2Manifest,
+            [StorySource.ManifestFileName] = Manifest,
             ["main.tale"] = "=== a\n~ var:tool = item:lantern\n{var:tool == lantern} {var:tool:color}\n-> END",
         }), Options);
         Assert.True(itemVariable.Success, string.Join("\n", itemVariable.Diagnostics));
@@ -252,14 +251,15 @@ public class ExpressionFormatterTests
     }
 
     [Fact]
-    public void Saturation_sensitive_grouping_preserves_the_result()
+    public void Subtraction_grouping_preserves_the_exact_result()
     {
-        var expression = Parse("2147483647 + (1 + -1)");
-        var flat = Parse("2147483647 + 1 + -1");
+        var expression = Parse("2147483647 - (.5 - .5)");
+        var flat = Parse("2147483647 - .5 - .5");
         var story = Compile("true").Story!;
         var context = EvaluationContext.For(GameState.CreateInitial(story.World, 1));
-        Assert.Equal(int.MaxValue, ExpressionEvaluator.EvaluateNumber(Parse(ExpressionFormatter.Format(expression)), context));
-        Assert.Equal(int.MaxValue - 1, ExpressionEvaluator.EvaluateNumber(flat, context));
+        Assert.Equal(ExactNumber.FromInteger(int.MaxValue),
+            ExpressionEvaluator.EvaluateExactNumber(Parse(ExpressionFormatter.Format(expression)), context));
+        Assert.Equal(ExactNumber.FromInteger(int.MaxValue - 1), ExpressionEvaluator.EvaluateExactNumber(flat, context));
     }
 
     [Fact]

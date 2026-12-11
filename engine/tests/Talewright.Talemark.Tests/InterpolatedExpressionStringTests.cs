@@ -77,34 +77,6 @@ public sealed class InterpolatedExpressionStringTests
     }
 
     [Fact]
-    public void Talemark_one_keeps_expression_strings_and_one_many_arguments_literal()
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
-        {
-            [StorySource.ManifestFileName] = manifest,
-            ["main.tale"] = """
-                === start
-                ~ var:label = "{var:bullets}"
-                {var:label}
-                {var:bullets#one-many("{item:stone#lower}", "{item:stone#lower}s")}
-                -> END
-                """,
-        }));
-
-        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var story = result.Story!;
-        var log = new EventLog(story.World, 1);
-        foreach (var batch in story.GetScene(new("start")).Steps.OfType<EffectStep>())
-            EffectExecutor.ExecuteAll(batch.Effects, log, story.Predicates);
-
-        Assert.Equal("{var:bullets}", log.State.GetTextVariable(new("label")));
-        Assert.Equal("{var:bullets}\n{item:stone#lower}s",
-            Renderer(story)
-                .Render(CompilerTests.Templates(story.GetScene(new("start"))), log.State).ToPlainText());
-    }
-
-    [Fact]
     public void Talemark_two_brace_escapes_remain_literal_text()
     {
         var result = Compile(@"=== start
@@ -132,26 +104,6 @@ public sealed class InterpolatedExpressionStringTests
             """);
         Assert.Contains(result.Errors, diagnostic => diagnostic.Code == "TW2012" &&
             diagnostic.Message.Contains("{guide", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Talemark_one_does_not_accept_brace_escapes_in_expression_strings_or_arguments()
-    {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
-        {
-            [StorySource.ManifestFileName] = manifest,
-            ["main.tale"] = """
-                === start
-                ~ var:label = "\{literal\}"
-                {var:bullets#one-many("\{literal\}", "plural")}
-                -> END
-                """,
-        }));
-
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == "TW1001");
-        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == "TW2006");
     }
 
     [Theory]

@@ -452,7 +452,7 @@ public sealed class AuthorInspectionTests
         var effects = Assert.Single(session.Decisions, d => d.Kind == DecisionKind.CheckOutcome);
         Assert.Equal(reason, effects.Reason);
         Assert.Contains(session.Events.Skip(effects.EventStart!.Value)
-            .Take(effects.EventEnd!.Value - effects.EventStart.Value), e => e is VariableChanged);
+            .Take(effects.EventEnd!.Value - effects.EventStart.Value), e => e is ExactVariableChanged);
         Assert.Contains(session.Decisions, d => d.Kind == DecisionKind.Choice && d.Reason == DecisionReason.EntryCheck);
         Assert.Contains(session.Decisions, d => d.Kind == DecisionKind.Storylet && d.Reason == DecisionReason.ExplicitTarget);
         Assert.DoesNotContain(session.Decisions, d => d.Kind == DecisionKind.Divert);

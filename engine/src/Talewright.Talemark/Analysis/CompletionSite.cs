@@ -48,39 +48,37 @@ internal static class ExpressionCompletion
         IReadOnlySet<string> itemVariables)
     {
         var text = tokens.Source;
-        if (talemarkVersion == 2)
+        foreach (var token in tokens)
         {
-            foreach (var token in tokens)
+            if (token.Kind is not (TokenKind.String or TokenKind.Error))
+                continue;
+            if (token.Source.AsSpan(token.Offset, token.Length).IndexOf(SceneVocabulary.InlineOpen) < 0)
+                continue;
+
+            var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length);
+            for (var index = 0; index < literal.Value.Length; index++)
             {
-                if (token.TalemarkVersion != 2 || token.Kind is not (TokenKind.String or TokenKind.Error))
+                if (literal.Value[index] != SceneVocabulary.InlineOpen ||
+                    literal.EscapedBraceIndexes.Contains(index))
                     continue;
 
-                var literal = QuotedStringSyntax.Read(token.Source, token.Offset, token.Offset + token.Length,
-                    talemarkVersion: talemarkVersion);
-                for (var index = 0; index < literal.Value.Length; index++)
-                {
-                    if (literal.Value[index] != SceneVocabulary.InlineOpen ||
-                        literal.EscapedBraceIndexes.Contains(index))
-                        continue;
-
-                    var close = PlainTextTemplateSyntax.FindClose(literal.Value, index);
-                    var expressionEnd = close < 0 ? literal.Value.Length : close;
-                    var expressionText = literal.Value[(index + 1)..expressionEnd];
-                    var locations = Enumerable.Range(index + 1, expressionText.Length)
-                        .Select(offset => map(literal.ValueOffsets[offset], 0).Start)
-                        .Append(map(close < 0 ? literal.End - (literal.Closed ? 1 : 0) :
-                            literal.ValueOffsets[close], 0).Start).ToArray();
-                    var expressionSource = SourceText.Mapped(expressionText, locations);
-                    var expressionTokens = Lexer.Tokenize(expressionText, talemarkVersion);
-                    foreach (var site in Sites(expressionTokens, ExpressionContextKind.Substitution,
-                                 (offset, length) => new SourceRange(expressionSource.Locate(offset),
-                                     expressionSource.Locate(offset + length)),
-                                 symbols, talemarkVersion, world, itemVariables))
-                        yield return site;
-                    if (close < 0)
-                        break;
-                    index = close;
-                }
+                var close = PlainTextTemplateSyntax.FindClose(literal.Value, index);
+                var expressionEnd = close < 0 ? literal.Value.Length : close;
+                var expressionText = literal.Value[(index + 1)..expressionEnd];
+                var locations = Enumerable.Range(index + 1, expressionText.Length)
+                    .Select(offset => map(literal.ValueOffsets[offset], 0).Start)
+                    .Append(map(close < 0 ? literal.End - (literal.Closed ? 1 : 0) :
+                        literal.ValueOffsets[close], 0).Start).ToArray();
+                var expressionSource = SourceText.Mapped(expressionText, locations);
+                var expressionTokens = Lexer.Tokenize(expressionText, talemarkVersion);
+                foreach (var site in Sites(expressionTokens, ExpressionContextKind.Substitution,
+                             (offset, length) => new SourceRange(expressionSource.Locate(offset),
+                                 expressionSource.Locate(offset + length)),
+                             symbols, talemarkVersion, world, itemVariables))
+                    yield return site;
+                if (close < 0)
+                    break;
+                index = close;
             }
         }
 
@@ -121,7 +119,7 @@ internal static class ExpressionCompletion
                 if (kind == ExpressionContextKind.Substitution)
                 {
                     kinds = [AuthoringSymbolKind.Modifier];
-                    if (talemarkVersion == 2 && IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
+                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
                     {
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
@@ -134,7 +132,7 @@ internal static class ExpressionCompletion
                 }
                 else if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Number or ExpressionContextKind.Effects)
                 {
-                    if (talemarkVersion == 2 && IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
+                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
                     {
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
@@ -160,7 +158,7 @@ internal static class ExpressionCompletion
                      HasSymbol(symbols, AuthoringSymbolKind.Item, item))
             {
                 var definition = world?.Items.GetValueOrDefault(new ItemId(item.Text.ToString()));
-                var availableProperties = talemarkVersion == 2 && definition is not null
+                var availableProperties = definition is not null
                     ? definition.CustomProperties
                         .Where(property => property.Key != Count && property.Key != Name &&
                                            (kind != ExpressionContextKind.Number || property.Value is ItemPropertyValue.Number))
@@ -220,7 +218,7 @@ internal static class ExpressionCompletion
                      tokens[tokenIndex - 4] is { Kind: TokenKind.Identifier } owner &&
                      tokens[tokenIndex - 3].Kind == TokenKind.Colon &&
                      (owner.Is(Faction) || owner.Is(Item) ||
-                      owner.Is(Var) && talemarkVersion == 2 && itemVariables.Contains(member.Value) ||
+                      owner.Is(Var) && itemVariables.Contains(member.Value) ||
                       kind != ExpressionContextKind.Number && member.Is(Pronoun) &&
                       symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Character && owner.Is(symbol.Name))))
             {
@@ -244,7 +242,7 @@ internal static class ExpressionCompletion
                     keywords = [.. ItemProperties.Where(property =>
                         kind != ExpressionContextKind.Number || property != Name), .. availableProperties.Select(property => property.Key)];
                     details = availableProperties.ToDictionary(property => property.Key,
-                        property => ItemPropertyDetails(property.Value, world?.TalemarkVersion == 2), StringComparer.Ordinal);
+                        property => ItemPropertyDetails(property.Value), StringComparer.Ordinal);
                 }
                 else
                 {
@@ -353,9 +351,8 @@ internal static class ExpressionCompletion
         }
     }
 
-    private static string ItemPropertyDetails(ItemPropertyValue value, bool mutable)
+    private static string ItemPropertyDetails(ItemPropertyValue value)
     {
-        var prefix = mutable ? "Custom item property" : "Read-only custom item property";
         var detail = value switch
         {
             ItemPropertyValue.Number number => $"(number): {number.Value.ToDecimalString()}",
@@ -363,7 +360,7 @@ internal static class ExpressionCompletion
             ItemPropertyValue.Text text => $"(text): {text.Value}",
             _ => throw new InvalidOperationException("Unknown item property value type."),
         };
-        return mutable ? $"{prefix} {detail}. Definition value can change in Talemark 2." : $"{prefix} {detail}.";
+        return $"Custom item property {detail}. Definition value can change in Talemark 2.";
     }
 
     private static string HeldItemPropertyDetails(ItemPropertyValue value) => value switch

@@ -37,9 +37,7 @@ public partial class LostRelicTests
         }
         var result = StoryCompiler.Compile(source);
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var notice = Assert.Single(result.Diagnostics);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
+        Assert.Empty(result.Diagnostics);
         return result.Story!;
     }
 

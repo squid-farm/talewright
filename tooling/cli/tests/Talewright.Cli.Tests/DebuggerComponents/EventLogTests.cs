@@ -20,7 +20,7 @@ public sealed class EventLogTests : BunitContext
             "0: SceneEntered { Scene = hall }",
             "1: ChoiceMade { Scene = hall, ChoiceKey = c1 }",
             "2: SceneEntered { Scene = cave }",
-            "3: VariableChanged { Variable = count, OldValue = 0, NewValue = 1 }",
+            "3: ExactVariableChanged { Variable = count, OldValue = 0, NewValue = 1 }",
             "4: TriggerFired { TriggerId = counted }",
             "5: FlagChanged { Flag = ready, Value = True }",
         ], Items(log));
@@ -33,7 +33,7 @@ public sealed class EventLogTests : BunitContext
         ComponentStory.Choose(model, "Explore");
 
         Assert.Equal(["2: SceneEntered { Scene = cave }"], Items(Show(model.Inspection!, "CAVE")));
-        Assert.Equal(["3: VariableChanged { Variable = count, OldValue = 0, NewValue = 1 }", "4: TriggerFired { TriggerId = counted }"],
+        Assert.Equal(["3: ExactVariableChanged { Variable = count, OldValue = 0, NewValue = 1 }", "4: TriggerFired { TriggerId = counted }"],
             Items(Show(model.Inspection!, "count")));
         Assert.Empty(Items(Show(model.Inspection!, "nothing matches")));
     }

@@ -17,7 +17,7 @@ Code and the generated MessagePack formatters:
 | Bytes | Content |
 |---|---|
 | 4 | Magic `TWSV` |
-| 1 | Format version, written as `6`; the reader accepts `4`, `5` and `6` |
+| 1 | Format version, written and accepted as `6` only |
 | 4 | Decoded body length, unsigned little-endian |
 | rest | zlib stream (RFC 1950, `CompressionLevel.SmallestSize`) of the body |
 
@@ -36,12 +36,11 @@ The body is an array-keyed MessagePack object. Its positions are the schema:
 | 8 | Replay evidence | nil or a 33-byte binary value: evidence version followed by a SHA-256 digest |
 | 9 | Replay choice identities | nil or an array of binary choice-outcome identities, one per choice |
 | 10 | Continuation | nil or `[current checkpoint, transcript, base checkpoint or nil, base transcript length]` |
-| 11 | Talemark arithmetic version | `1` or `2`; required in format 6 |
+| 11 | Talemark arithmetic version | `2`; required |
 
 Replay evidence and replay choice identities are either both present or both `nil`. The reader
-accepts missing trailing fields. A base requires both evidence fields to be `nil`. Format 4 always
-decodes with a `nil` continuation, including when it has unknown fields at position 10 or later.
-Formats 4 and 5 predate the arithmetic-version field and are interpreted as version 1.
+requires all 12 positions but ignores additional trailing fields. A base requires both evidence
+fields to be `nil`.
 
 The character array is `[first name, last name, pronouns, preset, stats]`. Optional strings are
 `nil`; `stats` is an array of `[id, value]` arrays, sorted by id before writing. The summary array
@@ -110,14 +109,14 @@ The reader requires the decoded length to equal the declared length and the file
 body's Adler-32 checksum. .NET's `ZLibStream` accepts a truncated stream or one missing its checksum,
 so these checks are done explicitly.
 
-Any other format version is reported as unsupported. Reading version 4 is compatibility support, not
-save migration; a later save writes version 6.
+Any other format version is reported as unsupported. Format 6 is the only supported reader and
+writer version; older formats are not migrated.
 
 ## Array-key rules
 
 Array positions are permanent. Never reorder or reuse a position; add new fields only at the end.
 Readers skip unknown trailing positions, while new readers supply defaults for missing top-level
-trailing positions. The version bump prevents a version-4 reader from silently replaying
+trailing positions. The format-version boundary prevents older readers from silently replaying
 base-relative choices from the story start. The MessagePack source generator and frozen layout tests
 keep the annotated key positions and wire layout aligned.
 
@@ -126,8 +125,7 @@ The save format does not depend on reflection, typeless deserialization, or dyna
 the generated formatter works in desktop and Blazor WebAssembly builds.
 
 `SaveFormatTests` enforces these rules:
-- A frozen v4 sample from before replay evidence must keep loading; its bytes are pinned separately
-  from the current writer's extended array.
+- Unsupported format versions and arithmetic versions are rejected.
 - The top-level and nested array positions, types, and ordering are checked against a representative
   save.
 - Missing trailing fields and unknown trailing fields are covered.
@@ -165,27 +163,21 @@ below these limits; the player then reports a storage error and play continues.
 
 ## Compatibility
 
-A save must have the same story id. Format 4 and format 5 saves with a `nil` continuation keep
-the replay-only policy: an update requires replay evidence, per-choice outcome identities and the
-same replay/extension identity. The runtime validates the full timeline, including redo, before
-rebuilding the visible cursor. A save without evidence loads only against the exact story revision.
-Loading never rewrites the original bytes or replaces an active session on failure.
+A save must have the same story id. Only format 6 with arithmetic version 2 loads. Formats 4
+and 5 and Talemark 1 saves are rejected without migration; use the story and player that created
+them. Loading never rewrites the original bytes or replaces an active session on failure.
 
-Every normal format-5 or format-6 player save carries a continuation. For an unchanged story and
-arithmetic version, a save without a
-base replays from the start with evidence; a save with a base rebuilds it, enters its target once,
+Every normal player save carries a continuation. For an unchanged story, a save without a base
+replays from the start with evidence; a save with a base rebuilds it, enters its target once,
 then replays the choices since that boundary without evidence. Failure rejects as damaged rather
 than falling back. For a changed story without a base, compatible evidence replay is tried first.
 It preserves undo and redo and re-renders History using the updated prose. If replay fails, or the
 save already has a base, the runtime continues from the current checkpoint.
 
-Arithmetic-version changes count as changes even when the source fingerprint is identical. A
-checkpoint can continue into the new arithmetic using the normal boundary contract below. A
-replay-only save cannot safely infer its old state from a fingerprint. The runtime overload accepting
-the original compiled story can reconstruct a version-1 replay-only save only if its source
-fingerprint, story version, choice identities and replay evidence validate; otherwise it rejects it.
-The normal player does not obtain an old story automatically. This is a bounded compatibility path,
-not a general migration policy; see issues #536 and #172.
+For a format-6 save with a `nil` continuation, an update requires matching replay evidence,
+per-choice outcome identities and replay/extension identity. The runtime validates the full
+timeline, including redo, before rebuilding the visible cursor. A save without evidence loads
+only against the exact story revision.
 
 ### Continuing from a checkpoint
 

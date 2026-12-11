@@ -61,25 +61,11 @@ test('schema validates every shipped story configuration', async () => {
   }
 });
 
-test('schema validates Talemark versions and version-specific numeric variables', () => {
-  for (const value of ['1', '2']) {
-    const name = `Talemark version ${value}`;
-    const manifest = parsedYaml(`game:\n  id: language-version\n  title: Language version\n  start: beginning\n  talemark: ${value}\n`, name);
-    assertValid(validateManifest, manifest, name);
-  }
-
-  for (const value of ['0', '3', '"1"', 'one']) {
+test('schema accepts Talemark 2 and rejects retired and unsupported versions', () => {
+  for (const value of ['0', '1', '1.0', '1e0', '+1', '0x01', '0o01', '3', '"2"', 'one']) {
     const name = `unsupported Talemark version ${value}`;
     const manifest = parsedYaml(`game:\n  id: language-version\n  title: Language version\n  start: beginning\n  talemark: ${value}\n`, name);
     assertInvalid(validateManifest, manifest, name);
-  }
-
-  // Schema validation cannot distinguish normalized numbers from their original spellings.
-  for (const value of ['1e0', '+1', '0x01', '0o01']) {
-    const name = `Talemark version ${value}`;
-    const manifest = parsedYaml(`game:\n  id: language-version\n  title: Language version\n  start: beginning\n  talemark: ${value}\n`, name);
-    assert.equal(manifest.game.talemark, 1, `${name} should normalize to the integer 1`);
-    assertValid(validateManifest, manifest, name);
   }
 
   const v2 = parsedYaml(`game:\n  id: decimal-vars\n  title: Decimal vars\n  start: beginning\n  talemark: 2\nvars:\n  short: .25\n  leading-zero: 0.25\n`, 'version 2 decimal variables');
@@ -92,8 +78,8 @@ test('schema validates Talemark versions and version-specific numeric variables'
   assertValid(validateManifest, itemVars, 'item and text variables');
   assert.equal(itemVars.vars.chosen, itemVars.vars.literal, 'schema receives normalized strings; compiler checks YAML quoting');
 
-  const v1 = parsedYaml(`game:\n  id: integer-vars\n  title: Integer vars\n  start: beginning\n  talemark: 1\nvars:\n  amount: .25\n`, 'version 1 decimal variable');
-  assertInvalid(validateManifest, v1, 'version 1 decimal variable');
+  delete v2.game.talemark;
+  assertValid(validateManifest, v2, 'decimal variables without an explicit version');
 });
 
 test('player declarations may be in the root or a supporting configuration file', () => {
@@ -107,7 +93,7 @@ test('player declarations may be in the root or a supporting configuration file'
   assertValid(validateManifest, { items: { coin: 'Coin' } }, 'item fragment');
 });
 
-test('inventory quantities are nonnegative and respect the Talemark version', () => {
+test('inventory quantities are nonnegative and allow decimals', () => {
   const manifest = quantity => ({
     game: { id: 'inventory-quantity', title: 'Inventory quantity', start: 'beginning' },
     characters: { player: { 'first-name': 'Ada', inventory: { coin: quantity } } },
@@ -116,19 +102,15 @@ test('inventory quantities are nonnegative and respect the Talemark version', ()
   assertValid(validateManifest, manifest(0), 'zero inventory quantity');
   assertValid(validateManifest, manifest(3), 'positive inventory quantity');
   assertInvalid(validateManifest, manifest(-1), 'negative inventory quantity', 'minimum');
-  assertInvalid(validateManifest, manifest(0.5), 'version 1 fractional inventory');
-  const fractional = manifest(0.5);
-  fractional.game.talemark = 2;
-  assertValid(validateManifest, fractional, 'version 2 fractional inventory');
-  fractional.characters.player.inventory.coin = -0.5;
-  assertInvalid(validateManifest, fractional, 'negative version 2 inventory', 'minimum');
+  assertValid(validateManifest, manifest(0.5), 'fractional inventory');
+  assertInvalid(validateManifest, manifest(-0.5), 'negative fractional inventory', 'minimum');
 });
 
 test('inventory is not a valid item ID', () => {
   assertInvalid(validateManifest, { items: { inventory: 'Inventory' } }, 'reserved inventory item ID', 'not');
 });
 
-test('resource declarations and stat values respect the Talemark version', () => {
+test('resource declarations and stat values allow decimals', () => {
   for (const [label, add] of [
     ['bounds', m => { m.game.ruleset = { stats: [{ id: 'mana', category: 'resource', min: 0.25 }] }; }],
     ['initial', m => { m.characters.player.stats = { mana: 12.5 }; }],
@@ -140,9 +122,7 @@ test('resource declarations and stat values respect the Talemark version', () =>
       characters: { player: { 'first-name': 'Ada' } },
     };
     add(manifest);
-    assertInvalid(validateManifest, manifest, `version 1 fractional ${label}`);
-    manifest.game.talemark = 2;
-    assertValid(validateManifest, manifest, `version 2 fractional ${label}`);
+    assertValid(validateManifest, manifest, `fractional ${label}`);
   }
 });
 
@@ -171,14 +151,12 @@ test('item grammar has explicit enum/boolean values and independent defaults', (
   assert.equal(schema.definitions.item.properties.uncountable.default, false);
 });
 
-test('custom item numeric properties follow the Talemark version', () => {
+test('custom item numeric properties allow decimals', () => {
   const manifest = {
     game: { id: 'item-properties', title: 'Item properties', start: 'beginning' },
     items: { charm: { weight: 1.5 } },
   };
-  assertInvalid(validateManifest, manifest, 'Talemark 1 fractional item property');
-  manifest.game.talemark = 2;
-  assertValid(validateManifest, manifest, 'Talemark 2 fractional item property');
+  assertValid(validateManifest, manifest, 'fractional item property');
 });
 
 test('compiler and schema accept the same identifiers', async () => {
@@ -538,13 +516,13 @@ test('schema rejects missing required fields, wrong types, and invalid closed en
   }, 'creation value constraints');
 });
 
-test('schema sees YAML 1.0 as numeric version 1', () => {
+test('schema sees YAML 2.0 as numeric version 2; the compiler checks the spelling', () => {
   const manifest = parsedYaml(`
 game:
   id: talemark-decimal
   title: Talemark decimal
   start: beginning
-  talemark: 1.0
+  talemark: 2.0
 characters:
   player:
     first-name: Ada

@@ -15,7 +15,7 @@ public sealed class StateEditorTests : BunitContext
         Assert.Equal("0", Field(editor, "var:count").GetAttribute("value"));
         Assert.Equal("sunny", Field(editor, "var:weather").GetAttribute("value"));
         Assert.Equal("1", Field(editor, "faction:river").GetAttribute("value"));
-        Assert.Equal("1", Field(editor, "player inventory:lantern").GetAttribute("value"));
+        Assert.Equal("1", Field(editor, "player inventory:lantern group 1 quantity").GetAttribute("value"));
         Assert.False(Field(editor, "flag:ready").HasAttribute("checked"));
         Assert.Contains("player: Ada Vale", editor.FindAll("summary").Select(summary => summary.TextContent).First(text => text.StartsWith("player")));
         Assert.True(Button(editor, "Apply edits").HasAttribute("disabled"));

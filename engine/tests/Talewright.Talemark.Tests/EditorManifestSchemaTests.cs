@@ -14,16 +14,16 @@ namespace Talewright.Talemark.Tests;
 public class EditorManifestSchemaTests
 {
     [Theory]
-    [InlineData(1, "true", true)]
-    [InlineData(1, "'false'", false)]
-    [InlineData(2, "\"true\"", true)]
-    [InlineData(2, "false", false)]
-    public void Stowable_is_an_engine_boolean_in_both_versions(int version, string value, bool expected)
+    [InlineData("true", true)]
+    [InlineData("'false'", false)]
+    [InlineData("\"true\"", true)]
+    [InlineData("false", false)]
+    public void Stowable_is_an_engine_boolean(string value, bool expected)
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
             ["story.talewright.yaml"] = $$"""
-                game: { id: stowable, title: Stowable, talemark: {{version}}, start: beginning }
+                game: { id: stowable, title: Stowable, start: beginning }
                 characters: { player: { first-name: Ada } }
                 items: { ship: { stowable: {{value}} } }
                 """,
@@ -46,48 +46,33 @@ public class EditorManifestSchemaTests
         var talemark = document.RootElement.GetProperty("properties").GetProperty("game")
             .GetProperty("properties").GetProperty("talemark");
         Assert.Equal("integer", talemark.GetProperty("type").GetString());
-        Assert.Equal([1, 2], talemark.GetProperty("enum").EnumerateArray().Select(value => value.GetInt32()).ToArray());
-        Assert.Equal(1, talemark.GetProperty("default").GetInt32());
+        Assert.Equal(2, Assert.Single(talemark.GetProperty("enum").EnumerateArray()).GetInt32());
+        Assert.Equal(2, talemark.GetProperty("default").GetInt32());
     }
 
-    [Fact]
-    public void Talemark_version_one_and_omitted_version_preserve_v0_behavior()
+    [Theory]
+    [InlineData("")]
+    [InlineData("  talemark: 2")]
+    public void Omitted_and_explicit_version_two_compile_exact_decimals_without_diagnostics(string version)
     {
-        const string tale = "=== beginning\nHello.\n-> END\n";
-        var omitted = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
-            ["story.talewright.yaml"] = """
+            ["story.talewright.yaml"] = $$"""
                 game:
                   id: language
                   title: Language
                   start: beginning
+                {{version}}
                 characters: { player: { first-name: Ada } }
+                vars: { amount: .25 }
                 """,
-            ["main.tale"] = tale,
-        }));
-        var pinned = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
-        {
-            ["story.talewright.yaml"] = """
-                game:
-                  id: language
-                  title: Language
-                  talemark: 1
-                  start: beginning
-                characters: { player: { first-name: Ada } }
-                """,
-            ["main.tale"] = tale,
+            ["main.tale"] = "=== beginning\n~ var:amount += .5\n-> END\n",
         }));
 
-        Assert.True(pinned.Success, string.Join("\n", pinned.Diagnostics));
-        Assert.Empty(pinned.Diagnostics);
-        Assert.Equal(1, pinned.Story!.TalemarkVersion);
-        Assert.True(omitted.Success, string.Join("\n", omitted.Diagnostics));
-        Assert.Equal(1, omitted.Story!.TalemarkVersion);
-        var notice = Assert.Single(omitted.Diagnostics);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Contains("talemark: 1", notice.Message);
-        Assert.Contains("language-versions.md", notice.Message);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(2, result.Story!.TalemarkVersion);
+        Assert.Equal(Talewright.Core.ExactNumber.Parse(".25"), result.Story.World.ExactVariables[new VarId("amount")]);
     }
 
     [Theory]
@@ -96,6 +81,11 @@ public class EditorManifestSchemaTests
     [InlineData("+1")]
     [InlineData("0x01")]
     [InlineData("0o01")]
+    [InlineData("2.0")]
+    [InlineData("2e0")]
+    [InlineData("+2")]
+    [InlineData("02")]
+    [InlineData("0x02")]
     public void Talemark_rejects_non_integer_spellings(string value)
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -122,7 +112,9 @@ public class EditorManifestSchemaTests
     [Theory]
     [InlineData("0")]
     [InlineData("3")]
+    [InlineData("1")]
     [InlineData("\"1\"")]
+    [InlineData("\"2\"")]
     [InlineData("'1'")]
     [InlineData("null")]
     [InlineData("[1]")]
@@ -147,7 +139,18 @@ public class EditorManifestSchemaTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal("TW4003", diagnostic.Code);
-        Assert.Contains("game.talemark", diagnostic.Message);
+        Assert.Equal(new SourceLocation("story.talewright.yaml", 4, 13), diagnostic.Location);
+        if (value == "1")
+        {
+            Assert.Contains("Talemark 1 is retired", diagnostic.Message);
+            Assert.Contains("Talemark 2", diagnostic.Message);
+            Assert.Contains("compatible Talewright v0 player", diagnostic.Message);
+            Assert.Contains("language-versions.md", diagnostic.Message);
+        }
+        else
+        {
+            Assert.Contains("game.talemark", diagnostic.Message);
+        }
     }
 
     [Theory]
@@ -274,10 +277,6 @@ public class EditorManifestSchemaTests
             var manifestText = File.ReadAllText(Path.Combine(directory, file));
             var expectedCodes = fixture.GetProperty("compilerCodes").EnumerateArray()
                 .Select(code => code.GetString()!).Order().ToArray();
-            if (!Regex.IsMatch(manifestText, @"(?m)^\s+talemark\s*:"))
-            {
-                expectedCodes = expectedCodes.Append("TW4008").Order().ToArray();
-            }
             var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
             {
                 ["story.talewright.yaml"] = manifestText,

@@ -50,7 +50,7 @@
                 @foreach (var (item, count) in inventory)
                 {
                     var definition = State.World.Items.GetValueOrDefault(item);
-                    if (State.World.TalemarkVersion == 2 && definition is not null)
+                    if (definition is not null)
                     {
                         @foreach (var group in State.GetItemGroups(CharacterId, item))
                         {

@@ -87,9 +87,7 @@ public sealed class RealisticStoryTests
         Assert.InRange(result.Story!.Scenes.Count, minScenes, maxScenes);
         Assert.Equal(generated.SceneCount, result.Story.Scenes.Count);
         Assert.Equal(chapters / Profile.CutSceneEveryChapters, generated.CutSceneCount);
-        var notice = Assert.Single(result.Information);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
+        Assert.Empty(result.Information);
         Assert.Empty(result.Errors);
         Assert.All(result.Warnings, diagnostic =>
         {

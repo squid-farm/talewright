@@ -169,7 +169,7 @@ public sealed class StoryReferencesTests
         var source = new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = """
-                game: { id: item-property-refs, title: Item property refs, start: start, talemark: 1 }
+                game: { id: item-property-refs, title: Item property refs, start: start, talemark: 2 }
                 characters: { player: { first-name: Ada } }
                 items: { rope: { name: Rope, color: blue } }
                 """,

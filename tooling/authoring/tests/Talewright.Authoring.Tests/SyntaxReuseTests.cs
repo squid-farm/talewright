@@ -97,7 +97,7 @@ public sealed class SyntaxReuseTests
         workspace.Change("b.tale", 2, "=== b\n~ var:weather = 1\n-> END");
         Assert.Single(workspace.Syntax);
         var number = await Analyze(workspace);
-        Assert.Contains(number.Symbols, symbol => symbol.Name == "copy" && symbol.Type == "integer");
+        Assert.Contains(number.Symbols, symbol => symbol.Name == "copy" && symbol.Type == "number");
         Assert.Equal(3, workspace.SyntaxParseCount);
         Assert.Same(a, workspace.Syntax["a.tale"]);
         Assert.False(workspace.Change("b.tale", 1, "=== ignored"));
@@ -148,7 +148,7 @@ public sealed class SyntaxReuseTests
         workspace.Open(StorySource.ManifestFileName, 1, Manifest(number: true));
         var number = await Analyze(workspace);
         Assert.Contains(number.Diagnostics, diagnostic => diagnostic.Code == "TW2003");
-        Assert.Contains(number.Symbols, symbol => symbol.Name == "copy" && symbol.Type == "integer");
+        Assert.Contains(number.Symbols, symbol => symbol.Name == "copy" && symbol.Type == "number");
         workspace.Close(StorySource.ManifestFileName);
         await Analyze(workspace);
         Assert.Equal(2, workspace.SyntaxParseCount);
@@ -156,7 +156,7 @@ public sealed class SyntaxReuseTests
     }
 
     [Fact]
-    public async Task Changing_talemark_version_reparses_unchanged_files()
+    public async Task Fixing_a_retired_talemark_declaration_reuses_unchanged_syntax()
     {
         const string manifest = "game: {id: cache-version, title: Cache version, start: start, talemark: 1}\n";
         var source = new StorySource(new Dictionary<string, string>
@@ -165,12 +165,13 @@ public sealed class SyntaxReuseTests
             ["start.tale"] = "=== start\n{1#one-many(\"{1}\", \"many\")}\n-> END",
         });
         var workspace = new StoryWorkspace(source);
-        await Analyze(workspace);
+        var retired = await Analyze(workspace);
+        Assert.Contains(retired.Diagnostics, diagnostic => diagnostic.Code == "TW4003");
         var original = workspace.Syntax["start.tale"];
         workspace.UpdateFile(StorySource.ManifestFileName, manifest.Replace("talemark: 1", "talemark: 2"));
         var updated = await Analyze(workspace);
-        Assert.Equal(2, workspace.SyntaxParseCount);
-        Assert.NotSame(original, workspace.Syntax["start.tale"]);
+        Assert.Equal(1, workspace.SyntaxParseCount);
+        Assert.Same(original, workspace.Syntax["start.tale"]);
         var files = source.Files.ToDictionary();
         files[StorySource.ManifestFileName] = manifest.Replace("talemark: 1", "talemark: 2");
         Assert.Equal(StoryAnalyzer.Analyze(new StorySource(files), CompilerOptions.Default).Diagnostics,
@@ -234,9 +235,9 @@ public sealed class SyntaxReuseTests
         const string staleText = "=== stale\n-> END";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        TaleFileSyntax Parse(string text, int talemarkVersion, CancellationToken token)
+        TaleFileSyntax Parse(string text, CancellationToken token)
         {
-            var syntax = TaleSyntaxParser.Parse(text, token, talemarkVersion);
+            var syntax = TaleSyntaxParser.Parse(text, token);
             if (text == staleText)
             {
                 entered.TrySetResult();

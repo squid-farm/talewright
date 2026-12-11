@@ -1,39 +1,28 @@
 # Talemark language versions
 
-`game.talemark` chooses how your story handles numbers. It's separate from `game.version`, the
-version number you choose for your own story.
-
-Starting with Talewright v0.8.0, you can choose Talemark 1 or Talemark 2. During v0, a story without
-a `talemark` setting uses Talemark 1. Starting with the first 1.0 preview, the planned default is
-Talemark 2. That default will stay at 2; it won't silently move to a newer language version later.
-Talemark 1 will remain available throughout Talewright 1.x.
-
-To keep the integer math your story uses today, add `talemark: 1` under `game:` in the root
-`story.talewright.yaml`:
+Talewright uses Talemark 2. New stories can omit `game.talemark`; the default is fixed at 2.
+Existing stories with `talemark: 2` need no change. `game.version` is separate and still identifies
+your own story release. If you include `game.talemark`, write it as the plain integer `2`:
 
 ```yaml
 game:
   id: my-story
   title: My Story
-  talemark: 1
+  talemark: 2
   start: beginning
 ```
 
-To use fractional numbers instead, change that line to `talemark: 2`. Write the version as a plain
-integer, not a quoted string, decimal, exponent or hexadecimal value. An editor's YAML schema may
-accept alternate spellings that it normalizes to the same number; the compiler rejects them.
-Malformed values and versions the player doesn't support are errors.
-
-Starting with v0.8.0, an unmarked story shows an informational notice suggesting `talemark: 1`.
-It's not a warning, so validation and publishing still succeed with `--warnings-as-errors`. Pinning
-a version keeps your choice clear when the default changes.
+The compiler rejects alternate spellings such as `"2"`, `2.0` and `2e0`, even if your YAML editor
+normalizes them to the same number. Explicit `talemark: 1` is rejected with a retirement error.
+Older unmarked stories are indistinguishable from new ones, so they now compile as Talemark 2
+without a notice. Review an unmarked story written for an older player before republishing it.
 
 ## What changes in Talemark 2?
 
 Talemark 1 uses whole numbers. Division drops the fraction toward zero, and arithmetic is limited
 to the range of a 32-bit signed integer. When a result goes beyond that range, it stops at the
 nearest limit. Talemark 2 keeps exact fractions instead: `1 / 4` and `.25` have the same value.
-In both versions, division by zero returns `0` without interrupting play.
+Division by zero still returns `0` without interrupting play.
 
 In Talemark 2, number variables and resource stats can keep fractions. Items can too, if you
 declare them with `divisible: true`. Other values, including attributes, skills, faction standing,
@@ -49,23 +38,28 @@ value, so `0.995` selects the wording for one even though it doesn't compare equ
 
 ## Moving an existing story
 
-You don't have to switch to Talemark 2 when you update Talewright. If you want your existing story
-to keep its integer behavior, pin `talemark: 1` before opening it with a player that changes the
-default. A published game keeps the player it was bundled with.
-
-When you're ready to try Talemark 2:
+An already-published game keeps its bundled player. To keep running a Talemark 1 story, use the
+player it was published with or a compatible v0 player. The [v0.8 preview release](
+https://github.com/squid-farm/talewright/releases/tag/v0.8.0-preview.1) includes the CLI and
+standalone player templates for publishing a copy of the old story. Use the exact original player
+and story revision for older saves.
 
 1. Keep a copy of the original story and its compatible player. Export copies of your saves before
    changing anything; [backing up saves](playing-and-saving.md#backing-up-and-moving-saves) shows how.
-2. Set `talemark: 2` in the root manifest. Check divisions and calculations that relied on
-   whole-number results or 32-bit limits. Review conditions and choices that depend on those results.
-3. Check values that must stay whole, and mark an item `divisible: true` only if fractional
-   quantities make sense for it. Test the story with the player and publishing target you plan to use.
-4. Test saved progress too. A supported checkpoint can carry state into the updated story, but it
-   starts a new Back boundary: Back and Forward can't cross it, and undone choices are discarded.
-   Some updates can't continue a save.
+2. Replace `talemark: 1` with `talemark: 2` or omit the setting. Review calculations and conditions
+   that relied on truncating division or saturating at 32-bit limits. Use explicit numeric
+   modifiers where needed: rounding toward zero is `#round-down` for nonnegative values and
+   `#round-up` for negative values.
+3. Check values that must stay whole, and mark an item `divisible: true` only if fractions make
+   sense for it. Use `item:<id>:name` when copying an item's name into a text variable; a bare item
+   reference can initialize an item variable. Escape literal braces in expression strings and
+   `#one-many` arguments as `\{` and `\}`.
+4. Validate and play the story on the player and publishing target you plan to use. Check choices,
+   triggers, and visible text that depend on the changed behavior.
 
-Older replay-only saves that need the old arithmetic can't be migrated automatically by the player.
-Keep the original story, save and compatible player so you can still open them. A failed load leaves
-the save and active game untouched. See [updating a story with existing saves](playing-and-saving.md#updating-a-story-with-existing-saves)
-for more about checkpoints and save compatibility.
+The current player only accepts format-6 Talemark 2 saves. It does not convert Talemark 1 saves or
+save formats 4 and 5, even if they contain a checkpoint. Continue that playthrough with the
+original player and story, or start a new one in the updated story. A failed load leaves the
+original save and active game untouched. See [updating a story with existing saves](
+playing-and-saving.md#updating-a-story-with-existing-saves) for the continuation rules for supported
+saves.

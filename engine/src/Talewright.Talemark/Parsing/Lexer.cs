@@ -1,9 +1,10 @@
+using System.Runtime.InteropServices;
 using Talewright.Core.Identity;
 using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
 
-internal enum TokenKind
+internal enum TokenKind : byte
 {
     Identifier,
     Number,
@@ -34,8 +35,9 @@ internal enum TokenKind
     End,
 }
 
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct Token(TokenKind Kind, string Source, int Offset, int Length,
-    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 1, int NestingLimitOffset = -1)
+    string? Error = null, int ErrorAt = -1, bool IsNestingLimitError = false)
 {
     internal int? ErrorOffset => ErrorAt < 0 ? null : ErrorAt;
     internal int? StringEnd => Kind == TokenKind.String || ErrorOffset is not null ? Offset + Length : null;
@@ -46,8 +48,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
         {
             if (Error is not null) return Error.AsSpan();
             if (Kind == TokenKind.String)
-                return QuotedStringSyntax.Read(Source, Offset, Offset + Length,
-                    talemarkVersion: TalemarkVersion).Value.AsSpan();
+                return QuotedStringSyntax.ReadValue(Source, Offset, Offset + Length).AsSpan();
             var start = Offset;
             if (Length > 0 && Source[start] == ExpressionVocabulary.PredicateMarker && Kind is TokenKind.NamedPredicate or TokenKind.Error)
                 start++;
@@ -58,7 +59,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
     internal bool Is(string text) => Text.SequenceEqual(text);
 
     internal string Value => Error ?? (Kind == TokenKind.String
-        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length, talemarkVersion: TalemarkVersion).Value
+        ? QuotedStringSyntax.ReadValue(Source, Offset, Offset + Length)
         : Text.ToString());
 }
 
@@ -102,11 +103,8 @@ internal readonly struct TokenWindow(TokenBuffer buffer, int start, int length)
 /// </summary>
 internal static class Lexer
 {
-    public static TokenBuffer Tokenize(string text, int talemarkVersion = 1)
+    public static TokenBuffer Tokenize(string text, int talemarkVersion = 2)
     {
-        if (talemarkVersion is not (1 or 2))
-            throw new ArgumentOutOfRangeException(nameof(talemarkVersion), talemarkVersion, "Unsupported Talemark version.");
-
         var tokens = new List<Token>();
         var i = 0;
         while (i < text.Length)
@@ -132,7 +130,7 @@ internal static class Lexer
                 continue;
             }
 
-            if (char.IsDigit(c) || talemarkVersion == 2 && c == '.' &&
+            if (char.IsDigit(c) || c == '.' &&
                 i + 1 < text.Length && char.IsDigit(text[i + 1]))
             {
                 if (c == '.') i++;
@@ -141,7 +139,7 @@ internal static class Lexer
                     i++;
                 }
 
-                if (talemarkVersion == 2 && i + 1 < text.Length && text[i] == '.' &&
+                if (i + 1 < text.Length && text[i] == '.' &&
                     char.IsDigit(text[i + 1]))
                 {
                     i++;
@@ -155,11 +153,11 @@ internal static class Lexer
 
             if (c == TextVocabulary.QuoteMark)
             {
-                var literal = QuotedStringSyntax.Scan(text, i, text.Length, talemarkVersion: talemarkVersion);
+                var literal = QuotedStringSyntax.Scan(text, i, text.Length);
                 tokens.Add(literal.Error is { } error
-                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, talemarkVersion,
-                        literal.NestingLimitOffset)
-                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: talemarkVersion));
+                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset,
+                        literal.NestingLimitOffset >= 0)
+                    : new(TokenKind.String, text, start, literal.End - start));
                 i = literal.End;
                 continue;
             }

@@ -82,8 +82,6 @@ public class TextVariableTests
     [Theory]
     [InlineData("true")]
     [InlineData("null")]
-    [InlineData("1.5")]
-    [InlineData("2147483648")]
     [InlineData("[]")]
     [InlineData("{}")]
     public void Unsupported_initial_values_produce_manifest_errors(string value)

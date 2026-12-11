@@ -107,20 +107,32 @@ public sealed class ReplayEvidenceEncodingTests
         var input = ReplayEvidence.InitialStateInput(story, state);
 
         Assert.Equal("""
-            ["initial-state-v1","ChecksOnly","rpg",[["acrobatics",0,10,0,"dex"],["animal-handling",0,10,0,"wis"],
-            ["arcana",0,10,0,"int"],["athletics",0,10,0,"str"],["cha",1,30,10,null],["con",1,30,10,null],["deception",
-            0,10,0,"cha"],["dex",1,30,10,null],["history",0,10,0,"int"],["hp",0,999,10,null],["insight",0,10,0,"wis"],
-            ["int",1,30,10,null],["intimidation",0,10,0,"cha"],["investigation",0,10,0,"int"],["level",1,20,1,null],
-            ["medicine",0,10,0,"wis"],["nature",0,10,0,"int"],["perception",0,10,0,"wis"],["performance",0,10,0,
-            "cha"],["persuasion",0,10,0,"cha"],["religion",0,10,0,"int"],["sleight-of-hand",0,10,0,"dex"],["stealth",
-            0,10,0,"dex"],["str",1,30,10,null],["survival",0,10,0,"wis"],["wis",1,30,10,null],["xp",0,2147483647,
-            0,null]],[["hostile",-2147483648],["unfriendly",-30],["neutral",-9],["friendly",10],["allied",50]],"Talewright.Rulesets.Generic.D20SkillCheckRule",
-            20,"Talewright.Rulesets.Generic.ExperienceLevelingRule","level",[],[["player",["acrobatics",0,0],["animal-handling",
-            0,0],["arcana",0,0],["athletics",2,2],["cha",10,10],["con",10,10],["deception",0,0],["dex",14,14],["history",
-            0,0],["hp",10,10],["insight",0,0],["int",10,10],["intimidation",0,0],["investigation",0,0],["level",
-            1,1],["medicine",0,0],["nature",0,0],["perception",0,0],["performance",0,0],["persuasion",0,0],["religion",
-            0,0],["sleight-of-hand",0,0],["stealth",0,0],["str",10,10],["survival",0,0],["wis",10,10],["xp",0,0],
-            [["relic",0],["rope",1]]]],[["relic",["wis",2]],["rope"]],[["guild",3]],[["ready",false]],[["gold",10]],
+            ["initial-state-v1","ChecksOnly","rpg",[["acrobatics",0,10,0,"dex","skill","0","10","0"],
+            ["animal-handling",0,10,0,"wis","skill","0","10","0"],["arcana",0,10,0,"int","skill","0","10","0"],
+            ["athletics",0,10,0,"str","skill","0","10","0"],["cha",1,30,10,null,"attribute","1","30","10"],
+            ["con",1,30,10,null,"attribute","1","30","10"],["deception",0,10,0,"cha","skill","0","10","0"],
+            ["dex",1,30,10,null,"attribute","1","30","10"],["history",0,10,0,"int","skill","0","10","0"],
+            ["hp",0,999,10,null,"resource","0","999","10"],["insight",0,10,0,"wis","skill","0","10","0"],
+            ["int",1,30,10,null,"attribute","1","30","10"],["intimidation",0,10,0,"cha","skill","0","10","0"],
+            ["investigation",0,10,0,"int","skill","0","10","0"],
+            ["level",1,20,1,null,"progression","1","20","1"],["medicine",0,10,0,"wis","skill","0","10","0"],
+            ["nature",0,10,0,"int","skill","0","10","0"],["perception",0,10,0,"wis","skill","0","10","0"],
+            ["performance",0,10,0,"cha","skill","0","10","0"],["persuasion",0,10,0,"cha","skill","0","10","0"],
+            ["religion",0,10,0,"int","skill","0","10","0"],
+            ["sleight-of-hand",0,10,0,"dex","skill","0","10","0"],
+            ["stealth",0,10,0,"dex","skill","0","10","0"],["str",1,30,10,null,"attribute","1","30","10"],
+            ["survival",0,10,0,"wis","skill","0","10","0"],["wis",1,30,10,null,"attribute","1","30","10"],
+            ["xp",0,2147483647,0,null,"progression","0","2147483647","0"]],[["hostile",-2147483648],
+            ["unfriendly",-30],["neutral",-9],["friendly",10],
+            ["allied",50]],"Talewright.Rulesets.Generic.D20SkillCheckRule",20,"Talewright.Rulesets.Generic.Exper
+            ienceLevelingRule","level",[],[["player",["acrobatics","0","0"],["animal-handling","0","0"],
+            ["arcana","0","0"],["athletics","2","2"],["cha","10","10"],["con","10","10"],["deception","0","0"],
+            ["dex","14","14"],["history","0","0"],["hp","10","10"],["insight","0","0"],["int","10","10"],
+            ["intimidation","0","0"],["investigation","0","0"],["level","1","1"],["medicine","0","0"],
+            ["nature","0","0"],["perception","0","0"],["performance","0","0"],["persuasion","0","0"],
+            ["religion","0","0"],["sleight-of-hand","0","0"],["stealth","0","0"],["str","10","10"],
+            ["survival","0","0"],["wis","10","10"],["xp","0","0"],[["relic","0"],["rope","1"]]]],
+            [["relic",false,["wis",2,"2"]],["rope",false]],[["guild",3]],[["ready",false]],[["gold","10"]],
             [["nickname",""]]]
             """.ReplaceLineEndings(""), Encoding.UTF8.GetString(input));
         Assert.Equal(SHA256.HashData(input), ReplayEvidence.InitialState(story, state));
@@ -196,7 +208,7 @@ public sealed class ReplayEvidenceEncodingTests
         Assert.Contains(history.Events, gameEvent => gameEvent is SkillCheckResolved);
         Assert.Contains(history.Events, gameEvent => gameEvent is TriggerFired);
         var evidence = Convert.ToHexString(SaveFormat.Read(history.Save()).ReplayEvidence!);
-        Assert.Equal("04F104ACB83649F68362EBE7BC87964D8B2F04EA638174F2FEB728FBA2DCB571AA", evidence);
+        Assert.Equal("047AECE24A5AAF7F880D12B5E326BE7DC58F754B79DF278537DD2E40BD3340AB92", evidence);
     }
 
     private static StoryDefinition RichStory()

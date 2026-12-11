@@ -24,9 +24,9 @@
         },
         "talemark": {
           "type": "integer",
-          "enum": [1, 2],
-          "default": 1,
-          "description": "Talemark language version. Version 1 uses integer arithmetic; version 2 uses exact decimal arithmetic. Version 2 is still under development and is not yet a complete authoring or player feature."
+          "enum": [2],
+          "default": 2,
+          "description": "Talemark language version. Omit this setting or use 2. Talemark 1 is retired."
         },
         "start": {
           "$ref": "#/definitions/identifier",
@@ -149,7 +149,7 @@
           { "type": "string" }
         ]
       },
-      "description": "Optional variables keyed by story-specific IDs. Version 1 accepts integers; version 2 accepts exact decimals and plain item references such as item:iron-ore. Quote text initial values, including empty text, numeric-looking text and text beginning with item:. Initial values establish fixed types. The compiler checks YAML quoting, item IDs and the language version."
+      "description": "Optional variables keyed by story-specific IDs. Accepts exact decimals and plain item references such as item:iron-ore. Quote text initial values, including empty text, numeric-looking text and text beginning with item:. Initial values establish fixed types. The compiler checks YAML quoting and item IDs."
     },
     "triggers": {
       "type": "array",
@@ -159,90 +159,6 @@
       "description": "Optional story-wide condition/effect triggers."
     }
   },
-  "allOf": [
-    {
-      "if": {
-        "required": ["game"],
-        "properties": {
-          "game": {
-            "not": {
-              "required": ["talemark"],
-              "properties": { "talemark": { "const": 2 } }
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "vars": {
-            "additionalProperties": {
-              "oneOf": [
-                { "$ref": "#/definitions/integer" },
-                { "type": "string" }
-              ]
-            }
-          },
-          "characters": {
-            "additionalProperties": {
-              "properties": {
-                "stats": { "$ref": "#/definitions/integerMap" },
-                "inventory": {
-                  "if": { "type": "object" },
-                  "then": {
-                    "additionalProperties": { "$ref": "#/definitions/inventoryQuantity" }
-                  }
-                }
-              }
-            }
-          },
-          "items": {
-            "additionalProperties": {
-              "if": { "type": "object" },
-              "then": {
-                "properties": { "modifiers": { "$ref": "#/definitions/integerMap" } },
-                "additionalProperties": {
-                  "oneOf": [
-                    { "type": "boolean" },
-                    { "$ref": "#/definitions/integer" },
-                    { "type": "string", "minLength": 1 }
-                  ]
-                }
-              }
-            }
-          },
-          "game": {
-            "properties": {
-              "creation": {
-                "properties": {
-                  "presets": {
-                    "additionalProperties": {
-                      "properties": { "stats": { "$ref": "#/definitions/integerMap" } }
-                    }
-                  }
-                }
-              },
-              "ruleset": {
-                "if": { "type": "object" },
-                "then": {
-                  "properties": {
-                    "stats": {
-                      "items": {
-                        "properties": {
-                          "min": { "$ref": "#/definitions/integer" },
-                          "max": { "$ref": "#/definitions/integer" },
-                          "default": { "$ref": "#/definitions/integer" }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  ],
   "additionalProperties": false,
   "definitions": {
     "nonEmptyString": {
@@ -259,16 +175,6 @@
       "minimum": -2147483648,
       "maximum": 2147483647
     },
-    "inventoryQuantity": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/integer"
-        },
-        {
-          "minimum": 0
-        }
-      ]
-    },
     "booleanScalar": {
       "description": "Use YAML true or false. Quoted 'true' and 'false' are also accepted; yes, no, and other values are invalid.",
       "oneOf": [
@@ -282,20 +188,11 @@
         }
       ]
     },
-    "integerMap": {
-      "type": "object",
-      "propertyNames": {
-        "$ref": "#/definitions/identifier"
-      },
-      "additionalProperties": {
-        "$ref": "#/definitions/integer"
-      }
-    },
     "statMap": {
       "type": "object",
       "propertyNames": { "$ref": "#/definitions/identifier" },
       "additionalProperties": { "type": "number" },
-      "description": "Stats keyed by ruleset stat IDs. Talemark 2 resources retain fractions; the compiler validates the selected language version and stat."
+      "description": "Stats keyed by ruleset stat IDs. Resources retain fractions; the compiler validates the stat."
     },
     "ruleset": {
       "type": "object",
@@ -525,7 +422,7 @@
             "type": "number",
             "minimum": 0
           },
-          "description": "Item IDs mapped to nonnegative quantities. Version 2 supports fractional quantities; ordinary items round to whole amounts."
+          "description": "Item IDs mapped to nonnegative quantities. Divisible items retain fractional quantities; ordinary items round to whole amounts."
         }
       ]
     },
@@ -566,7 +463,7 @@
         "divisible": {
           "$ref": "#/definitions/booleanScalar",
           "default": false,
-          "description": "In Talemark 2, retain exact fractional quantities. Independent of name agreement and uncountable."
+          "description": "Retain exact fractional quantities. Independent of name agreement and uncountable."
         },
         "stowable": {
           "$ref": "#/definitions/booleanScalar",

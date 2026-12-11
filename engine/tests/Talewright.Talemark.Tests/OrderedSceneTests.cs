@@ -12,7 +12,7 @@ public sealed class OrderedSceneTests
     private static CompilationResult Compile(string tale) => StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
     {
         ["story.talewright.yaml"] = """
-            game: {id: order, title: Order, start: start, ruleset: rpg, talemark: 1}
+            game: {id: order, title: Order, start: start, ruleset: rpg, talemark: 2}
             characters:
               player: {first-name: Ada}
             vars:
@@ -196,7 +196,7 @@ public sealed class OrderedSceneTests
             === start
             ::: skill-check athletics dc 1
             success: { var:text = "success } ) ] and \" quote" }
-            failure: { var:text = "failure { ( [ and \\ slash" }
+            failure: { var:text = "failure \{ ( [ and \\ slash" }
             :::
             * [Write] { var:text = "choice } ) ] and \" quote" } -> END
             """);

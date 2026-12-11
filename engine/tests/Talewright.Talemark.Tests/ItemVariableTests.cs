@@ -142,18 +142,11 @@ public sealed class ItemVariableTests
     }
 
     [Fact]
-    public void Manifest_item_initializer_requires_talemark_two_and_quoted_value_remains_text_in_one()
+    public void Quoted_manifest_item_reference_remains_text()
     {
-        var manifest = Manifest.Replace("talemark: 2", "talemark: 1", StringComparison.Ordinal);
-        var rejected = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
-        {
-            [StorySource.ManifestFileName] = manifest + "\nvars:\n  chosen: item:iron-ore\n",
-            ["main.tale"] = "=== start\n-> END",
-        }));
-        Assert.Contains(rejected.Diagnostics, d => d.Code == "TW4003" && d.Message.Contains("game.talemark: 2"));
         var quoted = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
-            [StorySource.ManifestFileName] = manifest + "\nvars:\n  chosen: \"item:iron-ore\"\n",
+            [StorySource.ManifestFileName] = Manifest + "\nvars:\n  chosen: \"item:iron-ore\"\n",
             ["main.tale"] = "=== start\n-> END",
         }));
         Assert.True(quoted.Success, string.Join("\n", quoted.Diagnostics));
@@ -304,17 +297,15 @@ public sealed class ItemVariableTests
         Assert.True(reparsed.Success, string.Join("\n", reparsed.Diagnostics));
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void Item_name_copy_keeps_legacy_output_including_modifiers(int version)
+    [Fact]
+    public void Item_name_copy_preserves_output_including_modifiers()
     {
         var story = Compile("""
             === start
             ~ var:word = item:pants
             {var:word}. {var:word#that}. {var:word#upper}.
             -> END
-            """, version);
+            """);
         var log = new EventLog(story.World, 1);
         EffectExecutor.Execute(story.Scenes[0].Steps.OfType<EffectStep>().Single().Effects.Single(),
             log, story.Predicates);
@@ -477,15 +468,12 @@ public sealed class ItemVariableTests
         }
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void Fixed_item_named_var_remains_valid_in_inventory_references(int version)
+    [Fact]
+    public void Fixed_item_named_var_remains_valid_in_inventory_references()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
-            [StorySource.ManifestFileName] = Manifest.Replace("talemark: 2", $"talemark: {version}", StringComparison.Ordinal)
-                + "\n  var: {name: token}\n",
+            [StorySource.ManifestFileName] = Manifest + "\n  var: {name: token}\n",
             ["main.tale"] = "=== start\n~ give player var 2\n{player:inventory:var:name}: {player:inventory:var:count}.\n-> END",
         }));
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
@@ -496,14 +484,12 @@ public sealed class ItemVariableTests
             .Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
     }
 
-    [Theory]
-    [InlineData(1, "Item variables are available only in Talemark 2")]
-    [InlineData(2, "does not hold an item")]
-    public void Text_variables_are_not_silently_accepted_as_items(int version, string message)
+    [Fact]
+    public void Text_variables_are_not_silently_accepted_as_items()
     {
-        var result = Result("=== start\n~ var:chosen = \"iron-ore\"\n~ give player var:chosen\n-> END", version);
+        var result = Result("=== start\n~ var:chosen = \"iron-ore\"\n~ give player var:chosen\n-> END");
         Assert.False(result.Success);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains(message, StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("does not hold an item", StringComparison.Ordinal));
     }
 
     [Fact]

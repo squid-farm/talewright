@@ -1,4 +1,4 @@
-using Talewright.Core.Events;
+using Talewright.Core;
 using Talewright.Core.State;
 using Talewright.Narrative.Rendering;
 using Talewright.Rules.Effects;
@@ -30,11 +30,14 @@ public class IntegerLiteralTests
     [InlineData("-(2147483648)", int.MinValue)]
     [InlineData("-((2147483648))", int.MinValue)]
     [InlineData("(-2147483648)", int.MinValue)]
-    [InlineData("--2147483648", int.MaxValue)]
-    [InlineData("-(-2147483648)", int.MaxValue)]
-    [InlineData("---2147483648", -int.MaxValue)]
+    [InlineData("--2147483648", 2147483648L)]
+    [InlineData("-(-2147483648)", 2147483648L)]
+    [InlineData("---2147483648", -2147483648L)]
     [InlineData("-2147483648 + 1", int.MinValue + 1)]
-    public void Literals_work_in_assignments_comparisons_and_substitutions(string source, int expected)
+    [InlineData("2147483648", 2147483648L)]
+    [InlineData("-2147483649", -2147483649L)]
+    [InlineData("-(2147483648 + 0)", -2147483648L)]
+    public void Literals_work_in_assignments_comparisons_and_substitutions(string source, long expected)
     {
         var result = Compile($"=== a\n@requires {source} == var:count\n~ var:count = {source}\n{{{source}}}\n-> END");
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
@@ -46,29 +49,28 @@ public class IntegerLiteralTests
             EffectExecutor.ExecuteAll(batch.Effects, log, story.Predicates);
         }
 
-        Assert.Equal(expected, log.State.GetVariable(new("count")));
+        var expectedNumber = ExactNumber.Parse(expected.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(expectedNumber, log.State.GetExactVariable(new("count")));
         Assert.True(ExpressionEvaluator.IsTrue(scene.Requires!, EvaluationContext.For(log.State)));
         Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture),
             new TemplateRenderer().Render(CompilerTests.Templates(scene), log.State).ToPlainText());
         var amount = Assert.IsType<ChangeVariable>(Assert.Single(Assert.Single(scene.Steps.OfType<EffectStep>()).Effects)).Amount;
         if (!source.Contains(" + ", StringComparison.Ordinal))
         {
-            Assert.Equal(new NumberLiteral(expected), amount);
+            Assert.Equal(new NumberLiteral(expectedNumber), amount);
         }
     }
 
     [Theory]
-    [InlineData("2147483648")]
-    [InlineData("-2147483649")]
     [InlineData("999999999999999999999999999999999999999")]
     [InlineData("-999999999999999999999999999999999999999")]
-    [InlineData("-(2147483648 + 0)")]
-    public void Out_of_range_magnitudes_report_located_errors(string source)
+    public void Arbitrary_precision_magnitudes_are_not_limited_to_int32(string source)
     {
         var result = Compile($"=== a\n~ var:count = {source}\n-> END");
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, diagnostic =>
-            diagnostic.Code == "TW1002" && diagnostic.Location.Line == 2 && diagnostic.Location.Column > 1);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var effect = Assert.IsType<ChangeVariable>(Assert.Single(
+            Assert.Single(result.Story!.Scenes[0].Steps.OfType<EffectStep>()).Effects));
+        Assert.Equal(source, Assert.IsType<NumberLiteral>(effect.Amount).Value.ToCanonicalString());
     }
 
     [Theory]

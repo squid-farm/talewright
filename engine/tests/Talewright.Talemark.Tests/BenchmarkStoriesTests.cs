@@ -46,4 +46,40 @@ public sealed class BenchmarkStoriesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => BenchmarkStories.CreateSceneLoop(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => BenchmarkStories.CreateSceneLoop(-1));
     }
+
+    [Fact]
+    public void Benchmark_report_includes_measurements_and_budget_status()
+    {
+        var report = BenchmarkReport.Measurement("Compile", 2.55, 3.73, 1_496_496, 1_496_496,
+            11_883, 125.94, 125.94, 500, 130);
+
+        Assert.Contains("[PASS] Compile", report);
+        Assert.Contains("2.55 /      3.73 ms", report);
+        Assert.Contains("1,496,496 / 1,496,496 B", report);
+        Assert.Contains("Source: 11,883 B", report);
+        Assert.Contains("125.94 / 125.94 (limit 130.00 B/B)", report);
+        Assert.Contains("p95 limit: 500 ms", report);
+        Assert.DoesNotContain('\t', report);
+    }
+
+    [Fact]
+    public void Benchmark_report_distinguishes_report_only_and_exceeded_limits()
+    {
+        Assert.Contains("[INFO]", BenchmarkReport.Measurement("Analysis", 1, 2, 100, 200, null, null, null, null, null));
+        Assert.Contains("[FAIL]", BenchmarkReport.Measurement("Time", 1, 501, 100, 200, null, null, null, 500, null));
+        Assert.Contains("[FAIL]", BenchmarkReport.Measurement("Allocation", 1, 2, 100, 200, 10, 10, 20, null, 19));
+        Assert.Contains("[FAIL]", BenchmarkReport.CompletionQuery("Query", 2_000, 1, 2, 3_000, 3_501, 42, 3_500));
+        Assert.Contains("[PASS]", BenchmarkReport.CompletionQuery("Query", 2_000, 1, 2, 3_000, 3_500, 42, 3_500));
+    }
+
+    [Fact]
+    public void Benchmark_report_summarizes_all_budget_failures()
+    {
+        Assert.Contains("Result: PASS", BenchmarkReport.Summary([], 1.5));
+        var report = BenchmarkReport.Summary(["Compile exceeded its budget", "Query exceeded its budget"], 19.48);
+        Assert.Contains("Result: FAIL", report);
+        Assert.Contains("19.48 s", report);
+        Assert.Contains("  - Compile exceeded its budget", report);
+        Assert.Contains("  - Query exceeded its budget", report);
+    }
 }

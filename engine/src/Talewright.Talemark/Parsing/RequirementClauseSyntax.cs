@@ -25,7 +25,7 @@ internal readonly record struct RequirementClauseSyntax(
     IReadOnlyList<RequirementClauseError> Errors)
 {
     public static RequirementClauseSyntax Parse(string text, CancellationToken cancellationToken = default,
-        int talemarkVersion = 1)
+        int talemarkVersion = 2)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (text.IndexOf(ExpressionVocabulary.ArgumentSeparator) < 0)

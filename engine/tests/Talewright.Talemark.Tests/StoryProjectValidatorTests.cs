@@ -14,7 +14,7 @@ public sealed class StoryProjectValidatorTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         File.WriteAllText(Path.Combine(_root, "story.talewright.yaml"),
-            "game:\n  id: build\n  title: Build\n  talemark: 1\n  start: a\n  ruleset: {base: custom}\ncharacters:\n  player: {first-name: Author}\n");
+            "game:\n  id: build\n  title: Build\n  talemark: 2\n  start: a\n  ruleset: {base: custom}\ncharacters:\n  player: {first-name: Author}\n");
         File.WriteAllText(Path.Combine(_root, "main.tale"),
             "=== a\n{player:first-name#greeting}\n* [Continue] (requires @Ready) -> END\n* -> END\n");
     }
@@ -59,9 +59,7 @@ public sealed class StoryProjectValidatorTests : IDisposable
         var result = StoryCompiler.Compile(source, Options());
 
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
-        var notice = Assert.Single(result.Diagnostics);
-        Assert.Equal("TW4008", notice.Code);
-        Assert.Equal(DiagnosticSeverity.Information, notice.Severity);
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]
