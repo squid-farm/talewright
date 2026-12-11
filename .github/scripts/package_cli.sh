@@ -30,14 +30,39 @@ for source in \
   curl --fail --silent --show-error --location --retry 3 \
     "https://raw.githubusercontent.com/$source" -o "$output/licenses/$repo.txt"
 done
-for package in "$cache"/microsoft.*/{9.0.1,10.0.13,10.0.16} "$cache/microsoft.netcore.app.runtime.$rid/"*; do
-  if [[ -d "$package" ]]; then
-    name=$(basename "$(dirname "$package")")-$(basename "$package")
-    mkdir -p "$output/licenses/$name"
-    find "$package" -maxdepth 1 -type f \( -iname 'license*' -o -iname '*notice*' -o -name '*.nuspec' \) \
-      -exec cp '{}' "$output/licenses/$name/" \;
-  fi
-done
+python3 - "$output" "$cache" <<'PY'
+import json, pathlib, shutil, sys
+output, cache = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+
+def is_notice(name):
+    name = name.lower()
+    return name.startswith("license") or "notice" in name
+
+packages = set()
+for deps in output.rglob("*.deps.json"):
+    for key, library in json.loads(deps.read_text())["libraries"].items():
+        kind = library["type"]
+        if kind == "package":
+            packages.add(tuple(library["path"].split("/")))
+        elif kind == "runtimepack":
+            package, version = key.removeprefix("runtimepack.").split("/")
+            packages.add((package.lower(), version))
+        elif kind != "project":
+            sys.exit(f"{deps}: unsupported library type {kind!r} for {key}")
+if not packages:
+    sys.exit("No published package dependencies found")
+for package, version in sorted(packages):
+    source = cache / package / version
+    if not any(source.glob("*.nuspec")):
+        sys.exit(f"Published dependency {package} {version} is missing from {cache}")
+    target = output / "licenses" / f"{package}-{version}"
+    target.mkdir(parents=True)
+    for item in source.iterdir():
+        if item.is_file() and (is_notice(item.name) or item.suffix == ".nuspec"):
+            shutil.copy(item, target)
+        elif item.is_dir() and is_notice(item.name):
+            shutil.copytree(item, target / item.name)
+PY
 extension=
 if [[ "$rid" == win-* ]]; then extension=.exe; fi
 for file in "Talewright.Cli$extension" "debug-host/Talewright.Debugger$extension" \
