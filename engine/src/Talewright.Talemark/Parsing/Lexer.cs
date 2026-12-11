@@ -1,9 +1,10 @@
+using System.Runtime.InteropServices;
 using Talewright.Core.Identity;
 using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
 
-internal enum TokenKind
+internal enum TokenKind : byte
 {
     Identifier,
     Number,
@@ -34,8 +35,9 @@ internal enum TokenKind
     End,
 }
 
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct Token(TokenKind Kind, string Source, int Offset, int Length,
-    string? Error = null, int ErrorAt = -1, int TalemarkVersion = 2, int NestingLimitOffset = -1)
+    string? Error = null, int ErrorAt = -1, bool IsNestingLimitError = false)
 {
     internal int? ErrorOffset => ErrorAt < 0 ? null : ErrorAt;
     internal int? StringEnd => Kind == TokenKind.String || ErrorOffset is not null ? Offset + Length : null;
@@ -153,9 +155,9 @@ internal static class Lexer
             {
                 var literal = QuotedStringSyntax.Scan(text, i, text.Length);
                 tokens.Add(literal.Error is { } error
-                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset, talemarkVersion,
-                        literal.NestingLimitOffset)
-                    : new(TokenKind.String, text, start, literal.End - start, TalemarkVersion: talemarkVersion));
+                    ? new(TokenKind.Error, text, start, literal.End - start, error, literal.ErrorOffset,
+                        literal.NestingLimitOffset >= 0)
+                    : new(TokenKind.String, text, start, literal.End - start));
                 i = literal.End;
                 continue;
             }

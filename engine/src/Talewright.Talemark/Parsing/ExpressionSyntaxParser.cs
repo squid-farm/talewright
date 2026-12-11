@@ -135,7 +135,7 @@ internal sealed class ExpressionSyntaxParser
         foreach (var token in _tokens)
         {
             if (token.ErrorOffset is not { } offset) continue;
-            _diagnostics.Error(token.NestingLimitOffset >= 0
+            _diagnostics.Error(token.IsNestingLimitError
                 ? CompilerDiagnosticCodes.NestingLimitExceeded : CompilerDiagnosticCodes.InvalidExpression,
                 token.Value, _locate(offset));
             invalid = true;
@@ -151,7 +151,7 @@ internal sealed class ExpressionSyntaxParser
         {
             var token = TokenAt(_position);
             if (token.ErrorOffset is { } offset)
-                Fail(token.NestingLimitOffset >= 0
+                Fail(token.IsNestingLimitError
                     ? CompilerDiagnosticCodes.NestingLimitExceeded : CompilerDiagnosticCodes.InvalidExpression,
                     token.Value, offset);
             return token;
@@ -341,18 +341,19 @@ internal sealed class ExpressionSyntaxParser
 
     private ExpressionNode ParseUnary()
     {
-
-        var prefixes = new List<Token>();
+        var prefixStart = _position;
         while (Peek.Kind == TokenKind.Minus)
         {
+            var prefixDepth = _position - prefixStart + _nestingDepth;
             var op = Next();
-            if (prefixes.Count + _nestingDepth >= MaximumNestingDepth)
+            if (prefixDepth >= MaximumNestingDepth)
                 Fail(CompilerDiagnosticCodes.NestingLimitExceeded,
                     $"Expression is nested more than {MaximumNestingDepth} levels deep.", op.Offset);
-            prefixes.Add(op);
         }
 
-        _nestingDepth += prefixes.Count;
+        var prefixEnd = _position;
+        var prefixCount = prefixEnd - prefixStart;
+        _nestingDepth += prefixCount;
         ExpressionNode expression;
         try
         {
@@ -360,12 +361,12 @@ internal sealed class ExpressionSyntaxParser
         }
         finally
         {
-            _nestingDepth -= prefixes.Count;
+            _nestingDepth -= prefixCount;
         }
 
-        for (var index = prefixes.Count - 1; index >= 0; index--)
+        for (var index = prefixEnd - 1; index >= prefixStart; index--)
         {
-            var op = prefixes[index];
+            var op = TokenAt(index);
             expression = new UnaryExpressionNode(UnaryOp.Negate, expression, Span(op),
                 new(op.Offset, expression.Span.End - op.Offset));
         }
