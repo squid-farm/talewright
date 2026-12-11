@@ -32,6 +32,13 @@ internal static class QuotedStringSyntax
             escapedBraceIndexes, scan.UnclosedBraceOffset, scan.NestingLimitOffset);
     }
 
+    internal static string ReadValue(string text, int start, int end)
+    {
+        var value = new StringBuilder(Math.Max(0, end - start - 2));
+        Scan(text, start, end, value);
+        return value.ToString();
+    }
+
     internal static ScanResult Scan(string text, int start, int end, StringBuilder? value = null,
         ICollection<int>? positions = null, CancellationToken cancellationToken = default,
         CancellationCheckpoint? checkpoint = null, bool interpolate = true,

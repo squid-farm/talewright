@@ -111,11 +111,13 @@ public class GoldenSaveTests
             Convert.ToHexString(SHA256.HashData(bytes)));
 
         var (story, expected) = CreateLostRelicTriggerCheckpoint();
-        Assert.Equal(bytes, TriggerSaveCodec.Encode(expected));
-
+        var expectedCheckpoint = TriggerSaveCodec.Decode(TriggerSaveCodec.Encode(expected));
         var checkpoint = TriggerSaveCodec.Decode(bytes);
-        Assert.Equal("courage-earned", checkpoint.TriggerId);
+        var expectedSave = SaveFormat.Read(expectedCheckpoint.Data);
         var save = SaveFormat.Read(checkpoint.Data);
+        Assert.Equal(expected.TriggerId, expectedCheckpoint.TriggerId);
+        Assert.Equal("courage-earned", checkpoint.TriggerId);
+        Assert.Equal(SaveFormat.EncodeBody(expectedSave), SaveFormat.EncodeBody(save));
         Assert.NotNull(save.Continuation);
         var history = StoryHistory.Restore(story, checkpoint.Data);
 

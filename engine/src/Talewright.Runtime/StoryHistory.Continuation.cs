@@ -5,6 +5,32 @@ namespace Talewright.Runtime;
 
 public sealed partial class StoryHistory
 {
+    private sealed class SavedTranscriptFrames(IReadOnlyList<FramePayload> payloads) : IReadOnlyList<HistoryFrame>
+    {
+        private readonly HistoryFrame?[] _decoded = new HistoryFrame?[payloads.Count];
+
+        public int Count => _decoded.Length;
+
+        public HistoryFrame this[int index]
+        {
+            get
+            {
+                var cached = Volatile.Read(ref _decoded[index]);
+                if (cached is not null) return cached;
+                var decoded = TranscriptCodec.Decode(payloads[index]);
+                return Interlocked.CompareExchange(ref _decoded[index], decoded, null) ?? decoded;
+            }
+        }
+
+        public IEnumerator<HistoryFrame> GetEnumerator()
+        {
+            for (var index = 0; index < Count; index++)
+                yield return this[index];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     private ContinuationCheckpoint? _origin;
     private IReadOnlyList<HistoryFrame> _prefix = [];
     private CheckpointPayload? _retained;
@@ -119,7 +145,7 @@ public sealed partial class StoryHistory
                 all.CursorAutomaticContinuationError)
             {
                 _origin = origin,
-                _prefix = saved.Transcript!.Take(saved.BaseTranscriptLength).Select(TranscriptCodec.Decode).ToArray(),
+                _prefix = new SavedTranscriptFrames(saved.Transcript!.Take(saved.BaseTranscriptLength).ToArray()),
                 _retained = origin.Retained,
             };
         }
@@ -139,7 +165,7 @@ public sealed partial class StoryHistory
             new ReplayCursor(0, 0), null, null, [], KeyOf(save), null)
         {
             _origin = current,
-            _prefix = saved.Transcript!.Select(TranscriptCodec.Decode).ToArray(),
+            _prefix = new SavedTranscriptFrames(saved.Transcript!),
             _retained = current.Retained,
             Continuation = new ContinuationReport
             {

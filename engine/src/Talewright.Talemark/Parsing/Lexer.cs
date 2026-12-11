@@ -46,7 +46,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
         {
             if (Error is not null) return Error.AsSpan();
             if (Kind == TokenKind.String)
-                return QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value.AsSpan();
+                return QuotedStringSyntax.ReadValue(Source, Offset, Offset + Length).AsSpan();
             var start = Offset;
             if (Length > 0 && Source[start] == ExpressionVocabulary.PredicateMarker && Kind is TokenKind.NamedPredicate or TokenKind.Error)
                 start++;
@@ -57,7 +57,7 @@ internal readonly record struct Token(TokenKind Kind, string Source, int Offset,
     internal bool Is(string text) => Text.SequenceEqual(text);
 
     internal string Value => Error ?? (Kind == TokenKind.String
-        ? QuotedStringSyntax.Read(Source, Offset, Offset + Length).Value
+        ? QuotedStringSyntax.ReadValue(Source, Offset, Offset + Length)
         : Text.ToString());
 }
 

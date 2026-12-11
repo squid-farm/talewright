@@ -60,10 +60,17 @@ internal sealed class ExpressionSiteSource(TokenBuffer tokens, int expressionLen
     internal SourceLocation Location { get; } = location;
     internal YamlScalarSource? Scalar { get; } = scalar;
     internal Func<int, SourceLocation>? Locate { get; } = locate;
+    private Lazy<CompletionSite[]>? _sites;
 
-    internal IEnumerable<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
-        WorldDefinition? world, IReadOnlySet<string> itemVariables) =>
-        ExpressionCompletion.Sites(Tokens, Kind, new ExpressionSourceMap(this).Map, symbols, talemarkVersion, world, itemVariables);
+    internal IReadOnlyList<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
+        WorldDefinition? world, IReadOnlySet<string> itemVariables)
+    {
+        var sites = LazyInitializer.EnsureInitialized(ref _sites, () => new Lazy<CompletionSite[]>(
+            () => ExpressionCompletion.Sites(Tokens, Kind, new ExpressionSourceMap(this).Map, symbols,
+                talemarkVersion, world, itemVariables).ToArray(),
+            LazyThreadSafetyMode.ExecutionAndPublication));
+        return sites.Value;
+    }
 }
 
 /// <summary>A precomputed site, or an expression whose sites are computed on request, covering <see cref="Region"/>.</summary>

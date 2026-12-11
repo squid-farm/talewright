@@ -97,7 +97,10 @@ public static class SaveFormat
     internal static byte[] EncodeBody(SavePayload payload) =>
         MessagePackSerializer.Serialize(payload, SerializerOptions);
 
-    internal static SavedGame DecodeBody(ReadOnlySpan<byte> body, out bool summaryDamaged)
+    internal static SavedGame DecodeBody(ReadOnlySpan<byte> body, out bool summaryDamaged) =>
+        DecodeBody(body.ToArray(), out summaryDamaged);
+
+    internal static SavedGame DecodeBody(byte[] body, out bool summaryDamaged)
     {
         var payload = Deserialize<SavePayload>(body, ValidateShape);
         if (payload.TalemarkVersion != 2)
@@ -267,11 +270,13 @@ public static class SaveFormat
 
     private delegate void ValidateMessagePack(ref MessagePackReader reader);
 
-    private static T Deserialize<T>(ReadOnlySpan<byte> data, ValidateMessagePack validate)
+    private static T Deserialize<T>(ReadOnlySpan<byte> data, ValidateMessagePack validate) =>
+        Deserialize<T>(data.ToArray(), validate);
+
+    private static T Deserialize<T>(byte[] bytes, ValidateMessagePack validate)
     {
         try
         {
-            var bytes = data.ToArray();
             var reader = new MessagePackReader(new ReadOnlySequence<byte>(bytes));
             validate(ref reader);
             reader = new MessagePackReader(new ReadOnlySequence<byte>(bytes));
@@ -676,23 +681,19 @@ public static class SaveFormat
         }
 
         var compressed = data[HeaderLength..].ToArray();
+        var decoded = new byte[checked((int)declared)];
         try
         {
             using var zlib = new ZLibStream(new MemoryStream(compressed, writable: false), CompressionMode.Decompress);
-            using var body = new MemoryStream();
-            var chunk = new byte[16 * 1024];
-            int read;
-            while ((read = zlib.Read(chunk, 0, (int)Math.Min(chunk.Length, (long)declared + 1 - body.Length))) > 0)
+            var offset = 0;
+            while (offset < decoded.Length)
             {
-                body.Write(chunk, 0, read);
-                if (body.Length > (long)declared)
-                {
-                    throw new InvalidDataException(MalformedMessage);
-                }
+                var read = zlib.Read(decoded.AsSpan(offset));
+                if (read == 0) break;
+                offset += read;
             }
 
-            var decoded = body.ToArray();
-            return decoded.Length == (long)declared && compressed.Length >= 4
+            return offset == decoded.Length && zlib.ReadByte() == -1 && compressed.Length >= 4
                 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(compressed.AsSpan(compressed.Length - 4)) == Adler32(decoded)
                     ? decoded
                     : throw new InvalidDataException(MalformedMessage);
