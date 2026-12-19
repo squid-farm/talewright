@@ -95,8 +95,9 @@ public static class StoryCompiler
             syntaxes.Add((path, syntax));
             analysis?.ClassificationSources.Add((path, syntax));
             analysis?.SkillCheckOutcomeSites(path, syntax);
-            TaleDeclarations.Collect(path, syntax, (id, location) =>
+            TaleDeclarations.Collect(path, syntax, declaration =>
             {
+                var (id, location) = (declaration.Id, declaration.Location);
                 analysis?.Scene(id, location);
                 if (!scenes.TryAdd(id, location))
                 {

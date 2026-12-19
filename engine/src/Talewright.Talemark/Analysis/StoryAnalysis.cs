@@ -329,10 +329,10 @@ public static class StoryAnalyzer
                     typedDeclaration: declarations.Add, location: location,
                     talemarkVersion: collector.TalemarkVersion);
 
-            TaleDeclarations.Collect(file, syntax, (id, location) =>
+            TaleDeclarations.Collect(file, syntax, declaration =>
             {
-                currentScenes.Add(id);
-                collector.Scene(id, location);
+                currentScenes.Add(declaration.Id);
+                collector.Scene(declaration.Id, declaration.Location);
             }, DiscoverEffects, cancellationToken);
             collector.SkillCheckOutcomeSites(file, syntax);
 
@@ -1205,7 +1205,8 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
             cancellationToken.ThrowIfCancellationRequested();
             var fileSyntax = syntax(file, text, 1, cancellationToken);
             ClassificationSources.Add((file, fileSyntax));
-            TaleDeclarations.Collect(file, fileSyntax, Scene, null, cancellationToken);
+            TaleDeclarations.Collect(file, fileSyntax, declaration => Scene(declaration.Id, declaration.Location),
+                null, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var diagnostics = new DiagnosticBag();
             TaleBinder.Parse(file, fileSyntax, symbols, diagnostics, cancellationToken);

@@ -50,9 +50,9 @@ public sealed class AnalysisCancellationTests
         Assert.Throws<OperationCanceledException>(() => TaleDeclarations.Collect(
             "main.tale",
             syntax,
-            (id, _) =>
+            declaration =>
             {
-                scenes.Add(id.ToString());
+                scenes.Add(declaration.Id.ToString());
                 if (scenes.Count == 1) cancellation.Cancel();
             },
             (_, _) => { },

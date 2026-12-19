@@ -28,7 +28,8 @@ public sealed class TaleDeclarationsTests
         var scenes = new List<(string, SourceLocation)>();
         var effects = new List<(string, SourceLocation)>();
 
-        TaleDeclarations.Collect("main.tale", syntax, (id, at) => scenes.Add((id.ToString(), at)),
+        TaleDeclarations.Collect("main.tale", syntax, declaration =>
+                scenes.Add((declaration.Id.ToString(), declaration.Location)),
             (text, at) => effects.Add((text.Trim(), at)));
 
         Assert.Equal([("first", new SourceLocation("main.tale", 1, 1)), ("second", new SourceLocation("main.tale", 10, 1))],
@@ -51,7 +52,7 @@ public sealed class TaleDeclarationsTests
         var syntax = TaleSyntaxParser.Parse($"=== first\n{nested}~ set flag:hidden\n* [Go] {{ set flag:hidden }} -> END\n");
         var effects = new List<string>();
 
-        TaleDeclarations.Collect("main.tale", syntax, (_, _) => { }, (text, _) => effects.Add(text));
+        TaleDeclarations.Collect("main.tale", syntax, _ => { }, (text, _) => effects.Add(text));
 
         Assert.Empty(effects);
     }
@@ -62,8 +63,28 @@ public sealed class TaleDeclarationsTests
         var syntax = TaleSyntaxParser.Parse("=== first\n~ set flag:x\n=== second\n-> END");
         var scenes = new List<string>();
 
-        TaleDeclarations.Collect("main.tale", syntax, (id, _) => scenes.Add(id.ToString()), null);
+        TaleDeclarations.Collect("main.tale", syntax, declaration => scenes.Add(declaration.Id.ToString()), null);
 
         Assert.Equal(["first", "second"], scenes);
+    }
+
+    [Fact]
+    public void Collection_exposes_each_header_syntax_including_duplicate_names()
+    {
+        var syntax = TaleSyntaxParser.Parse("""
+              === shared
+              @tags first
+              === shared
+              @tags second
+            """);
+        var declarations = new List<TaleDeclaration>();
+
+        TaleDeclarations.Collect("main.tale", syntax, declarations.Add, null);
+
+        Assert.Equal(2, declarations.Count);
+        Assert.Same(syntax.Scenes[0], declarations[0].Syntax);
+        Assert.Same(syntax.Scenes[1], declarations[1].Syntax);
+        Assert.Equal(new SourceLocation("main.tale", 1, 3), declarations[0].Location);
+        Assert.Equal(new SourceLocation("main.tale", 3, 3), declarations[1].Location);
     }
 }
