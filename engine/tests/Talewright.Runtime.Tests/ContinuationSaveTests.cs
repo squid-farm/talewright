@@ -1213,6 +1213,29 @@ public sealed class ContinuationSaveTests
         }
     }
 
+    [Fact]
+    public void Held_item_order_survives_replay_and_checkpoint()
+    {
+        var story = CompileGroupedItems();
+        var sword = new ItemId("sword");
+        var water = new ItemId("water");
+        var log = new EventLog(story.World, 42);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, water, ExactNumber.FromFraction(1, 2)));
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, 2));
+        log.AppendRange(StateChanges.SetItemProperty(log.State, EntityId.Player, sword, "durability",
+            new ItemPropertyValue.Number(80)));
+
+        static string[] Held(IGameStateView state) =>
+            state.GetHeldItems(EntityId.Player).Select(item => item.Encode()).ToArray();
+
+        var expected = Held(log.State);
+        Assert.Equal(new[] { sword, sword, water },
+            ((IGameStateView)log.State).GetHeldItems(EntityId.Player).Select(item => item.Item));
+        Assert.Equal(expected, Held(EventLog.Replay(story.World, 42, log.Events).State));
+        var bytes = SaveCheckpoint(story, CaptureCheckpoint(story, log));
+        Assert.Equal(expected, Held(StoryHistory.RestoreFromCheckpoint(story, bytes).State));
+    }
+
     private static CheckpointPayload CaptureCheckpoint(StoryDefinition story, EventLog log) =>
         ContinuationCheckpoint.Capture(story, log.State.Seed, log.Events,
             new PlayerEntryBoundary(new DivertTarget(new SceneId("next")), log.Events.Count, [], []), null);

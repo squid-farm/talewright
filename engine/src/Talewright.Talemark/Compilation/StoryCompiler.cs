@@ -131,7 +131,7 @@ public static class StoryCompiler
         foreach (var declaration in declarations)
             variableTypeOrigins.TryAdd(declaration.Id, declaration.Location);
         var world = new WorldDefinition(manifest.World.Ruleset, manifest.World.Characters.Values,
-            manifest.World.Items.Values, manifest.World.Factions.Values, flags, variables, textVariables,
+            manifest.World.ItemsInDeclarationOrder, manifest.World.Factions.Values, flags, variables, textVariables,
             manifest.World.InitialFlags, manifest.TalemarkVersion);
         analysis?.World(world, unresolved);
         var symbols = new StorySymbols

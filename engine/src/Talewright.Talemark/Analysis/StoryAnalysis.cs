@@ -302,7 +302,7 @@ public static class StoryAnalyzer
             var unresolved = context?.UnresolvedVariables.ToHashSet() ?? [];
             RemovePreviousFileSymbols(file, previousSymbols, snapshot, flags, numbers, textVariables, unresolved, null);
             var baseWorld = new WorldDefinition(previousWorld.Ruleset, previousWorld.Characters.Values,
-                previousWorld.Items.Values, previousWorld.Factions.Values, flags, numbers, textVariables,
+                previousWorld.ItemsInDeclarationOrder, previousWorld.Factions.Values, flags, numbers, textVariables,
                 previousWorld.InitialFlags.Where(pair => flags.Contains(pair.Key)).ToDictionary(),
                 previousWorld.TalemarkVersion);
             collector.World(baseWorld, unresolved);
@@ -395,7 +395,7 @@ public static class StoryAnalyzer
                             ? "" : declaration.Location.File, StringComparer.Ordinal);
                 }
                 var baseWorld = new WorldDefinition(previousWorld.Ruleset, previousWorld.Characters.Values,
-                    previousWorld.Items.Values, previousWorld.Factions.Values, mutableFlags, numbers, textVariables,
+                    previousWorld.ItemsInDeclarationOrder, previousWorld.Factions.Values, mutableFlags, numbers, textVariables,
                     previousWorld.InitialFlags.Where(pair => mutableFlags.Contains(pair.Key)).ToDictionary(),
                     previousWorld.TalemarkVersion);
                 var discoveryDiagnostics = context is not null
@@ -407,7 +407,7 @@ public static class StoryAnalyzer
                         diagnostics.Error(diagnostic.Code, diagnostic.Message, diagnostic.Location);
                 mutableUnresolved.UnionWith(localUnresolved);
                 world = new WorldDefinition(previousWorld.Ruleset, previousWorld.Characters.Values,
-                    previousWorld.Items.Values, previousWorld.Factions.Values, mutableFlags, numbers, textVariables,
+                    previousWorld.ItemsInDeclarationOrder, previousWorld.Factions.Values, mutableFlags, numbers, textVariables,
                     previousWorld.InitialFlags.Where(pair => mutableFlags.Contains(pair.Key)).ToDictionary(),
                     previousWorld.TalemarkVersion);
                 collector.World(world, mutableUnresolved);

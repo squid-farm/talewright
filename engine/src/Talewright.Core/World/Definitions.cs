@@ -99,7 +99,9 @@ public sealed class WorldDefinition
         TalemarkVersion = talemarkVersion;
         Ruleset = ruleset;
         Characters = characters.ToDictionary(c => c.Id);
-        Items = items.ToDictionary(i => i.Id);
+        var itemList = items.ToArray();
+        ItemsInDeclarationOrder = Array.AsReadOnly(itemList);
+        Items = itemList.ToDictionary(i => i.Id);
         Factions = factions.ToDictionary(f => f.Id);
         Flags = flags.ToHashSet();
         InitialFlags = Flags.ToDictionary(id => id, id => initialFlags?.GetValueOrDefault(id) ?? false);
@@ -120,6 +122,8 @@ public sealed class WorldDefinition
     public int TalemarkVersion { get; }
     public IReadOnlyDictionary<EntityId, CharacterDefinition> Characters { get; }
     public IReadOnlyDictionary<ItemId, ItemDefinition> Items { get; }
+    /// <summary>Items in the order they were declared in the world.</summary>
+    public IReadOnlyList<ItemDefinition> ItemsInDeclarationOrder { get; }
     public IReadOnlyDictionary<FactionId, FactionDefinition> Factions { get; }
     public IReadOnlySet<FlagId> Flags { get; }
 
