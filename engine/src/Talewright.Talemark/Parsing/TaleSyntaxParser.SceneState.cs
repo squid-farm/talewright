@@ -26,8 +26,7 @@ internal static partial class TaleSyntaxParser
         private bool _hasTitle;
         private bool _hasContinues;
         private bool _hasClear;
-        private bool _isFragment;
-        private string[]? _fragmentTags;
+        private TaleReusableDeclaration? _reusable;
         private bool _speechOpen;
         // The skill check whose outcome lines are being attached: its line and column, and the outcomes seen so far.
         private (int Line, int Column, bool InsideBlock, bool Success, bool Failure)? _check;
@@ -189,7 +188,7 @@ internal static partial class TaleSyntaxParser
                     $"and single '-' or '.' separators (e.g. temple.entrance); '{ExpressionVocabulary.Scene}' is reserved.", 0, _headerIndent));
             }
 
-            if (_isFragment)
+            if (_reusable is not null)
             {
                 foreach (var metadata in Lines.Where(line => line.Kind == TaleLineKind.Metadata &&
                              line.MetadataKey != SceneMetadataKey.Fragment))
@@ -213,7 +212,7 @@ internal static partial class TaleSyntaxParser
                         _blocks[index].Column));
             }
             return new TaleSceneSyntax(Start, Line, _headerIndent, _headerIdColumn, _headerLength, _id,
-                _fragmentTags, Lines.ToArray(),
+                _reusable, Lines.ToArray(),
                 _parts.ToArray(), _clauses.ToArray(), endLine - Line, diagnostics.ToArray());
         }
     }

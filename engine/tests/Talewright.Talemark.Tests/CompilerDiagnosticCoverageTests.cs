@@ -311,6 +311,9 @@ public sealed class CompilerDiagnosticCoverageTests
         var syntax = TaleSyntaxParser.Parse(text);
         Assert.Equal(TaleDeclarationKind.Fragment, syntax.Scenes[1].DeclarationKind);
         Assert.Equal(["shared", "city"], syntax.Scenes[1].Tags);
+        Assert.Equal(TaleDeclarationKind.Fragment, syntax.Scenes[2].DeclarationKind);
+        Assert.Empty(syntax.Scenes[2].Tags);
+        Assert.Null(syntax.Scenes[0].Reusable);
         var result = StoryCompiler.Compile(Story(text));
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
         Assert.Equal(["start"], result.Story!.Scenes.Select(scene => scene.Id.Value));
