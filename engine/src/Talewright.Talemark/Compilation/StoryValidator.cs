@@ -36,10 +36,14 @@ internal static class StoryValidator
         {
             if (declarations?.TryGetValue(start, out var declaration) == true &&
                 declaration.Kind == TaleDeclarationKind.Fragment)
+            {
                 diagnostics.Error(CompilerDiagnosticCodes.UnknownScene,
                     $"'{manifest.Start}' is a {SceneVocabulary.Fragment}, not a scene.", manifest.StartLocation);
+            }
             else
+            {
                 diagnostics.Error(CompilerDiagnosticCodes.MissingStartScene, $"Start scene '{manifest.Start}' does not exist.", manifest.StartLocation);
+            }
         }
 
         var byTag = new Dictionary<string, HashSet<SceneId>>(StringComparer.Ordinal);

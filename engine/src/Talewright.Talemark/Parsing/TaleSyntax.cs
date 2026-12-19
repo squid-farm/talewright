@@ -228,23 +228,24 @@ internal sealed class TaleSceneSyntax
     private readonly TaleClause[] _clauses;
 
     internal TaleSceneSyntax(int start, int line, int headerIndent, int headerIdColumn, int headerLength, string id,
-        TaleDeclarationKind kind, string[] tags, TaleLineSyntax[] lines, TaleLinePart[] parts,
+        string[]? fragmentTags, TaleLineSyntax[] lines, TaleLinePart[] parts,
         TaleClause[] clauses, int lineCount, TaleSyntaxDiagnostic[] diagnostics)
     {
         _parts = parts;
         _clauses = clauses;
+        _fragmentTags = fragmentTags;
         Start = start;
         Line = line;
         HeaderIndent = headerIndent;
         HeaderIdColumn = headerIdColumn;
         HeaderLength = headerLength;
         Id = id;
-        DeclarationKind = kind;
-        Tags = tags;
         Lines = lines;
         LineCount = lineCount;
         Diagnostics = diagnostics;
     }
+
+    private readonly string[]? _fragmentTags;
 
     /// <summary>File offset of the header line.</summary>
     public int Start { get; }
@@ -263,9 +264,10 @@ internal sealed class TaleSceneSyntax
     /// <summary>Header text after <c>===</c>, trimmed; may be invalid.</summary>
     public string Id { get; }
 
-    public TaleDeclarationKind DeclarationKind { get; }
+    public TaleDeclarationKind DeclarationKind =>
+        _fragmentTags is null ? TaleDeclarationKind.Scene : TaleDeclarationKind.Fragment;
 
-    public IReadOnlyList<string> Tags { get; }
+    public IReadOnlyList<string> Tags => _fragmentTags ?? [];
 
     /// <summary>Body lines after the header.</summary>
     public IReadOnlyList<TaleLineSyntax> Lines { get; }

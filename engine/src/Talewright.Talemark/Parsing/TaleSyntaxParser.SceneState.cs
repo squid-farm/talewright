@@ -27,7 +27,7 @@ internal static partial class TaleSyntaxParser
         private bool _hasContinues;
         private bool _hasClear;
         private bool _isFragment;
-        private string[] _fragmentTags = [];
+        private string[]? _fragmentTags;
         private bool _speechOpen;
         // The skill check whose outcome lines are being attached: its line and column, and the outcomes seen so far.
         private (int Line, int Column, bool InsideBlock, bool Success, bool Failure)? _check;
@@ -213,7 +213,7 @@ internal static partial class TaleSyntaxParser
                         _blocks[index].Column));
             }
             return new TaleSceneSyntax(Start, Line, _headerIndent, _headerIdColumn, _headerLength, _id,
-                _isFragment ? TaleDeclarationKind.Fragment : TaleDeclarationKind.Scene, _fragmentTags, Lines.ToArray(),
+                _fragmentTags, Lines.ToArray(),
                 _parts.ToArray(), _clauses.ToArray(), endLine - Line, diagnostics.ToArray());
         }
     }
