@@ -30,6 +30,30 @@ public sealed class StoryCompletionTests
         Manifest.Replace("  start: first", "  talemark: 2\n  start: first", StringComparison.Ordinal);
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fragment_tags_are_not_offered_to_hubs(bool currentFile)
+    {
+        const string prefix = "=== first\n@hub |";
+        var caret = prefix.IndexOf('|');
+        var text = prefix.Remove(caret, 1) + "\n-> END\n=== prose\n@fragment hidden\nText";
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest,
+            ["main.tale"] = text,
+            ["other.tale"] = "=== other\n@tags visible\n-> END",
+        });
+        var snapshot = StoryAnalyzer.Analyze(source);
+        var analysis = currentFile
+            ? new StoryWorkspace(source, CompilerOptions.Default).AnalyzeCurrentFile(
+                "main.tale", text, snapshot, CancellationToken.None)
+            : snapshot;
+        var completions = StoryCompletion.Complete(analysis, Position("main.tale", prefix[..caret]));
+        Assert.Contains(completions, item => item.Label == "visible");
+        Assert.DoesNotContain(completions, item => item.Label == "hidden");
+    }
+
+    [Theory]
     [InlineData("-> sec|", "second")]
     [InlineData("* [Go] -> sec|", "second")]
     [InlineData("* -> sec|", "second")]

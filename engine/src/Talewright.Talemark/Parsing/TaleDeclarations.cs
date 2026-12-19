@@ -8,6 +8,8 @@ internal readonly record struct TaleDeclaration(TaleSceneSyntax Syntax, SourceLo
     public SceneId Id => new(Syntax.Id);
 }
 
+internal readonly record struct TaleDeclarationInfo(TaleDeclarationKind Kind, SourceLocation Location);
+
 /// <summary>
 /// Reads what a <c>.tale</c> file declares straight from its syntax: scene ids, and the effect text whose
 /// assignments declare flags and variables. Every file is collected before any is bound, so forward references
@@ -29,7 +31,7 @@ internal static class TaleDeclarations
         {
             cancellationToken.ThrowIfCancellationRequested();
             declaration(new(sceneSyntax, new SourceLocation(file, sceneSyntax.Line + 1, sceneSyntax.HeaderIndent + 1)));
-            if (effects is null)
+            if (effects is null || sceneSyntax.DeclarationKind == TaleDeclarationKind.Fragment)
                 continue;
 
             foreach (var line in sceneSyntax.Lines)

@@ -212,9 +212,15 @@ internal readonly record struct TaleClause(TaleClauseKind Kind, int Start, int V
 
 internal sealed record TaleSyntaxDiagnostic(string Code, string Message, int Line, int Column);
 
+internal enum TaleDeclarationKind
+{
+    Scene,
+    Fragment,
+}
+
 /// <summary>
-/// A scene: its <c>===</c> header plus every following line up to the next header or end of file. Body lines are
-/// scene-relative so an unchanged scene keeps identical syntax when earlier text moves.
+/// A declaration: its <c>===</c> header plus every following line up to the next header or end of file. Body lines
+/// are relative to the header so unchanged syntax survives when earlier text moves.
 /// </summary>
 internal sealed class TaleSceneSyntax
 {
@@ -222,7 +228,8 @@ internal sealed class TaleSceneSyntax
     private readonly TaleClause[] _clauses;
 
     internal TaleSceneSyntax(int start, int line, int headerIndent, int headerIdColumn, int headerLength, string id,
-        TaleLineSyntax[] lines, TaleLinePart[] parts, TaleClause[] clauses, int lineCount, TaleSyntaxDiagnostic[] diagnostics)
+        TaleDeclarationKind kind, string[] tags, TaleLineSyntax[] lines, TaleLinePart[] parts,
+        TaleClause[] clauses, int lineCount, TaleSyntaxDiagnostic[] diagnostics)
     {
         _parts = parts;
         _clauses = clauses;
@@ -232,6 +239,8 @@ internal sealed class TaleSceneSyntax
         HeaderIdColumn = headerIdColumn;
         HeaderLength = headerLength;
         Id = id;
+        DeclarationKind = kind;
+        Tags = tags;
         Lines = lines;
         LineCount = lineCount;
         Diagnostics = diagnostics;
@@ -253,6 +262,10 @@ internal sealed class TaleSceneSyntax
 
     /// <summary>Header text after <c>===</c>, trimmed; may be invalid.</summary>
     public string Id { get; }
+
+    public TaleDeclarationKind DeclarationKind { get; }
+
+    public IReadOnlyList<string> Tags { get; }
 
     /// <summary>Body lines after the header.</summary>
     public IReadOnlyList<TaleLineSyntax> Lines { get; }

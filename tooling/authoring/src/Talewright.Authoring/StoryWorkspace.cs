@@ -280,7 +280,7 @@ public sealed class StoryWorkspace
                 ? GetSyntax(path, text, cancellationToken)
                 : null;
             var additionalTagNames = snapshot is null && syntax is not null &&
-                syntax.Scenes.Any(scene => scene.Lines.Any(line =>
+                syntax.Scenes.Any(scene => scene.DeclarationKind == TaleDeclarationKind.Scene && scene.Lines.Any(line =>
                     line.MetadataKey is SceneMetadataKey.Tags or SceneMetadataKey.Hub))
                 ? files.Where(pair => pair.Key != path &&
                         pair.Key.EndsWith(StorySource.TaleExtension, StringComparison.OrdinalIgnoreCase))
@@ -433,10 +433,15 @@ public sealed class StoryWorkspace
     private static IEnumerable<string> DeclaredTags(TaleFileSyntax syntax)
     {
         foreach (var scene in syntax.Scenes)
-        foreach (var line in scene.Lines)
-            if (!line.IsInvalid && line.MetadataKey == SceneMetadataKey.Tags)
-                foreach (var tag in TaleSyntaxParser.ReadTags(syntax.Value(scene, line).ToString()))
-                    yield return tag;
+        {
+            if (scene.DeclarationKind != TaleDeclarationKind.Scene)
+                continue;
+
+            foreach (var line in scene.Lines)
+                if (!line.IsInvalid && line.MetadataKey == SceneMetadataKey.Tags)
+                    foreach (var tag in TaleSyntaxParser.ReadTags(syntax.Value(scene, line).ToString()))
+                        yield return tag;
+        }
     }
 
     private static SourceLocation EndLocation(string path, TaleFileSyntax syntax)

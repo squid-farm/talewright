@@ -11,6 +11,7 @@ internal enum SceneMetadataKey
     Once,
     Hub,
     HubLimit,
+    Fragment,
 }
 
 internal enum SceneHubMode
@@ -53,6 +54,7 @@ public static class SceneVocabulary
     internal const string Once = "once";
     internal const string Hub = "hub";
     internal const string HubLimit = "hub-limit";
+    internal const string Fragment = "fragment";
     internal const string LegacyHubAllPrefix = "all(";
     internal const string LegacyHubAnyPrefix = "any(";
     internal const string ChoiceRequires = "(" + Requires;
@@ -73,7 +75,7 @@ public static class SceneVocabulary
     internal const char LegacyImageQuote = '"';
     internal const char EmphasisMarker = '_';
 
-    internal static readonly string[] MetadataSpellings = [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit];
+    internal static readonly string[] MetadataSpellings = [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, Fragment];
 
     internal static bool TryGetMetadataKey(ReadOnlySpan<char> text, out SceneMetadataKey key)
     {
@@ -105,6 +107,9 @@ public static class SceneVocabulary
                 return true;
             case HubLimit:
                 key = SceneMetadataKey.HubLimit;
+                return true;
+            case Fragment:
+                key = SceneMetadataKey.Fragment;
                 return true;
             default:
                 key = default;
@@ -148,6 +153,7 @@ public static class SceneVocabulary
         SceneMetadataKey.Once => Once,
         SceneMetadataKey.Hub => Hub,
         SceneMetadataKey.HubLimit => HubLimit,
+        SceneMetadataKey.Fragment => Fragment,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 

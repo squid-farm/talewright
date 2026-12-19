@@ -322,7 +322,7 @@ internal sealed class ExpressionBinder
         var scene = new SceneId(name);
         if (!_symbols.Scenes.Contains(scene))
         {
-            Fail(CompilerDiagnosticCodes.UnknownScene, $"Unknown scene '{name}'.", visited.Scene.Start);
+            Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(name), visited.Scene.Start);
         }
 
         return new Visited(scene);
@@ -344,6 +344,10 @@ internal sealed class ExpressionBinder
             if (_symbols.Scenes.Contains(scene))
                 return new SceneVisitCountRef(scene);
 
+            if (_symbols.Declarations.TryGetValue(scene, out var visitDeclaration) &&
+                visitDeclaration.Kind == TaleDeclarationKind.Fragment)
+                Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(ns), reference.Namespace.Start);
+
             if (_symbols.World.Characters.ContainsKey(new EntityId(ns)))
             {
                 Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
@@ -351,7 +355,7 @@ internal sealed class ExpressionBinder
                     reference.Namespace.Start);
             }
 
-            Fail(CompilerDiagnosticCodes.UnknownScene, $"Unknown scene '{ns}'.", reference.Namespace.Start);
+            Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(ns), reference.Namespace.Start);
         }
 
         if (_symbols.World.Characters.ContainsKey(new EntityId(ns)) &&
@@ -362,6 +366,12 @@ internal sealed class ExpressionBinder
                 : "Only player visits are tracked; use '<scene>:player:visits'.";
             Fail(CompilerDiagnosticCodes.UnknownNameOrProperty, hint, reference.Name.Start);
         }
+
+        if (reference.Kind == ReferenceNamespace.Character &&
+            !_symbols.World.Characters.ContainsKey(new EntityId(ns)) &&
+            _symbols.Declarations.TryGetValue(new SceneId(ns), out var declaration) &&
+            declaration.Kind == TaleDeclarationKind.Fragment)
+            Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(ns), reference.Namespace.Start);
 
         if (reference.Kind == ReferenceNamespace.Scene ||
             reference.Kind == ReferenceNamespace.Character && _symbols.Scenes.Contains(new SceneId(ns)))

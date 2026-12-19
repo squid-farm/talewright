@@ -5,6 +5,7 @@ using Talewright.Rules.Expressions;
 using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
 
@@ -29,7 +30,14 @@ internal sealed class StorySymbols
         new Dictionary<VarId, SourceLocation?>();
     public IReadOnlyList<VariableDeclaration> VariableDeclarations { get; init; } = [];
     public required IReadOnlySet<SceneId> Scenes { get; init; }
+    public IReadOnlyDictionary<SceneId, TaleDeclarationInfo> Declarations { get; init; } =
+        new Dictionary<SceneId, TaleDeclarationInfo>();
     public required NamedPredicateRegistry Predicates { get; init; }
     public required TextModifierRegistry Modifiers { get; init; }
     public bool UsesCustomInterpolatedModifiers { get; set; }
+
+    public string NotSceneMessage(string id) =>
+        Declarations.TryGetValue(new SceneId(id), out var declaration) && declaration.Kind == TaleDeclarationKind.Fragment
+            ? $"'{id}' is a {SceneVocabulary.Fragment}, not a scene."
+            : $"Unknown scene '{id}'.";
 }

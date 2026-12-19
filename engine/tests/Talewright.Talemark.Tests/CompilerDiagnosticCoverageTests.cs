@@ -1,8 +1,13 @@
 using System.Text.RegularExpressions;
 using Talewright.Core.Identity;
 using Talewright.Core.Rulesets;
+using Talewright.Core.State;
+using Talewright.Narrative.Rendering;
+using Talewright.Narrative.Templates;
+using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Parsing;
 using Talewright.Testing;
 
 namespace Talewright.Talemark.Tests;
@@ -100,6 +105,8 @@ public sealed class CompilerDiagnosticCoverageTests
             Scene("> player: Hello.\n-> END")),
         Error("TW1018", Scene("> player: Hello.\n> guide: Hi.\n-> END", SpeechYaml), new(MainFile, 3, 1),
             Scene("> player: Hello.\n\n> guide: Hi.\n-> END", SpeechYaml)),
+        Error("TW1019", Story("=== start\n-> END\n=== shared\n@fragment\n~ set flag:hidden"),
+            new(MainFile, 5, 1), Story("=== start\n-> END\n=== shared\n@fragment")),
         Error("TW1008", Scene("-> bad..id")),
         Error("TW1009", Scene("success: -> END\n-> END"), new(MainFile, 2, 1), ValidCheck),
         Error("TW1010", Scene("* ->")),
@@ -250,6 +257,165 @@ public sealed class CompilerDiagnosticCoverageTests
         var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == "TW1012");
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(new SourceLocation(MainFile, 2, 1), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("@title A\n@fragment", 4)]
+    [InlineData("@fragment\n@title A", 5)]
+    [InlineData("@fragment\n@tags shared", 5)]
+    [InlineData("@tags shared\n@fragment", 4)]
+    [InlineData("@fragment\n@fragment", 5)]
+    [InlineData("@fragment\n@unknown value", 5)]
+    public void Fragments_reject_other_or_duplicate_metadata(string metadata, int line)
+    {
+        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== reusable\n{metadata}\n"));
+        Assert.Contains(result.Diagnostics, diagnostic =>
+            diagnostic.Code == CompilerDiagnosticCodes.InvalidSceneMetadata &&
+            diagnostic.Location == new SourceLocation(MainFile, line, 1));
+    }
+
+    [Theory]
+    [InlineData("* [Forbidden] -> END")]
+    [InlineData("-> END")]
+    [InlineData("::: skill-check athletics dc 1")]
+    [InlineData("~ set flag:hidden")]
+    public void Fragments_reject_disallowed_lines(string body)
+    {
+        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@fragment\n{body}"));
+        Assert.Contains(result.Diagnostics, diagnostic =>
+            diagnostic.Code == CompilerDiagnosticCodes.InvalidReusableDeclarationContent);
+    }
+
+    [Theory]
+    [InlineData("{if skill-check athletics dc 1}Text{/if}")]
+    [InlineData("{if skill-check athletics dc 1}\nText\n{/if}")]
+    public void Fragments_reject_skill_checks_inside_conditions(string body)
+    {
+        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@fragment\n{body}"));
+        Assert.NotEmpty(result.Errors);
+    }
+
+    [Fact]
+    public void Fragments_keep_tags_and_scene_context_without_becoming_scenes()
+    {
+        const string text = """
+            === start
+            @hub shared
+            -> END
+            === shared.reading
+            @fragment shared, city
+            {if scene:player:visits > 0}{player:first-name}{/if}
+            === empty
+            @fragment
+            """;
+        var syntax = TaleSyntaxParser.Parse(text);
+        Assert.Equal(TaleDeclarationKind.Fragment, syntax.Scenes[1].DeclarationKind);
+        Assert.Equal(["shared", "city"], syntax.Scenes[1].Tags);
+        var result = StoryCompiler.Compile(Story(text));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        Assert.Equal(["start"], result.Story!.Scenes.Select(scene => scene.Id.Value));
+        Assert.Equal(["start"], result.SourceMap!.Scenes.Keys.Select(scene => scene.Value));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.EmptyHub);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic =>
+            diagnostic.Code is CompilerDiagnosticCodes.DeadEndScene or CompilerDiagnosticCodes.UnreachableScene);
+    }
+
+    [Fact]
+    public void Effects_in_fragments_do_not_declare_flags_or_variables()
+    {
+        const string text = """
+            === start
+            -> END
+            === shared
+            @fragment
+            ~ set flag:hidden
+            ~ var:hidden = 1
+            """;
+        var syntax = TaleSyntaxParser.Parse(text);
+        var effects = new List<string>();
+        TaleDeclarations.Collect(MainFile, syntax, _ => { }, (effect, _) => effects.Add(effect));
+        Assert.Empty(effects);
+        var analysis = StoryAnalyzer.Analyze(Story(text));
+        Assert.DoesNotContain(new FlagId("hidden"), analysis.World!.Flags);
+        Assert.DoesNotContain(new VarId("hidden"), analysis.World.Variables.Keys);
+    }
+
+    [Fact]
+    public void Fragment_names_may_match_characters_without_scene_collisions()
+    {
+        var result = StoryCompiler.Compile(Story("=== start\n-> END\n=== guide\n@fragment\nHello.", SpeechYaml));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics,
+            diagnostic => diagnostic.Code == CompilerDiagnosticCodes.SceneCharacterIdCollision);
+    }
+
+    [Fact]
+    public void Escaping_fragment_at_the_start_of_a_line_keeps_it_as_prose()
+    {
+        var result = StoryCompiler.Compile(Story("=== start\n\\@fragment city\n-> END"));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var document = new TemplateRenderer().Render(CompilerTests.Templates(story.Scenes[0]),
+            GameState.CreateInitial(story.World, 1));
+        Assert.Equal("@fragment city", document.ToPlainText());
+    }
+
+    [Theory]
+    [InlineData("=== shared\n@fragment", "=== shared\n-> END")]
+    [InlineData("=== shared\n-> END", "=== shared\n@fragment")]
+    public void Scene_and_fragment_names_share_a_cross_file_namespace(string first, string second)
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = MinimalYaml,
+            ["a.tale"] = "=== start\n-> END\n" + first,
+            ["b.tale"] = second,
+        });
+        var duplicate = Assert.Single(StoryCompiler.Compile(source).Diagnostics,
+            diagnostic => diagnostic.Code == CompilerDiagnosticCodes.DuplicateScene);
+        Assert.Equal(new SourceLocation("b.tale", 1, 1), duplicate.Location);
+        Assert.Contains("first at a.tale:3:1", duplicate.Message);
+    }
+
+    [Theory]
+    [InlineData("-> shared.reading", 4)]
+    [InlineData("* [Go] -> shared.reading", 11)]
+    [InlineData("{if player visited shared.reading}Text{/if}\n-> END", 20)]
+    [InlineData("{shared.reading:player:visits}\n-> END", 2)]
+    [InlineData("{shared.reading:unknown}\n-> END", 2)]
+    public void Scene_references_to_fragments_report_the_wrong_kind(string body, int column)
+    {
+        var result = StoryCompiler.Compile(Story($"=== start\n{body}\n=== shared.reading\n@fragment"));
+        var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
+        Assert.Equal("'shared.reading' is a fragment, not a scene.", diagnostic.Message);
+        Assert.Equal(new SourceLocation(MainFile, 2, column), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Start_and_trigger_diverts_report_fragment_names_as_wrong_kind()
+    {
+        const string text = "=== start\n-> END\n=== shared.reading\n@fragment";
+        var startYaml = MinimalYaml.Replace("start: start", "start: shared.reading", StringComparison.Ordinal);
+        var start = StoryCompiler.Compile(Story(text, startYaml));
+        var startDiagnostic = Assert.Single(start.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
+        Assert.Equal("'shared.reading' is a fragment, not a scene.", startDiagnostic.Message);
+        Assert.Equal(new SourceLocation(StorySource.ManifestFileName, 1,
+            startYaml.IndexOf("shared.reading", StringComparison.Ordinal) + 1), startDiagnostic.Location);
+        var triggerYaml = MinimalYaml + """
+
+            triggers:
+              - id: enter
+                when: true
+                do:
+                  divert: shared.reading
+            """;
+        var trigger = StoryCompiler.Compile(Story(text, triggerYaml));
+        var triggerDiagnostic = Assert.Single(trigger.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
+        Assert.Equal("'shared.reading' is a fragment, not a scene.", triggerDiagnostic.Message);
+        var lines = triggerYaml.Split('\n');
+        var line = Array.FindIndex(lines, value => value.Contains("divert: shared.reading", StringComparison.Ordinal));
+        Assert.Equal(new SourceLocation(StorySource.ManifestFileName, line + 1,
+            lines[line].IndexOf("shared.reading", StringComparison.Ordinal) + 1), triggerDiagnostic.Location);
     }
 
     private static IReadOnlyList<string> CheckContract(
