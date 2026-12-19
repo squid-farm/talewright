@@ -345,7 +345,7 @@ internal sealed class ExpressionBinder
                 return new SceneVisitCountRef(scene);
 
             if (_symbols.Declarations.TryGetValue(scene, out var visitDeclaration) &&
-                visitDeclaration.Kind == TaleDeclarationKind.Fragment)
+                visitDeclaration.Kind != TaleDeclarationKind.Scene)
                 Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(ns), reference.Namespace.Start);
 
             if (_symbols.World.Characters.ContainsKey(new EntityId(ns)))
@@ -370,7 +370,7 @@ internal sealed class ExpressionBinder
         if (reference.Kind == ReferenceNamespace.Character &&
             !_symbols.World.Characters.ContainsKey(new EntityId(ns)) &&
             _symbols.Declarations.TryGetValue(new SceneId(ns), out var declaration) &&
-            declaration.Kind == TaleDeclarationKind.Fragment)
+            declaration.Kind != TaleDeclarationKind.Scene)
             Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(ns), reference.Namespace.Start);
 
         if (reference.Kind == ReferenceNamespace.Scene ||

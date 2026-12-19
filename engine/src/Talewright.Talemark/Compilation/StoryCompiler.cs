@@ -277,7 +277,7 @@ public static class StoryCompiler
         var scene = new SceneId(target);
         if (!symbols.Scenes.Contains(scene))
         {
-            var message = symbols.Declarations.TryGetValue(scene, out var declaration) && declaration.Kind == TaleDeclarationKind.Fragment
+            var message = symbols.Declarations.TryGetValue(scene, out var declaration) && declaration.Kind != TaleDeclarationKind.Scene
                 ? symbols.NotSceneMessage(target)
                 : $"Trigger '{raw.Id}' diverts to unknown scene '{target}'.";
             diagnostics.Error(CompilerDiagnosticCodes.UnknownScene, message, raw.DivertLocation ?? raw.Source);

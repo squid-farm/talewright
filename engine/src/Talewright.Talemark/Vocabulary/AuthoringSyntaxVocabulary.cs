@@ -162,6 +162,8 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.HubLimit, SceneVocabulary.HubLimit, "Positive maximum number of choices offered by this hub."),
             new(AuthoringTokenKind.Fragment, SceneVocabulary.Fragment,
                 "Declares a reusable read-only passage, with optional comma-separated tags."),
+            new(AuthoringTokenKind.Partial, SceneVocabulary.Partial,
+                "Declares a reusable passage that may apply effects, with optional comma-separated tags."),
             new(AuthoringTokenKind.End, SceneVocabulary.End, "Ends the story instead of diverting to another scene."),
             new(AuthoringTokenKind.SceneHeader, SceneVocabulary.SceneHeader, $"Declares a scene: {SceneVocabulary.SceneHeader} scene.id. Put scene metadata immediately after this header."),
             new(AuthoringTokenKind.Divert, SceneVocabulary.Divert, $"Diverts to a scene ID, or {SceneVocabulary.End} to finish the story. A scene-level divert enters its destination automatically; entry-check outcomes targeting a scene pause for Continue, while choice checks follow the selected outcome. Later lines do not run."),

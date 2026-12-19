@@ -35,10 +35,10 @@ internal static class StoryValidator
         if (manifest.Start.Length > 0 && !byId.ContainsKey(start))
         {
             if (declarations?.TryGetValue(start, out var declaration) == true &&
-                declaration.Kind == TaleDeclarationKind.Fragment)
+                declaration.Kind != TaleDeclarationKind.Scene)
             {
                 diagnostics.Error(CompilerDiagnosticCodes.UnknownScene,
-                    $"'{manifest.Start}' is a {SceneVocabulary.Fragment}, not a scene.", manifest.StartLocation);
+                    $"'{manifest.Start}' is a {SceneVocabulary.KindSpelling(declaration.Kind)}, not a scene.", manifest.StartLocation);
             }
             else
             {

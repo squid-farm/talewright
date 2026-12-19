@@ -190,11 +190,12 @@ internal static partial class TaleSyntaxParser
 
             if (_reusable is not null)
             {
+                var kind = SceneVocabulary.KindSpelling(_reusable.Kind);
                 foreach (var metadata in Lines.Where(line => line.Kind == TaleLineKind.Metadata &&
-                             line.MetadataKey != SceneMetadataKey.Fragment))
+                             line.MetadataKey is not (SceneMetadataKey.Fragment or SceneMetadataKey.Partial)))
                 {
                     diagnostics.Add(new(CompilerDiagnosticCodes.InvalidSceneMetadata,
-                        $"Only '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Fragment}' metadata is allowed on fragments.",
+                        $"Only '{SceneVocabulary.MetadataMarker}{kind}' metadata is allowed on {kind}s.",
                         metadata.Line, metadata.Indent));
                 }
             }

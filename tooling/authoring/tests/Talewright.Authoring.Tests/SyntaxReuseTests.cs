@@ -355,6 +355,28 @@ public sealed class SyntaxReuseTests
     }
 
     [Fact]
+    public void Current_file_switching_between_reusable_kinds_replaces_the_symbol()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: test, title: Test, start: start}
+                characters: {player: {first-name: Ada}}
+                """,
+            ["main.tale"] = "=== start\n-> shared\n=== shared\n@fragment\nText",
+        });
+        var workspace = new StoryWorkspace(source, CompilerOptions.Default);
+        var snapshot = StoryAnalyzer.Analyze(source);
+        var current = workspace.AnalyzeCurrentFile("main.tale",
+            "=== start\n-> shared\n=== shared\n@partial\n~ set flag:ready", snapshot, CancellationToken.None);
+
+        Assert.Contains(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Partial);
+        Assert.DoesNotContain(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Fragment);
+        Assert.Contains(current.Symbols, symbol => symbol.Name == "ready" && symbol.Kind == AuthoringSymbolKind.Flag);
+        Assert.Contains(current.Diagnostics, diagnostic => diagnostic.Message == "'shared' is a partial, not a scene.");
+    }
+
+    [Fact]
     public void Current_file_kind_change_removes_a_scene_even_when_another_file_duplicates_it()
     {
         var source = new StorySource(new Dictionary<string, string>
