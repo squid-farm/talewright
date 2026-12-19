@@ -76,6 +76,7 @@ public static class StoryCompiler
         }
 
         var scenes = new Dictionary<SceneId, SourceLocation>();
+        var declarationsByName = new Dictionary<SceneId, TaleDeclarationInfo>();
         var flags = manifest.World.Flags.ToHashSet();
         var variables = manifest.World.ExactVariables.ToDictionary();
         var textVariables = manifest.World.TextVariables.ToDictionary();
@@ -98,10 +99,20 @@ public static class StoryCompiler
             TaleDeclarations.Collect(path, syntax, declaration =>
             {
                 var (id, location) = (declaration.Id, declaration.Location);
-                analysis?.Scene(id, location);
-                if (!scenes.TryAdd(id, location))
+                analysis?.Declaration(declaration);
+                if (!declarationsByName.TryAdd(id, new(declaration.Syntax.DeclarationKind, location)))
                 {
-                    diagnostics.Error(CompilerDiagnosticCodes.DuplicateScene, $"Scene '{id}' is declared more than once (first at {scenes[id]}).", location);
+                    var first = declarationsByName[id];
+                    var label = first.Kind == TaleDeclarationKind.Scene &&
+                                declaration.Syntax.DeclarationKind == TaleDeclarationKind.Scene
+                        ? "Scene" : "Declaration";
+                    diagnostics.Error(CompilerDiagnosticCodes.DuplicateScene,
+                        $"{label} '{id}' is declared more than once (first at {first.Location}).", location);
+                }
+                else
+                {
+                    if (declaration.Syntax.DeclarationKind == TaleDeclarationKind.Scene)
+                        scenes.Add(id, location);
                 }
             }, DiscoverEffects, cancellationToken);
         }
@@ -146,6 +157,7 @@ public static class StoryCompiler
             VariableTypeOrigins = variableTypeOrigins,
             VariableDeclarations = analysis is null ? [] : declarations.ToArray(),
             Scenes = scenes.Keys.ToHashSet(),
+            Declarations = declarationsByName,
             Predicates = options.Predicates,
             Modifiers = options.Modifiers,
             StatGuidance = statGuidance,
@@ -167,7 +179,8 @@ public static class StoryCompiler
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // Discovery reported duplicates; keep the first so the rest still validates.
-                if (seen.Add(scene.Definition.Id))
+                if (scenes.TryGetValue(scene.Definition.Id, out var first) && first == scene.Location &&
+                    seen.Add(scene.Definition.Id))
                 {
                     parsed.Add(scene);
                     analysis?.Scenes.Add(new(scene.Definition, scene.HasExplicitPriority));
@@ -207,7 +220,8 @@ public static class StoryCompiler
             }
         }
 
-        var reachability = StoryValidator.Validate(manifest, parsed, diagnostics, cancellationToken, triggers, triggerSources);
+        var reachability = StoryValidator.Validate(manifest, parsed, diagnostics, cancellationToken, triggers, triggerSources,
+            declarationsByName);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (diagnostics.HasErrors)
@@ -263,8 +277,10 @@ public static class StoryCompiler
         var scene = new SceneId(target);
         if (!symbols.Scenes.Contains(scene))
         {
-            diagnostics.Error(CompilerDiagnosticCodes.UnknownScene,
-                $"Trigger '{raw.Id}' diverts to unknown scene '{target}'.", raw.DivertLocation ?? raw.Source);
+            var message = symbols.Declarations.TryGetValue(scene, out var declaration) && declaration.Kind == TaleDeclarationKind.Fragment
+                ? symbols.NotSceneMessage(target)
+                : $"Trigger '{raw.Id}' diverts to unknown scene '{target}'.";
+            diagnostics.Error(CompilerDiagnosticCodes.UnknownScene, message, raw.DivertLocation ?? raw.Source);
             return null;
         }
 

@@ -20,7 +20,7 @@ public sealed record SourceRange(SourceLocation Start, SourceLocation End);
 /// Kinds of authoring names. <see cref="Tag"/> and <see cref="Trigger"/> identify authored names that appear only in
 /// <see cref="StoryAnalysis.Names"/>, not in <see cref="StoryAnalysis.Symbols"/>.
 /// </summary>
-public enum AuthoringSymbolKind { Scene, Character, Stat, Item, Faction, Flag, Variable, Predicate, Modifier, Ruleset, Story, Directive, Image, Tag, Trigger }
+public enum AuthoringSymbolKind { Scene, Character, Stat, Item, Faction, Flag, Variable, Predicate, Modifier, Ruleset, Story, Directive, Image, Tag, Trigger, Fragment }
 
 /// <summary>A declaration, including unresolved declarations retained during incomplete edits.</summary>
 public sealed record AuthoringSymbol(string Name, AuthoringSymbolKind Kind, string Type, SourceRange? Declaration);
@@ -152,8 +152,9 @@ public sealed class StoryAnalysis
         CharacterSheet = currentFileAnalysis ? null : collector.CharacterSheet;
         Substitutions = Array.AsReadOnly(collector.Substitutions.ToArray());
         var scenes = Array.AsReadOnly(collector.Scenes.ToArray());
+        var validScenes = collector.SymbolContext?.Scenes;
         _scenes = currentFileAnalysis && snapshot is not null
-            ? new(() => OverlayScenes(snapshot, currentFile!, scenes))
+            ? new(() => OverlayScenes(snapshot, currentFile!, scenes, validScenes))
             : new(() => scenes);
         SymbolContext = collector.SymbolContext;
         ItemVariables = SymbolContext is { } symbolContext
@@ -230,7 +231,7 @@ public sealed class StoryAnalysis
     // Scene definitions carry no source file, so a snapshot scene belongs to the edited file only when the
     // snapshot declares it there and nowhere else.
     private static IReadOnlyList<AuthoredScene> OverlayScenes(StoryAnalysis snapshot, string file,
-        IReadOnlyList<AuthoredScene> currentScenes)
+        IReadOnlyList<AuthoredScene> currentScenes, IReadOnlySet<SceneId>? validScenes)
     {
         var replaced = snapshot.Symbols
             .Where(symbol => symbol.Kind == AuthoringSymbolKind.Scene && symbol.Declaration?.Start.File == file &&
@@ -238,8 +239,9 @@ public sealed class StoryAnalysis
             .Select(symbol => symbol.Name)
             .ToHashSet(StringComparer.Ordinal);
         return Array.AsReadOnly(snapshot.Scenes
-            .Where(scene => !replaced.Contains(scene.Definition.Id.Value))
-            .Concat(currentScenes)
+            .Where(scene => !replaced.Contains(scene.Definition.Id.Value) &&
+                (validScenes is null || validScenes.Contains(scene.Definition.Id)))
+            .Concat(currentScenes.Where(scene => validScenes is null || validScenes.Contains(scene.Definition.Id)))
             .ToArray());
     }
 
@@ -318,7 +320,7 @@ public static class StoryAnalyzer
             var discoveredNumbers = new Dictionary<VarId, ExactNumber>();
             var localFlags = new HashSet<FlagId>();
             var localVariables = new HashSet<VarId>();
-            var currentScenes = new HashSet<SceneId>();
+            var currentDeclarations = new List<TaleDeclaration>();
             void DiscoverEffects(string text, SourceLocation location) =>
                 ExpressionParser.CollectDeclarations(text, localFlags, discoveredNumbers,
                     declaration: (name, flag, _) =>
@@ -331,8 +333,8 @@ public static class StoryAnalyzer
 
             TaleDeclarations.Collect(file, syntax, declaration =>
             {
-                currentScenes.Add(declaration.Id);
-                collector.Scene(declaration.Id, declaration.Location);
+                currentDeclarations.Add(declaration);
+                collector.Declaration(declaration);
             }, DiscoverEffects, cancellationToken);
             collector.SkillCheckOutcomeSites(file, syntax);
 
@@ -341,12 +343,30 @@ public static class StoryAnalyzer
                 .Concat(declarations).ToArray();
             var previousFileSymbols = previousSymbols
                 .Where(symbol => symbol.Declaration?.Start.File == file).ToArray();
+            var storyDeclarations = new Dictionary<SceneId, TaleDeclarationInfo>();
+            var allDeclarations = previousSymbols
+                .Where(symbol => symbol.Declaration is not null && symbol.Declaration.Start.File != file &&
+                    symbol.Kind is AuthoringSymbolKind.Scene or AuthoringSymbolKind.Fragment)
+                .Select(symbol => (Id: new SceneId(symbol.Name),
+                    Kind: symbol.Kind == AuthoringSymbolKind.Scene ? TaleDeclarationKind.Scene : TaleDeclarationKind.Fragment,
+                    Location: symbol.Declaration!.Start))
+                .Concat(currentDeclarations.Select(declaration =>
+                    (Id: declaration.Id, Kind: declaration.Syntax.DeclarationKind, Location: declaration.Location)))
+                .OrderBy(declaration => declaration.Location.File, StringComparer.Ordinal)
+                .ThenBy(declaration => declaration.Location.Line)
+                .ThenBy(declaration => declaration.Location.Column);
+            foreach (var declaration in allDeclarations)
+                storyDeclarations.TryAdd(declaration.Id, new(declaration.Kind, declaration.Location));
+
+            var currentIdentities = currentDeclarations.Select(declaration =>
+                (declaration.Id.Value, declaration.Syntax.DeclarationKind)).ToHashSet();
             var unchangedDeclarations = context is not null &&
                 !previousFileSymbols.Any(symbol => symbol.Kind is AuthoringSymbolKind.Flag or AuthoringSymbolKind.Variable) &&
                 localFlags.Count == 0 && localVariables.Count == 0 &&
-                currentScenes.SetEquals(previousFileSymbols
-                    .Where(symbol => symbol.Kind == AuthoringSymbolKind.Scene)
-                    .Select(symbol => new SceneId(symbol.Name)));
+                currentIdentities.SetEquals(previousFileSymbols
+                    .Where(symbol => symbol.Kind is AuthoringSymbolKind.Scene or AuthoringSymbolKind.Fragment)
+                    .Select(symbol => (symbol.Name, symbol.Kind == AuthoringSymbolKind.Scene
+                        ? TaleDeclarationKind.Scene : TaleDeclarationKind.Fragment)));
 
             WorldDefinition world;
             IReadOnlySet<FlagId> flags;
@@ -370,11 +390,11 @@ public static class StoryAnalyzer
                 var numbers = previousWorld.ExactVariables.ToDictionary();
                 var textVariables = previousWorld.TextVariables.ToDictionary();
                 var mutableUnresolved = context?.UnresolvedVariables.ToHashSet() ?? [];
-                var mutableScenes = context?.Scenes.ToHashSet() ?? [];
+                var mutableScenes = storyDeclarations.Where(pair => pair.Value.Kind == TaleDeclarationKind.Scene)
+                    .Select(pair => pair.Key).ToHashSet();
                 RemovePreviousFileSymbols(file, previousFileSymbols, snapshot, mutableFlags, numbers,
-                    textVariables, mutableUnresolved, mutableScenes);
+                    textVariables, mutableUnresolved, null);
                 mutableFlags.UnionWith(localFlags);
-                mutableScenes.UnionWith(currentScenes);
                 var resolveDeclarations = declarations.AsEnumerable();
                 var mutableItemVariables = context?.ItemVariables.Where(textVariables.ContainsKey).ToHashSet() ?? [];
                 if (context is not null)
@@ -432,6 +452,7 @@ public static class StoryAnalyzer
                 VariableDeclarations = variableDeclarations,
                 VariableTypeOrigins = unchangedDeclarations ? context!.VariableTypeOrigins : new Dictionary<VarId, SourceLocation?>(),
                 Scenes = scenes,
+                Declarations = storyDeclarations,
                 Predicates = context?.Predicates ?? options.Predicates,
                 Modifiers = context?.Modifiers ?? options.Modifiers,
                 StatGuidance = context?.StatGuidance,
@@ -510,6 +531,9 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     {
         foreach (var scene in syntax.Scenes)
         {
+            if (scene.DeclarationKind != TaleDeclarationKind.Scene)
+                continue;
+
             var inEntryCheck = false;
             var hasSuccess = false;
             var hasFailure = false;
@@ -968,15 +992,20 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
             new YamlScalarSource(file, text, node, lineStarts));
     }
 
-    internal void Scene(SceneId id, SourceLocation location)
+    internal void Declaration(TaleDeclaration declaration)
     {
+        var id = declaration.Id;
+        var location = declaration.Location;
         if (!_lines.TryGetValue(location.File, out var lines))
             _lines.Add(location.File, lines = source.Files[location.File].ReplaceLineEndings("\n").Split('\n'));
         var line = lines[location.Line - 1];
         var start = line.IndexOf(SceneVocabulary.SceneHeader, StringComparison.Ordinal)
             + SceneVocabulary.SceneHeader.Length;
         while (start < line.Length && char.IsWhiteSpace(line[start])) start++;
-        Symbols.Add(new(id.Value, AuthoringSymbolKind.Scene, ManifestVocabulary.SymbolScene,
+        var kind = declaration.Syntax.DeclarationKind == TaleDeclarationKind.Scene
+            ? AuthoringSymbolKind.Scene : AuthoringSymbolKind.Fragment;
+        var type = kind == AuthoringSymbolKind.Scene ? ManifestVocabulary.SymbolScene : SceneVocabulary.Fragment;
+        Symbols.Add(new(id.Value, kind, type,
             Range(location with { Column = start + 1 }, id.Value)));
     }
 
@@ -1205,7 +1234,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
             cancellationToken.ThrowIfCancellationRequested();
             var fileSyntax = syntax(file, text, 1, cancellationToken);
             ClassificationSources.Add((file, fileSyntax));
-            TaleDeclarations.Collect(file, fileSyntax, declaration => Scene(declaration.Id, declaration.Location),
+            TaleDeclarations.Collect(file, fileSyntax, Declaration,
                 null, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var diagnostics = new DiagnosticBag();

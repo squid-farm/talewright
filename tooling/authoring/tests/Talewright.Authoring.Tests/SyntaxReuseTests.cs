@@ -311,6 +311,70 @@ public sealed class SyntaxReuseTests
     }
 
     [Fact]
+    public void Current_file_kind_changes_replace_scene_and_fragment_symbols()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: test, title: Test, start: start}
+                characters: {player: {first-name: Ada}}
+                """,
+            ["main.tale"] = "=== start\n-> shared\n=== shared\n-> END",
+        });
+        var workspace = new StoryWorkspace(source, CompilerOptions.Default);
+        var snapshot = StoryAnalyzer.Analyze(source);
+        var current = workspace.AnalyzeCurrentFile("main.tale",
+            "=== start\n-> shared\n=== shared\n@fragment\nText", snapshot, CancellationToken.None);
+
+        Assert.Contains(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Fragment);
+        Assert.DoesNotContain(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Scene);
+        Assert.DoesNotContain(current.Scenes, scene => scene.Definition.Id.Value == "shared");
+        Assert.Contains(current.Diagnostics, diagnostic => diagnostic.Message == "'shared' is a fragment, not a scene.");
+    }
+
+    [Fact]
+    public void Current_file_converting_a_fragment_to_a_scene_drops_the_old_kind()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: test, title: Test, start: start}
+                characters: {player: {first-name: Ada}}
+                """,
+            ["main.tale"] = "=== start\n-> END\n=== shared\n@fragment\nText",
+        });
+        var workspace = new StoryWorkspace(source, CompilerOptions.Default);
+        var snapshot = StoryAnalyzer.Analyze(source);
+        var current = workspace.AnalyzeCurrentFile("main.tale",
+            "=== start\n-> shared\n=== shared\n-> END", snapshot, CancellationToken.None);
+
+        Assert.Contains(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Scene);
+        Assert.DoesNotContain(current.Symbols, symbol => symbol.Name == "shared" && symbol.Kind == AuthoringSymbolKind.Fragment);
+        Assert.Contains(current.Scenes, scene => scene.Definition.Id.Value == "shared");
+        Assert.DoesNotContain(current.Diagnostics, diagnostic => diagnostic.Code == "TW2002");
+    }
+
+    [Fact]
+    public void Current_file_kind_change_removes_a_scene_even_when_another_file_duplicates_it()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: test, title: Test, start: start}
+                characters: {player: {first-name: Ada}}
+                """,
+            ["a.tale"] = "=== start\n-> END\n=== shared\nFirst scene.\n-> END",
+            ["b.tale"] = "=== shared\nSecond scene.\n-> END",
+        });
+        var workspace = new StoryWorkspace(source, CompilerOptions.Default);
+        var snapshot = StoryAnalyzer.Analyze(source);
+        var current = workspace.AnalyzeCurrentFile("a.tale",
+            "=== start\n-> END\n=== shared\n@fragment\nText", snapshot, CancellationToken.None);
+
+        Assert.DoesNotContain(current.Scenes, scene => scene.Definition.Id.Value == "shared");
+    }
+
+    [Fact]
     public void Current_file_item_diagnostic_does_not_report_a_stale_first_assignment()
     {
         var source = new StorySource(new Dictionary<string, string>

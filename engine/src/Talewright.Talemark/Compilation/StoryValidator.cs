@@ -4,6 +4,7 @@ using Talewright.Rules.Storylets;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Model;
 using Talewright.Talemark.Parsing;
+using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Compilation;
 
@@ -18,7 +19,8 @@ internal static class StoryValidator
     /// <summary>Returns the reachability TW3009 used, or null when the story has errors.</summary>
     public static StoryReachability? Validate(StoryManifest manifest, IReadOnlyList<ParsedScene> scenes, DiagnosticBag diagnostics,
         CancellationToken cancellationToken, IReadOnlyList<TriggerDefinition>? triggers = null,
-        IReadOnlyDictionary<string, SourceLocation>? triggerSources = null)
+        IReadOnlyDictionary<string, SourceLocation>? triggerSources = null,
+        IReadOnlyDictionary<SceneId, TaleDeclarationInfo>? declarations = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var checkpoint = cancellationToken.CanBeCanceled ? new CancellationCheckpoint(cancellationToken) : null;
@@ -32,7 +34,16 @@ internal static class StoryValidator
         var start = new SceneId(manifest.Start);
         if (manifest.Start.Length > 0 && !byId.ContainsKey(start))
         {
-            diagnostics.Error(CompilerDiagnosticCodes.MissingStartScene, $"Start scene '{manifest.Start}' does not exist.", manifest.StartLocation);
+            if (declarations?.TryGetValue(start, out var declaration) == true &&
+                declaration.Kind == TaleDeclarationKind.Fragment)
+            {
+                diagnostics.Error(CompilerDiagnosticCodes.UnknownScene,
+                    $"'{manifest.Start}' is a {SceneVocabulary.Fragment}, not a scene.", manifest.StartLocation);
+            }
+            else
+            {
+                diagnostics.Error(CompilerDiagnosticCodes.MissingStartScene, $"Start scene '{manifest.Start}' does not exist.", manifest.StartLocation);
+            }
         }
 
         var byTag = new Dictionary<string, HashSet<SceneId>>(StringComparer.Ordinal);

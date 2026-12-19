@@ -349,6 +349,7 @@ public static class TalemarkClassifier
                         ClassifyExpression(value, location);
                         break;
                     case SceneMetadataKey.Tags:
+                    case SceneMetadataKey.Fragment:
                         ClassifyTagList(value, location);
                         break;
                     case SceneMetadataKey.Hub:

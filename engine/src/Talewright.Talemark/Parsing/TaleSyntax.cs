@@ -212,9 +212,23 @@ internal readonly record struct TaleClause(TaleClauseKind Kind, int Start, int V
 
 internal sealed record TaleSyntaxDiagnostic(string Code, string Message, int Line, int Column);
 
+internal enum TaleDeclarationKind
+{
+    Scene,
+    Fragment,
+}
+
+/// <summary>Kind and optional tags of a reusable, non-scene declaration.</summary>
+internal sealed class TaleReusableDeclaration(TaleDeclarationKind kind, string[] tags)
+{
+    public TaleDeclarationKind Kind { get; } = kind;
+
+    public IReadOnlyList<string> Tags { get; } = tags;
+}
+
 /// <summary>
-/// A scene: its <c>===</c> header plus every following line up to the next header or end of file. Body lines are
-/// scene-relative so an unchanged scene keeps identical syntax when earlier text moves.
+/// A declaration: its <c>===</c> header plus every following line up to the next header or end of file. Body lines
+/// are relative to the header so unchanged syntax survives when earlier text moves.
 /// </summary>
 internal sealed class TaleSceneSyntax
 {
@@ -222,10 +236,12 @@ internal sealed class TaleSceneSyntax
     private readonly TaleClause[] _clauses;
 
     internal TaleSceneSyntax(int start, int line, int headerIndent, int headerIdColumn, int headerLength, string id,
-        TaleLineSyntax[] lines, TaleLinePart[] parts, TaleClause[] clauses, int lineCount, TaleSyntaxDiagnostic[] diagnostics)
+        TaleReusableDeclaration? reusable, TaleLineSyntax[] lines, TaleLinePart[] parts,
+        TaleClause[] clauses, int lineCount, TaleSyntaxDiagnostic[] diagnostics)
     {
         _parts = parts;
         _clauses = clauses;
+        Reusable = reusable;
         Start = start;
         Line = line;
         HeaderIndent = headerIndent;
@@ -253,6 +269,14 @@ internal sealed class TaleSceneSyntax
 
     /// <summary>Header text after <c>===</c>, trimmed; may be invalid.</summary>
     public string Id { get; }
+
+    /// <summary>Reusable-declaration metadata, or null for an ordinary scene.</summary>
+    public TaleReusableDeclaration? Reusable { get; }
+
+    public TaleDeclarationKind DeclarationKind => Reusable?.Kind ?? TaleDeclarationKind.Scene;
+
+    /// <summary>Tags declared on a reusable declaration; scene tags are bound separately.</summary>
+    public IReadOnlyList<string> Tags => Reusable?.Tags ?? [];
 
     /// <summary>Body lines after the header.</summary>
     public IReadOnlyList<TaleLineSyntax> Lines { get; }

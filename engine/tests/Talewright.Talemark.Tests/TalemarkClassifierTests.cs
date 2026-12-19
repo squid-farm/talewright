@@ -8,6 +8,19 @@ namespace Talewright.Talemark.Tests;
 public sealed class TalemarkClassifierTests
 {
     [Fact]
+    public void Fragment_metadata_classifies_the_marker_and_each_tag()
+    {
+        const string tale = "=== shared\n@fragment prose, city\nText";
+        var tokens = TalemarkClassifier.Classify("main.tale", tale);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "fragment" &&
+            token.Kind == TalemarkClassificationKind.Keyword);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "prose" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "city" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+    }
+
+    [Fact]
     public void One_many_argument_substitutions_are_classified_in_talemark_two()
     {
         const string tale = """

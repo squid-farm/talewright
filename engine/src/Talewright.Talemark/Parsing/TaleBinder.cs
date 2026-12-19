@@ -170,12 +170,15 @@ internal sealed partial class TaleBinder
 
         if (_scene.HasBlankLines)
             PruneBlankLines(_scene.Steps);
-        _scenes.Add(new ParsedScene(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location)
+        if (_sceneSyntax!.DeclarationKind == TaleDeclarationKind.Scene)
         {
-            EndLine = _sceneSyntax!.Line + _sceneSyntax.LineCount,
-            HasExplicitPriority = _scene.HasExplicitPriority,
-            DroppedMalformedChoice = _scene.DroppedMalformedChoice,
-        });
+            _scenes.Add(new ParsedScene(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location)
+            {
+                EndLine = _sceneSyntax.Line + _sceneSyntax.LineCount,
+                HasExplicitPriority = _scene.HasExplicitPriority,
+                DroppedMalformedChoice = _scene.DroppedMalformedChoice,
+            });
+        }
         _scene = null;
     }
 
@@ -188,6 +191,24 @@ internal sealed partial class TaleBinder
         // Attached lines are bound by their skill check.
         if (syntax.IsSuppressed || syntax.IsAttached)
             return;
+
+        if (IsFragment)
+        {
+            var prohibited = syntax.Kind switch
+            {
+                TaleLineKind.Choice => "choices",
+                TaleLineKind.Divert => "diverts",
+                TaleLineKind.SkillCheckBlock => "skill checks",
+                TaleLineKind.Effects => "effects",
+                _ => null,
+            };
+            if (prohibited is not null)
+            {
+                _diagnostics.Error(CompilerDiagnosticCodes.InvalidReusableDeclarationContent,
+                    $"A {SceneVocabulary.Fragment} cannot contain {prohibited}.", At(syntax.Indent));
+                return;
+            }
+        }
 
         if (syntax.Kind == TaleLineKind.Blank)
         {
@@ -375,6 +396,9 @@ internal sealed partial class TaleBinder
     {
         _symbols.Analysis?.Reference(Head(syntax), At(Part(syntax).HeadStart), AuthoringSymbolKind.Directive,
             SceneVocabulary.MetadataSpellings);
+        if (IsFragment)
+            return true;
+
         if (syntax.MetadataKey is not { } key)
         {
             if (Head(syntax) != SceneVocabulary.Clear)
@@ -468,8 +492,8 @@ internal sealed partial class TaleBinder
 
         var condition = ExpressionParser.ParseCondition(Value(syntax),
             At(syntax.Indent + 1 + SceneVocabulary.IfPrefix.Length), _symbols, _diagnostics,
-            At(Part(syntax).ValueStart), allowSkillChecks: true,
-            createSkillCheckIdentity: CreateSkillCheckIdentity, sceneOwner: _scene!.Id)
+            At(Part(syntax).ValueStart), allowSkillChecks: !IsFragment,
+            createSkillCheckIdentity: SkillCheckIdentityFactory, sceneOwner: SceneOwner)
             ?? new BoolLiteral(false);
         scene.Frames.Push(new Frame(condition, At(syntax.Indent)));
     }
@@ -493,8 +517,8 @@ internal sealed partial class TaleBinder
         }
 
         var inlines = InlineParser.Parse(scene.Paragraph, _symbols, _diagnostics,
-            cancellationToken: _cancellationToken, createSkillCheckIdentity: CreateSkillCheckIdentity,
-            sceneOwner: scene.Id);
+            cancellationToken: _cancellationToken, createSkillCheckIdentity: SkillCheckIdentityFactory,
+            sceneOwner: SceneOwner);
         if (inlines.Count > 0)
         {
             var start = scene.Paragraph.Locate(0);
@@ -606,8 +630,8 @@ internal sealed partial class TaleBinder
 
         speech.Paragraphs.Add(InlineParser.Parse(speech.Paragraph, _symbols,
             speech.KnownSpeaker ? _diagnostics : new DiagnosticBag(),
-            cancellationToken: _cancellationToken, createSkillCheckIdentity: CreateSkillCheckIdentity,
-            sceneOwner: _scene!.Id));
+            cancellationToken: _cancellationToken, createSkillCheckIdentity: SkillCheckIdentityFactory,
+            sceneOwner: SceneOwner));
         speech.Paragraph = new SourceText();
     }
 
@@ -639,7 +663,7 @@ internal sealed partial class TaleBinder
 
         if (!_symbols.Scenes.Contains(new SceneId(id)))
         {
-            _diagnostics.Error(CompilerDiagnosticCodes.UnknownScene, $"Unknown scene '{id}'.", location);
+            _diagnostics.Error(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(id), location);
             return null;
         }
 
@@ -1056,6 +1080,13 @@ internal sealed partial class TaleBinder
     private bool IsCharacterWord((int Start, int End) word) =>
         _symbols.World.Characters.ContainsKey(
             new EntityId(_text[(_lineStart + word.Start)..(_lineStart + word.End)]));
+
+    private bool IsFragment => _sceneSyntax?.DeclarationKind == TaleDeclarationKind.Fragment;
+
+    private SceneId? SceneOwner => IsFragment ? null : _scene?.Id;
+
+    private Func<EntityId, StatId, SkillCheckIdentity>? SkillCheckIdentityFactory =>
+        IsFragment ? null : CreateSkillCheckIdentity;
 
     private SkillCheckIdentity CreateSkillCheckIdentity(EntityId actor, StatId skill)
     {

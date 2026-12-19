@@ -171,6 +171,15 @@ internal static partial class TaleSyntaxParser
             value = value.Trim();
             switch (key)
             {
+                case SceneMetadataKey.Fragment:
+                    if (_reusable is not null)
+                    {
+                        Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
+                            $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Fragment}' declaration marker.");
+                        return line with { IsInvalid = true };
+                    }
+                    _reusable = new(TaleDeclarationKind.Fragment, ReadTags(value.ToString()));
+                    goto case SceneMetadataKey.Tags;
                 case SceneMetadataKey.Tags:
                 {
                     var tagText = value.ToString();
