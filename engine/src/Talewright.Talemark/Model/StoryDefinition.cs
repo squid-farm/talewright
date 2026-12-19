@@ -240,8 +240,6 @@ public sealed class ChoiceDefinition
 
     /// <summary>Authored label, or null for a textless choice. An explicitly empty label remains empty.</summary>
     public required IReadOnlyList<TemplateInline>? Label { get; init; }
-    internal SourceLocation? LabelLocation { get; init; }
-    internal bool HasFragmentUse { get; init; }
     public Expr? Requires { get; init; }
     public ShownDefinition? Shown { get; init; }
     public IReadOnlyList<Effect> Effects { get; init; } = [];

@@ -149,6 +149,25 @@ public sealed class FragmentInsertionTests
     }
 
     [Fact]
+    public void Decorative_only_choice_label_from_fragment_reports_at_the_use()
+    {
+        var result = Compile(new Dictionary<string, string>
+        {
+            ["main.tale"] = """
+                === start
+                * [{fragment ornament}] -> END
+                === ornament
+                @fragment
+                {image("ornament.png")#decorative}
+                """,
+        }, ["images/ornament.png"]);
+
+        var diagnostic = Assert.Single(result.Errors,
+            item => item.Code == CompilerDiagnosticCodes.MissingAccessibleChoiceLabel);
+        Assert.Equal(new SourceLocation("main.tale", 2, 4), diagnostic.Location);
+    }
+
+    [Fact]
     public void Fragment_uses_expand_inside_styled_and_conditional_text()
     {
         var result = Compile(new Dictionary<string, string>

@@ -815,8 +815,6 @@ internal sealed partial class TaleBinder
             Effects = effects,
             Check = check,
             Divert = divert,
-            LabelLocation = labelLocation ?? start,
-            HasFragmentUse = hasFragmentUse,
         }));
     }
 

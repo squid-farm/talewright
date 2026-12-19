@@ -472,7 +472,7 @@ public static class StoryAnalyzer
                 .ToArray();
             collector.Fragments.AddRange(allFragments);
             parsedScenes = FragmentExpander.Expand(parsedScenes, allFragments, diagnostics, cancellationToken,
-                validateWholeStory: false).ToList();
+                validateWholeStory: false);
             foreach (var scene in parsedScenes)
             {
                 cancellationToken.ThrowIfCancellationRequested();

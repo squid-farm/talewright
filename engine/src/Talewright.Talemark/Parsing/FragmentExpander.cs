@@ -11,7 +11,7 @@ internal static class FragmentExpander
 {
     private const int MaximumDepth = 64;
 
-    internal static IReadOnlyList<ParsedScene> Expand(IReadOnlyList<ParsedScene> scenes,
+    internal static List<ParsedScene> Expand(List<ParsedScene> scenes,
         IReadOnlyList<ParsedFragment> fragments, DiagnosticBag diagnostics, CancellationToken cancellationToken,
         bool validateWholeStory)
     {
@@ -160,12 +160,12 @@ internal static class FragmentExpander
             var choice = step.Choice;
             var label = ExpandInlines(choice.Label, owner, path, depth, allowImages: true,
                 allowFormattedOutput: true);
-            if (validateWholeStory && choice.HasFragmentUse && label is not null && ContainsDecorativeMedia(label) &&
-                IsCertainlyNameless(label))
+            if (validateWholeStory && label is not null && ContainsDecorativeMedia(label) &&
+                IsCertainlyNameless(label) && FindFragmentUse(choice.Label) is { } fragmentUse)
             {
                 diagnostics.Error(CompilerDiagnosticCodes.MissingAccessibleChoiceLabel,
                     "A choice label with only decorative images has no accessible name. Add label text or use a descriptive image.",
-                    choice.LabelLocation ?? step.Source.Start);
+                    fragmentUse.Range.Start);
             }
 
             var shown = choice.Shown is null ? null : choice.Shown with
@@ -179,13 +179,11 @@ internal static class FragmentExpander
                 {
                     Key = choice.Key,
                     Label = label,
-                    LabelLocation = choice.LabelLocation,
                     Requires = choice.Requires is null ? null : RewriteExpression(choice.Requires, owner),
                     Shown = shown,
                     Effects = choice.Effects,
                     Check = choice.Check,
                     Divert = choice.Divert,
-                    HasFragmentUse = false,
                 },
             };
         }
@@ -346,6 +344,29 @@ internal static class FragmentExpander
         }
 
         return false;
+    }
+
+    private static FragmentUseTemplate? FindFragmentUse(IReadOnlyList<TemplateInline>? inlines)
+    {
+        if (inlines is null)
+            return null;
+
+        foreach (var inline in inlines)
+        {
+            var use = inline switch
+            {
+                FragmentUseTemplate fragmentUse => fragmentUse,
+                StyledTemplate styled => FindFragmentUse(styled.Children),
+                ConditionalInlineTemplate conditional =>
+                    FindFragmentUse(conditional.Then) ?? FindFragmentUse(conditional.Else),
+                MediaTemplate media => FindFragmentUse(media.AltTemplate),
+                _ => null,
+            };
+            if (use is not null)
+                return use;
+        }
+
+        return null;
     }
 
     private static IEnumerable<FragmentUseTemplate> EnumerateUses(SceneDefinition scene)
