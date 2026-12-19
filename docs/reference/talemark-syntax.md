@@ -412,7 +412,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | Element                                            | Meaning                                                                                        |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `=== id`                                           | Starts a scene. IDs use the shared identifier rules; dots may group words, as in `camp.arrival`. |
-| `@fragment [a, b]`                                | Declares a reusable, read-only passage instead of a scene. Optional tags use the same comma-separated form as `@tags`; fragments do not provide hub offers. Fragments cannot contain effects, choices, diverts or skill checks. Insertion is not yet supported. |
+| `@fragment [a, b]`                                | Declares a reusable, read-only passage instead of a scene. Optional tags use the same comma-separated form as `@tags`; fragments do not provide hub offers. Fragments cannot contain effects, choices, diverts or skill checks. Insert one with `{fragment id}` in reader text. |
 | `@title text`                                      | Scene heading; fallback text for hub choices without `@choice-label`.                           |
 | `@choice-label text`                               | Reader text for hub choices and bare `* -> scene` choices targeting this scene. Does not add a heading; otherwise hub choices fall back to `@title`, then the scene ID, and bare choices show **Continue**. |
 | `@continues`                                       | Add this scene's text to the previous passage, without a heading or section break.              |
@@ -427,6 +427,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | `@hub-limit N`                                    | Cap generated hub choices at positive integer N; written choices do not count toward the limit. Requires `@hub`. |
 | blank-line separated text                          | Paragraphs (bold and italic formatting).                                                       |
 | `> who: text`                                      | Speaker line; `who` must be a character id.                                                    |
+| `{fragment id}`                                    | Insert an empty or single-paragraph fragment into reader text. Nested and repeated uses are allowed; nesting is limited to 64 fragments. |
 | `{image("path", "alt text")}`                      | Image media in any narrative-template context; alt text is optional. Append `#decorative` only when the image is purely decorative and has no descriptive alt text. |
 | `~ effect`                                         | Effect batch applied when this line is reached.                                               |
 | `* [label] (requires expr[, shown ["reader text"]]) { effects } -> target` | Choice. `(requires…)` and `{effects}` are optional. Hidden when `requires` is false unless `shown` is present; its optional reader text replaces the label while unavailable. A skill-check expression may include `, hidden` before the optional `shown` suffix. |
@@ -448,8 +449,12 @@ A passer-by tips their hat.
 ```
 
 Fragment and scene IDs share one namespace. A fragment may be empty and cannot have other metadata. Its
-read-only text may use substitutions and conditions, including `scene:player:visits`; insertion into a
-containing scene is planned in [#918](https://github.com/squid-farm/talewright/issues/918).
+read-only text may use substitutions and conditions, including `scene:player:visits`. Insert it in any
+reader-text slot with `{fragment id}`; the text is expanded at compile time in the containing scene,
+so `scene:player:visits` uses that scene. A fragment used inside image alt text must not introduce
+images or formatting. Plain-text expression slots do not support fragment insertion. Cycles are
+errors even in unused fragments, and nesting beyond 64 is an error; a fragment with no valid
+reference anywhere in the story receives an unused warning.
 To write literal prose beginning with `@fragment`, escape the marker as `\@fragment`.
 
 **Branching conversations.** Mark reply scenes with `@continues` to keep a branching exchange together.

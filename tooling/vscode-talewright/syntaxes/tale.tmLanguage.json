@@ -74,6 +74,22 @@
       "patterns": [
         {"match": "\\\\[{}*_]", "name": "constant.character.escape.tale"},
         {"include": "#string"},
+        {
+          "begin": "(\\{)(\\s*)(fragment)(?=\\s|\\}|$)",
+          "beginCaptures": {
+            "1": {"name": "punctuation.section.template.begin.tale"},
+            "3": {"name": "keyword.control.fragment.tale"}
+          },
+          "end": "(\\})|(?=$)",
+          "endCaptures": {"1": {"name": "punctuation.section.template.end.tale"}},
+          "name": "meta.template.tale",
+          "patterns": [
+            {
+              "match": "(\\s+)([A-Za-z_][A-Za-z0-9_.-]*)",
+              "captures": {"2": {"name": "entity.name.section.target.tale"}}
+            }
+          ]
+        },
         {"include": "#template"},
         {
           "match": "\\b([A-Za-z_][A-Za-z0-9_.-]*)(:)(inventory)(:)(var)(:)([A-Za-z_][A-Za-z0-9_.-]*)(:)([A-Za-z_][A-Za-z0-9_.-]*)\\b",

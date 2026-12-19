@@ -89,6 +89,7 @@ public sealed class StoryAnalysis
         ItemVariables = original.ItemVariables;
         StaticallyKnownItemVariables = original.StaticallyKnownItemVariables;
         _statDiagnosticGuidance = original._statDiagnosticGuidance;
+        Fragments = original.Fragments;
         _currentFile = original._currentFile;
         _currentFileSymbols = original._currentFileSymbols;
         _symbolsByIdentity = original._symbolsByIdentity;
@@ -166,6 +167,7 @@ public sealed class StoryAnalysis
                 .ToFrozenDictionary(pair => pair.Key.Value, pair => pair.Value.Value, StringComparer.Ordinal)
             : new Dictionary<string, string>(StringComparer.Ordinal).ToFrozenDictionary(StringComparer.Ordinal);
         _statDiagnosticGuidance = collector.SymbolContext?.StatGuidance;
+        Fragments = Array.AsReadOnly(collector.Fragments.ToArray());
         BaseRulesetStats = collector.BaseRulesetStats.ToFrozenSet(StringComparer.Ordinal);
         Diagnostics = Array.AsReadOnly(diagnostics.ToArray());
     }
@@ -178,6 +180,7 @@ public sealed class StoryAnalysis
     private readonly IReadOnlyList<AuthoringSymbol> _currentFileSymbols;
     private readonly Lazy<Dictionary<(AuthoringSymbolKind Kind, string Name), AuthoringSymbol[]>> _symbolsByIdentity;
     private readonly StatDiagnosticGuidance? _statDiagnosticGuidance;
+    internal IReadOnlyList<ParsedFragment> Fragments { get; }
 
     public StorySource Source { get; }
     public int TalemarkVersion { get; }
@@ -458,7 +461,18 @@ public static class StoryAnalyzer
                 StatGuidance = context?.StatGuidance,
             };
             collector.SymbolContext = currentSymbols;
-            var parsedScenes = TaleBinder.Parse(file, syntax, currentSymbols, diagnostics, cancellationToken);
+            var currentFragments = new List<ParsedFragment>();
+            var parsedScenes = TaleBinder.Parse(file, syntax, currentSymbols, diagnostics, cancellationToken,
+                currentFragments.Add);
+            var allFragments = (snapshot?.Fragments ?? [])
+                .Where(fragment => fragment.Location.File != file)
+                .Concat(currentFragments)
+                .Where(fragment => storyDeclarations.TryGetValue(fragment.Definition.Id, out var declaration) &&
+                    declaration.Kind == TaleDeclarationKind.Fragment && declaration.Location == fragment.Location)
+                .ToArray();
+            collector.Fragments.AddRange(allFragments);
+            parsedScenes = FragmentExpander.Expand(parsedScenes, allFragments, diagnostics, cancellationToken,
+                validateWholeStory: false).ToList();
             foreach (var scene in parsedScenes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -521,6 +535,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     internal CharacterSheetVisibility? CharacterSheet { get; set; }
     internal List<AuthoredSubstitution> Substitutions { get; } = [];
     internal List<AuthoredScene> Scenes { get; } = [];
+    internal List<ParsedFragment> Fragments { get; } = [];
     internal List<Diagnostic> RecoveryImageDiagnostics { get; } = [];
     internal StorySymbols? SymbolContext { get; set; }
     internal int TalemarkVersion { get; set; } = 2;

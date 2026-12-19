@@ -19,6 +19,8 @@ internal sealed record ParsedScene(SceneDefinition Definition, SourceLocation Lo
     public bool DroppedMalformedChoice { get; init; }
 }
 
+internal sealed record ParsedFragment(SceneDefinition Definition, SourceLocation Location, SourceRange NameRange);
+
 /// <summary>
 /// Binds a file's <see cref="TaleFileSyntax"/> against story-wide <see cref="StorySymbols"/>, producing scenes and
 /// steps. Syntax has already classified every line; prose lines are grouped into paragraphs by blank lines and
@@ -53,6 +55,7 @@ internal sealed partial class TaleBinder
     private readonly CancellationToken _cancellationToken;
     private int _linesSinceCancellationCheck;
     private readonly List<ParsedScene> _scenes = [];
+    private readonly Action<ParsedFragment>? _fragment;
     private readonly Dictionary<(SceneId Scene, EntityId Actor, StatId Skill), int> _checkOccurrences = [];
     private SceneBuilder? _scene;
     private TaleSceneSyntax? _sceneSyntax;
@@ -63,7 +66,7 @@ internal sealed partial class TaleBinder
     private int _lineLength;
 
     private TaleBinder(string file, TaleFileSyntax syntax, StorySymbols symbols, DiagnosticBag diagnostics,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<ParsedFragment>? fragment)
     {
         _file = file;
         _syntax = syntax;
@@ -71,12 +74,14 @@ internal sealed partial class TaleBinder
         _symbols = symbols;
         _diagnostics = diagnostics;
         _cancellationToken = cancellationToken;
+        _fragment = fragment;
     }
 
     public static List<ParsedScene> Parse(string file, TaleFileSyntax syntax, StorySymbols symbols,
-        DiagnosticBag diagnostics, CancellationToken cancellationToken = default)
+        DiagnosticBag diagnostics, CancellationToken cancellationToken = default,
+        Action<ParsedFragment>? fragment = null)
     {
-        var parser = new TaleBinder(file, syntax, symbols, diagnostics, cancellationToken);
+        var parser = new TaleBinder(file, syntax, symbols, diagnostics, cancellationToken, fragment);
         parser.Run();
         return parser._scenes;
     }
@@ -178,6 +183,12 @@ internal sealed partial class TaleBinder
                 HasExplicitPriority = _scene.HasExplicitPriority,
                 DroppedMalformedChoice = _scene.DroppedMalformedChoice,
             });
+        }
+        else if (_fragment is not null)
+        {
+            var nameStart = At(_sceneSyntax.HeaderIdColumn);
+            _fragment(new ParsedFragment(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location,
+                new(nameStart, nameStart.Offset(_sceneSyntax.Id.Length))));
         }
         _scene = null;
     }
@@ -787,7 +798,8 @@ internal sealed partial class TaleBinder
             return;
         }
 
-        if (label is not null && ContainsDecorativeMedia(label) && IsCertainlyNameless(label))
+        var hasFragmentUse = ContainsFragmentUse(label);
+        if (label is not null && !hasFragmentUse && ContainsDecorativeMedia(label) && IsCertainlyNameless(label))
         {
             _diagnostics.Error(CompilerDiagnosticCodes.MissingAccessibleChoiceLabel,
                 "A choice label with only decorative images has no accessible name. Add label text or use a descriptive image.",
@@ -803,23 +815,46 @@ internal sealed partial class TaleBinder
             Effects = effects,
             Check = check,
             Divert = divert,
+            LabelLocation = labelLocation ?? start,
+            HasFragmentUse = hasFragmentUse,
         }));
+    }
+
+    private static bool ContainsFragmentUse(IReadOnlyList<TemplateInline>? inlines)
+    {
+        if (inlines is null)
+            return false;
+
+        foreach (var inline in inlines)
+        {
+            if (inline switch
+                {
+                    FragmentUseTemplate => true,
+                    StyledTemplate styled => ContainsFragmentUse(styled.Children),
+                    ConditionalInlineTemplate conditional =>
+                        ContainsFragmentUse(conditional.Then) || ContainsFragmentUse(conditional.Else),
+                    MediaTemplate media => ContainsFragmentUse(media.AltTemplate),
+                    _ => false,
+                })
+                return true;
+        }
+
+        return false;
     }
 
     private static bool ContainsDecorativeMedia(IReadOnlyList<TemplateInline> inlines)
     {
         foreach (var inline in inlines)
         {
-            switch (inline)
-            {
-                case MediaTemplate { Accessibility: MediaAccessibility.Decorative }:
-                    return true;
-                case StyledTemplate styled when ContainsDecorativeMedia(styled.Children):
-                    return true;
-                case ConditionalInlineTemplate conditional
-                    when ContainsDecorativeMedia(conditional.Then) || ContainsDecorativeMedia(conditional.Else):
-                    return true;
-            }
+            if (inline switch
+                {
+                    MediaTemplate { Accessibility: MediaAccessibility.Decorative } => true,
+                    StyledTemplate styled => ContainsDecorativeMedia(styled.Children),
+                    ConditionalInlineTemplate conditional =>
+                        ContainsDecorativeMedia(conditional.Then) || ContainsDecorativeMedia(conditional.Else),
+                    _ => false,
+                })
+                return true;
         }
 
         return false;

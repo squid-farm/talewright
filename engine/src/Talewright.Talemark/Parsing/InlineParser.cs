@@ -138,6 +138,8 @@ internal static class InlineParser
 
     private sealed record EndIfPiece(SourceLocation Location) : Piece;
 
+    private readonly record struct FragmentUseSyntax(int KeywordStart, int NameStart, int NameLength, bool IsValid);
+
     private sealed class Context(
         SourceText source,
         StorySymbols? symbols,
@@ -445,6 +447,12 @@ internal static class InlineParser
         var inner = text.AsSpan(innerStart, innerEnd - innerStart);
         var leading = inner.Length - inner.TrimStart().Length;
         var trimmed = inner.Trim();
+        if (TryReadFragmentUse(inner, out var fragmentUse))
+        {
+            AddFragmentUseClassification(context, innerStart, fragmentUse);
+            return;
+        }
+
         if (ImageSyntax.IsCall(inner))
         {
             ImageSyntax.Classify(context.Source, innerStart, innerEnd, context.Classifications!,
@@ -485,6 +493,12 @@ internal static class InlineParser
     {
         var end = close < 0 ? text.Length : close;
         var inner = text.AsSpan(open + 1, end - open - 1).Trim();
+        if (TryReadFragmentUse(inner, out _))
+        {
+            token.IsInlinePiece = true;
+            return;
+        }
+
         if (inner.SequenceEqual(SceneVocabulary.Else) || inner.SequenceEqual(SceneVocabulary.EndIf))
             return;
         if (inner.StartsWith(SceneVocabulary.IfPrefix, StringComparison.Ordinal))
@@ -506,6 +520,16 @@ internal static class InlineParser
     private static void ParseUnclosedConstruct(Context context, string text, int open)
     {
         var start = open + 1;
+        if (TryReadFragmentUse(text.AsSpan(start), out var fragmentUse))
+        {
+            AddFragmentUseSyntaxTokens(context, start, fragmentUse);
+            context.Diagnostics.Error(CompilerDiagnosticCodes.UnclosedInlineConstruct,
+                $"Unclosed '{SceneVocabulary.InlineOpen}'. Use " +
+                $"'{TextVocabulary.EscapeMark}{SceneVocabulary.InlineOpen}' for a literal brace.",
+                context.Source.Locate(open));
+            return;
+        }
+
         if (ImageSyntax.IsCall(text.AsSpan(start)))
         {
             if (!context.AllowImages)
@@ -576,6 +600,9 @@ internal static class InlineParser
         var sourceOffset = open + 1;
         var inner = text[sourceOffset..close];
         var location = context.Source.Locate(sourceOffset);
+        if (TryReadFragmentUse(inner, out var fragmentUse))
+            return ParseFragmentUse(context, inner, sourceOffset, open, close, fragmentUse);
+
         if (ImageSyntax.IsCall(inner))
         {
             if (!context.AllowImages)
@@ -618,6 +645,96 @@ internal static class InlineParser
         }
 
         return fragment;
+    }
+
+    private static Piece? ParseFragmentUse(Context context, ReadOnlySpan<char> inner, int sourceOffset,
+        int open, int close, FragmentUseSyntax fragmentUse)
+    {
+        AddFragmentUseSyntaxTokens(context, sourceOffset, fragmentUse);
+        if (!fragmentUse.IsValid)
+        {
+            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentUse,
+                $"'{SceneVocabulary.Fragment}' expects one bare fragment name.",
+                context.Source.Locate(open), context.Source.Locate(close + 1));
+            return null;
+        }
+
+        var name = inner[fragmentUse.NameStart..(fragmentUse.NameStart + fragmentUse.NameLength)].ToString();
+        var nameStart = sourceOffset + fragmentUse.NameStart;
+        var nameLocation = context.Source.Locate(nameStart);
+        var nameEnd = context.Source.Locate(nameStart + fragmentUse.NameLength);
+        var id = new SceneId(name);
+        if (!context.Symbols!.Declarations.TryGetValue(id, out var declaration))
+        {
+            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
+                $"Unknown fragment '{name}'.", nameLocation, nameEnd);
+            return null;
+        }
+
+        if (declaration.Kind != TaleDeclarationKind.Fragment)
+        {
+            var kind = declaration.Kind switch
+            {
+                TaleDeclarationKind.Scene => ManifestVocabulary.SymbolScene,
+                _ => "declaration",
+            };
+            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
+                $"'{name}' is a {kind}, not a fragment.", nameLocation, nameEnd);
+            return null;
+        }
+
+        return new InlinePiece(new FragmentUseTemplate(id,
+            new(context.Source.Locate(open), context.Source.Locate(close + 1)),
+            new(nameLocation, nameEnd)));
+    }
+
+    private static bool TryReadFragmentUse(ReadOnlySpan<char> text, out FragmentUseSyntax syntax)
+    {
+        var leading = text.Length - text.TrimStart().Length;
+        var trimmed = text[leading..].TrimEnd();
+        if (!trimmed.StartsWith(SceneVocabulary.Fragment, StringComparison.Ordinal) ||
+            trimmed.Length > SceneVocabulary.Fragment.Length &&
+            !char.IsWhiteSpace(trimmed[SceneVocabulary.Fragment.Length]))
+        {
+            syntax = default;
+            return false;
+        }
+
+        var index = leading + SceneVocabulary.Fragment.Length;
+        var nameStart = index;
+        while (index < text.Length && char.IsWhiteSpace(text[index]))
+            index++;
+
+        nameStart = index;
+        while (index < text.Length && IdentifierRules.IsPart(text[index]))
+            index++;
+
+        var nameLength = index - nameStart;
+        var valid = nameLength > 0 && IdentifierRules.IsValid(text[nameStart..index]);
+        while (index < text.Length && char.IsWhiteSpace(text[index]))
+            index++;
+        valid &= index == text.Length;
+        syntax = new(leading, nameStart, nameLength, valid);
+        return true;
+    }
+
+    private static void AddFragmentUseClassification(Context context, int sourceOffset,
+        FragmentUseSyntax fragmentUse)
+    {
+        AddClassification(context, sourceOffset + fragmentUse.KeywordStart, SceneVocabulary.Fragment.Length,
+            TalemarkClassificationKind.Keyword);
+        if (fragmentUse.NameLength > 0)
+            AddClassification(context, sourceOffset + fragmentUse.NameStart, fragmentUse.NameLength,
+                TalemarkClassificationKind.Identifier);
+    }
+
+    private static void AddFragmentUseSyntaxTokens(Context context, int sourceOffset,
+        FragmentUseSyntax fragmentUse)
+    {
+        var keywordLocation = context.Source.Locate(sourceOffset + fragmentUse.KeywordStart);
+        context.Symbols?.Analysis?.Tokens.Add(new(SceneVocabulary.Fragment,
+            new(keywordLocation, keywordLocation.Offset(SceneVocabulary.Fragment.Length)))
+            { Kind = AuthoringTokenKind.Fragment });
     }
 
     private static Piece? ParseFragment(string inner, SourceLocation location, Context context, int sourceOffset)

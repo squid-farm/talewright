@@ -171,11 +171,13 @@ public static class StoryCompiler
             analysis.CharacterSheet = characterSheet;
 
         var parsed = new List<ParsedScene>();
+        var parsedFragments = new List<ParsedFragment>();
         var seen = new HashSet<SceneId>();
         foreach (var (path, syntax) in syntaxes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (var scene in TaleBinder.Parse(path, syntax, symbols, diagnostics, cancellationToken))
+            foreach (var scene in TaleBinder.Parse(path, syntax, symbols, diagnostics, cancellationToken,
+                         parsedFragments.Add))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // Discovery reported duplicates; keep the first so the rest still validates.
@@ -183,10 +185,21 @@ public static class StoryCompiler
                     seen.Add(scene.Definition.Id))
                 {
                     parsed.Add(scene);
-                    analysis?.Scenes.Add(new(scene.Definition, scene.HasExplicitPriority));
                 }
             }
         }
+
+        var fragments = parsedFragments.Where(fragment =>
+                declarationsByName.TryGetValue(fragment.Definition.Id, out var declaration) &&
+                declaration.Kind == TaleDeclarationKind.Fragment && declaration.Location == fragment.Location)
+            .ToArray();
+        if (analysis is not null)
+            analysis.Fragments.AddRange(fragments);
+        parsed = FragmentExpander.Expand(parsed, fragments, diagnostics, cancellationToken,
+            validateWholeStory: true).ToList();
+        if (analysis is not null)
+            analysis.Scenes.AddRange(parsed.Select(scene =>
+                new AuthoredScene(scene.Definition, scene.HasExplicitPriority)));
 
         var triggers = new List<TriggerDefinition>();
         var triggerSources = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);

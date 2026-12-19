@@ -107,6 +107,11 @@ public sealed class CompilerDiagnosticCoverageTests
             Scene("> player: Hello.\n\n> guide: Hi.\n-> END", SpeechYaml)),
         Error("TW1019", Story("=== start\n-> END\n=== shared\n@fragment\n~ set flag:hidden"),
             new(MainFile, 5, 1), Story("=== start\n-> END\n=== shared\n@fragment")),
+        Error("TW1020", Story("=== start\n{fragment multi}\n-> END\n=== multi\n@fragment\nFirst.\n\nSecond."),
+            new(MainFile, 2, 1), Story("=== start\n{fragment single}\n-> END\n=== single\n@fragment\nFirst.")),
+        Error("TW1021", Story("=== start\n-> END\n=== loop\n@fragment\n{fragment loop}"),
+            new(MainFile, 5, 11), Story("=== start\n-> END\n=== loop\n@fragment\nBody.")),
+        Error("TW1022", FragmentChain(65), new(MainFile, 195, 11), FragmentChain(64)),
         Error("TW1008", Scene("-> bad..id")),
         Error("TW1009", Scene("success: -> END\n-> END"), new(MainFile, 2, 1), ValidCheck),
         Error("TW1010", Scene("* ->")),
@@ -127,6 +132,9 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW2007", Scene("~ var:x = var:y\n~ var:y = var:x\n-> END")),
         Error("TW2008", Scene("{player:inventory:var:chosen:weight}\n-> END", ItemVariableYaml),
             new(MainFile, 2, 30), Scene("{var:chosen:weight}\n-> END", ItemVariableYaml)),
+        Error("TW2009", Story("=== start\n{fragment ordinary}\n-> END\n=== ordinary\n-> END"),
+            new(MainFile, 2, 11),
+            Story("=== start\n{fragment ordinary}\n-> END\n=== ordinary\n@fragment\nBody.")),
         Error("TW2010", Scene("{image(\"../map.png\", \"Map\")}\n-> END")),
         Error("TW2011", Scene("{image(\"map.bmp\", \"Map\")}\n-> END", imagePaths: ["images/map.bmp"])),
         Error("TW2012", Scene("{image(\"missing.png\", \"Map\")}\n-> END")),
@@ -152,6 +160,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW3007", Story("=== elsewhere\n-> END")),
         Warning("TW3008", Scene("@hub nonexistent\n-> END")),
         Warning("TW3009", Story("=== start\n-> END\n=== orphan\n-> END")),
+        new("TW3015", Story("=== start\n-> END\n=== spare\n@fragment\nUnused."),
+            DiagnosticSeverity.Warning, Valid: Story("=== start\n{fragment used}\n-> END\n=== used\n@fragment\nUsed.")),
         Error("TW3010", Story("=== start\n-> END\n=== start\n-> END")),
         Error("TW3011", Scene("* [Leave] -> END\nProse.")),
         Warning("TW3012", Scene("-> END\nAfter.")),
@@ -220,6 +230,10 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("TW2015")]
     [InlineData("TW2016")]
     [InlineData("TW2008")]
+    [InlineData("TW1020")]
+    [InlineData("TW1021")]
+    [InlineData("TW1022")]
+    [InlineData("TW2009")]
     [InlineData("TW3001")]
     [InlineData("TW3014")]
     public void Previously_uncovered_codes_have_a_location_and_a_valid_counterpart(string code)
@@ -498,6 +512,21 @@ public sealed class CompilerDiagnosticCoverageTests
             [StorySource.ManifestFileName] = yaml ?? TestStories.DefaultYaml,
             [MainFile] = tale,
         }, imagePaths);
+
+    private static StorySource FragmentChain(int fragmentCount)
+    {
+        var lines = new List<string> { "=== start", "{fragment fragment-0}", "-> END" };
+        for (var index = 0; index < fragmentCount; index++)
+        {
+            lines.Add($"=== fragment-{index}");
+            lines.Add("@fragment");
+            lines.Add(index + 1 == fragmentCount
+                ? "deep"
+                : $"{{fragment fragment-{index + 1}}}");
+        }
+
+        return Story(string.Join('\n', lines));
+    }
 
     private static string RepositoryRoot()
     {

@@ -68,6 +68,16 @@ test('fallback highlights templates, quoted strings, and escaped braces', () => 
     token.scopes.includes('meta.template.tale')));
 });
 
+test('fallback highlights named fragment uses, including incomplete uses', () => {
+  for (const line of ['{fragment passer-by}', '{fragment passer-by']) {
+    hasScope(line, 'fragment', 'keyword.control.fragment.tale');
+    hasScope(line, 'passer-by', 'entity.name.section.target.tale');
+  }
+  const escaped = String.raw`\{fragment passer-by\}`;
+  assert.ok(!tokens(escaped).tokens.some(token =>
+    token.scopes.includes('keyword.control.fragment.tale')));
+});
+
 test('fallback highlights skill-check expressions and their modifier', () => {
   const line = '{if skill-check perception dc 12, hidden}You notice it.{/if}';
   hasScope(line, 'skill-check', 'keyword.control.skill-check.tale');
