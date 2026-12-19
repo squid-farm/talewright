@@ -69,6 +69,16 @@ public interface IGameStateView
         return quantity > 0 ? [new HeldItemGroup(quantity, definition.CustomProperties, definition.Name)] : [];
     }
 
+    /// <summary>Held items in declaration order, with each item's groups listed front to back.</summary>
+    IReadOnlyList<ItemReference> GetHeldItems(EntityId character)
+    {
+        var held = new List<ItemReference>();
+        foreach (var item in World.ItemsInDeclarationOrder)
+            foreach (var group in GetItemGroups(character, item.Id))
+                held.Add(ItemReference.ForGroup(character, item.Id, group));
+        return held;
+    }
+
     /// <summary>Reads the front held group's display name, or the declared name when unheld.</summary>
     string GetItemName(EntityId character, ItemId item)
     {

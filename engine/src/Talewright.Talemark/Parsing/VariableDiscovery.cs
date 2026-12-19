@@ -20,7 +20,7 @@ internal static class VariableDiscovery
         var first = declarations.DistinctBy(declaration => declaration.Id)
             .Where(declaration => !numbers.ContainsKey(declaration.Id) && !text.ContainsKey(declaration.Id)).ToArray();
         var unresolved = first.Select(declaration => declaration.Id).ToHashSet();
-        var world = new WorldDefinition(manifest.Ruleset, manifest.Characters.Values, manifest.Items.Values,
+        var world = new WorldDefinition(manifest.Ruleset, manifest.Characters.Values, manifest.ItemsInDeclarationOrder,
             manifest.Factions.Values, flags, numbers, text, manifest.InitialFlags, manifest.TalemarkVersion);
         var symbols = new StorySymbols
         {

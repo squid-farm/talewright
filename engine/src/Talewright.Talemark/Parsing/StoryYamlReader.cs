@@ -55,6 +55,7 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
         var declaredFlags = flags.Keys.ToArray();
         var (numericVars, textVars, itemVars) = world.ReadVars(Get(root, ManifestVocabulary.Vars), items);
 
+        // Dictionary values preserve insertion order here: ReadItems follows YAML mapping order and never removes entries.
         var manifest = new StoryManifest
         {
             World = new WorldDefinition(ruleset, characters, items.Values, factions, declaredFlags,
