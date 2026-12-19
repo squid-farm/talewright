@@ -3,6 +3,11 @@ using Talewright.Talemark.Diagnostics;
 
 namespace Talewright.Talemark.Parsing;
 
+internal readonly record struct TaleDeclaration(TaleSceneSyntax Syntax, SourceLocation Location)
+{
+    public SceneId Id => new(Syntax.Id);
+}
+
 /// <summary>
 /// Reads what a <c>.tale</c> file declares straight from its syntax: scene ids, and the effect text whose
 /// assignments declare flags and variables. Every file is collected before any is bound, so forward references
@@ -13,17 +18,17 @@ internal static class TaleDeclarations
     /// <summary>Reports each scene header and, in source order, each effect the binder will bind.</summary>
     /// <param name="file">Story-relative path used for locations.</param>
     /// <param name="syntax">The file's syntax.</param>
-    /// <param name="scene">Receives each scene id at its header.</param>
+    /// <param name="declaration">Receives each scene's syntax and header location.</param>
     /// <param name="effects">Receives effect text at its first character, or <see langword="null"/> to skip effects.</param>
     /// <param name="cancellationToken">Stops collection.</param>
-    public static void Collect(string file, TaleFileSyntax syntax, Action<SceneId, SourceLocation> scene,
+    public static void Collect(string file, TaleFileSyntax syntax, Action<TaleDeclaration> declaration,
         Action<string, SourceLocation>? effects, CancellationToken cancellationToken = default)
     {
         var lines = 0;
         foreach (var sceneSyntax in syntax.Scenes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            scene(new SceneId(sceneSyntax.Id), new SourceLocation(file, sceneSyntax.Line + 1, sceneSyntax.HeaderIndent + 1));
+            declaration(new(sceneSyntax, new SourceLocation(file, sceneSyntax.Line + 1, sceneSyntax.HeaderIndent + 1)));
             if (effects is null)
                 continue;
 
