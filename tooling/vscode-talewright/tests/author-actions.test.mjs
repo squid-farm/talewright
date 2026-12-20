@@ -172,7 +172,7 @@ function host(options = {}) {
       if (args[0] === 'dotnet' && args[1][0] === '--list-runtimes') {
         calls.runtimeChecks.push(args);
         if (options.dotnetError) throw Object.assign(new Error(options.dotnetError), { code: options.dotnetError });
-        return { stdout: options.runtimes ?? 'Microsoft.NETCore.App 10.0.0 [/usr/share/dotnet/shared/Microsoft.NETCore.App]' };
+        return { stdout: options.runtimes ?? 'Microsoft.NETCore.App 11.0.0 [/usr/share/dotnet/shared/Microsoft.NETCore.App]' };
       }
       if (args[0] === 'dotnet') {
         calls.sdk.push(args);
@@ -196,7 +196,7 @@ function host(options = {}) {
         if (file.endsWith('.runtimeconfig.json')) {
           if (options.selfContainedCli) {
             return JSON.stringify({
-              runtimeOptions: { includedFrameworks: [{ name: 'Microsoft.NETCore.App', version: '10.0.0' }] },
+              runtimeOptions: { includedFrameworks: [{ name: 'Microsoft.NETCore.App', version: '11.0.0' }] },
             });
           }
           throw Object.assign(new Error('missing'), { code: 'ENOENT' });
@@ -530,11 +530,11 @@ test('F5 setup resumes default and explicit launch configurations after CLI setu
     'CLI setup cancellation must not launch the story');
 });
 
-test('Run Story requires .NET 10 and reports missing runtimes without installing anything', async () => {
-  for (const options of [{ runtimes: '' }, { dotnetError: 'ENOENT' }]) {
+test('Run Story requires .NET 11 and reports missing runtimes without installing anything', async () => {
+  for (const options of [{ runtimes: '' }, { runtimes: 'Microsoft.NETCore.App 10.0.0 [/runtime]' }, { dotnetError: 'ENOENT' }]) {
     const { calls, run } = host(options);
     await run('runStory');
-    assert.match(calls.errors[0], /\.NET 10 Runtime.*download\.dotnet\.com|\.NET 10 Runtime.*dotnet\.microsoft\.com/);
+    assert.match(calls.errors[0], /\.NET 11 Runtime.*download\.dotnet\.com|\.NET 11 Runtime.*dotnet\.microsoft\.com/);
     assert.equal(calls.tasks.length, 0);
     assert.equal(calls.sdk.length, 0);
     assert.equal(calls.updates.length, 0);
@@ -784,7 +784,7 @@ test('CLI setup configures the selected story resource in a multi-root workspace
     roots: ['/workspace/A/My Story', '/workspace/B/Other Story'],
     active: '/workspace/A/My Story/scene.tale',
     files: ['/downloads/Talewright.Cli'],
-    sdks: '10.0.113 [/sdk]',
+    sdks: '11.0.101 [/sdk]',
     pick: 2,
     selected: '/downloads/Talewright.Cli',
   });
@@ -795,16 +795,16 @@ test('CLI setup configures the selected story resource in a multi-root workspace
   assert.deepEqual(calls.updates, [['cli.executablePath', '/downloads/Talewright.Cli']]);
 });
 
-test('only a stable .NET 10 SDK offers tool installation, and cancellation installs nothing', async () => {
-  for (const options of [{ sdks: '9.0.100 [/sdk]\n11.0.100 [/sdk]' }, { sdkError: 'ENOENT' },
-    { sdks: '10.0.100-rc.1 [/sdk]' }]) {
+test('only a stable .NET 11 SDK offers tool installation, and cancellation installs nothing', async () => {
+  for (const options of [{ sdks: '9.0.100 [/sdk]\n10.0.100 [/sdk]' }, { sdkError: 'ENOENT' },
+    { sdks: '11.0.100-rc.1 [/sdk]' }]) {
     const { calls, run } = host({ files: [], pick: 1, ...options });
     await run('setUpCli');
     assert.equal(calls.picks[0][0], 'Download Tools (Recommended)');
     assert.match(calls.pickSettings.placeHolder, /No compatible/);
     assert.equal(calls.fetches.length, 0);
   }
-  const cancelled = host({ files: [], sdks: '10.0.113 [/sdk]', pick: 1 });
+  const cancelled = host({ files: [], sdks: '11.0.101 [/sdk]', pick: 1 });
   await cancelled.run('setUpCli');
   assert.equal(cancelled.calls.warnings.length, 1);
   assert.equal(cancelled.calls.tasks.length, 0);
@@ -812,7 +812,7 @@ test('only a stable .NET 10 SDK offers tool installation, and cancellation insta
 
 test('approved installation pins the published version and discovers the new shim without PATH refresh', async () => {
   const { calls, run } = host({
-    files: [], sdks: '10.0.113 [/sdk]', pick: 1, saveChoice: 'Install CLI', installSuccess: true,
+    files: [], sdks: '11.0.101 [/sdk]', pick: 1, saveChoice: 'Install CLI', installSuccess: true,
   });
   await run('setUpCli');
   const task = calls.tasks[0];
@@ -827,7 +827,7 @@ test('approved installation pins the published version and discovers the new shi
   await run('validateStory');
   assert.equal(calls.tasks[1].execution.executable, '/home/author/.dotnet/tools/talewright');
   for (const version of ['0.1.0-preview.2', '0.1.0']) {
-    const other = host({ files: [], version, versions: [version], sdks: '10.0.113 [/sdk]',
+    const other = host({ files: [], version, versions: [version], sdks: '11.0.101 [/sdk]',
       pick: 1, saveChoice: 'Install CLI', installSuccess: true });
     await other.run('setUpCli');
     assert.equal(other.calls.tasks[0].execution.args[5], version);
@@ -843,7 +843,7 @@ test('unavailable version, feed/network/SDK failures and revoked trust never ins
     [{ version: '../bad' }, /no supported CLI version/],
     [{ onConsent: vscode => { vscode.workspace.isTrusted = false; }, saveChoice: 'Install CLI' }, /Trust/],
   ]) {
-    const { calls, run } = host({ files: [], sdks: '10.0.113 [/sdk]', pick: 1, ...options });
+    const { calls, run } = host({ files: [], sdks: '11.0.101 [/sdk]', pick: 1, ...options });
     await run('setUpCli');
     assert.match(calls.errors[0], expected);
     assert.equal(calls.tasks.length, 0);
@@ -852,7 +852,7 @@ test('unavailable version, feed/network/SDK failures and revoked trust never ins
 });
 
 test('failed installation reports failure and offers download or locating an existing executable', async () => {
-  const options = { files: [], sdks: '10.0.113 [/sdk]', pick: 1, saveChoice: 'Install CLI', exitCode: 1 };
+  const options = { files: [], sdks: '11.0.101 [/sdk]', pick: 1, saveChoice: 'Install CLI', exitCode: 1 };
   const failed = host(options);
   await failed.run('setUpCli');
   assert.match(failed.calls.errors[0], /failed or was cancelled.*exit 1/);
@@ -904,21 +904,21 @@ test('CLI setup resumes only after configuration succeeds', async () => {
   assert.equal(resumes, 0);
 
   const installDeclined = host({
-    files: [], sdks: '10.0.113 [/sdk]', pick: 1,
+    files: [], sdks: '11.0.101 [/sdk]', pick: 1,
   });
   await installDeclined.calls.commands.get('talewright.setUpCli')({ resumeAction: resume });
   assert.equal(resumes, 0);
 
   const executable = '/downloads/Talewright.Cli';
   const locateSucceeded = host({
-    files: [executable], sdks: '10.0.113 [/sdk]', pick: 2, selected: executable,
+    files: [executable], sdks: '11.0.101 [/sdk]', pick: 2, selected: executable,
   });
   await locateSucceeded.calls.commands.get('talewright.setUpCli')({ resumeAction: resume });
   assert.equal(resumes, 1);
 
   resumes = 0;
   const followUpCancelled = host({
-    files: [], version: 'invalid', sdks: '10.0.113 [/sdk]',
+    files: [], version: 'invalid', sdks: '11.0.101 [/sdk]',
     errorChoice: 'Locate Existing...',
   });
   await followUpCancelled.calls.commands.get('talewright.setUpCli')({ resumeAction: resume });
@@ -926,7 +926,7 @@ test('CLI setup resumes only after configuration succeeds', async () => {
 
   const followUpSelected = '/downloads/Recovered Talewright.Cli';
   const followUpSucceeded = host({
-    files: [followUpSelected], version: 'invalid', sdks: '10.0.113 [/sdk]',
+    files: [followUpSelected], version: 'invalid', sdks: '11.0.101 [/sdk]',
     errorChoice: 'Locate Existing...', selected: followUpSelected,
   });
   await followUpSucceeded.calls.commands.get('talewright.setUpCli')({ resumeAction: resume });

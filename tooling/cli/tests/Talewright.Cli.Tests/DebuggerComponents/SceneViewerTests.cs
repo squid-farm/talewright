@@ -144,8 +144,10 @@ public sealed class SceneViewerTests : BunitContext, IAsyncLifetime
     {
         private readonly PreferencesModule _module = new();
 
+#pragma warning disable BL0016 // This is an in-memory test double, not a JS interop call.
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+#pragma warning restore BL0016
 
         public ValueTask<TValue> InvokeAsync<TValue>(
             string identifier, CancellationToken cancellationToken, object?[]? args)
@@ -171,9 +173,11 @@ public sealed class SceneViewerTests : BunitContext, IAsyncLifetime
             return ValueTask.FromResult(default(TValue)!);
         }
 
+#pragma warning disable BL0016 // This is an in-memory test double, not a JS interop call.
         public ValueTask<TValue> InvokeAsync<TValue>(
             string identifier, CancellationToken cancellationToken, object?[]? args) =>
             InvokeAsync<TValue>(identifier, args);
+#pragma warning restore BL0016
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

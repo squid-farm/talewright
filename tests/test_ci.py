@@ -110,7 +110,7 @@ class RepositoryLayoutTests(unittest.TestCase):
     def test_engine_package_frameworks_match_the_build(self):
         project = ET.parse(self.ROOT / "Directory.Build.props")
         frameworks = project.find(".//TalewrightLibraryTargetFrameworks").text.split(";")
-        self.assertEqual(("net10.0",), ENGINE_FRAMEWORKS)
+        self.assertEqual(("net10.0", "net11.0"), ENGINE_FRAMEWORKS)
         self.assertEqual(tuple(frameworks), ENGINE_FRAMEWORKS)
 
     def test_both_hosts_embed_all_bundled_story_files(self):
@@ -259,7 +259,7 @@ class PackageBoundaryTests(unittest.TestCase):
             package.writestr("README.md", "Package readme")
             package.writestr("icon.png", "")
             if identity == "Talewright.LanguageServer":
-                prefix = "tools/net10.0/any/"
+                prefix = "tools/net11.0/any/"
                 for name in ["Talewright.LanguageServer.dll", "Talewright.LanguageServer.deps.json",
                              "Talewright.LanguageServer.runtimeconfig.json", "Talewright.Authoring.dll",
                              *[f"{assembly}.dll" for assembly in ENGINE_ASSEMBLIES - {"Talewright.Runtime"}]]:
@@ -268,7 +268,7 @@ class PackageBoundaryTests(unittest.TestCase):
                                  '<DotNetCliTool><Commands><Command Name="talewright-lsp" '
                                  'EntryPoint="Talewright.LanguageServer.dll" Runner="dotnet" /></Commands></DotNetCliTool>')
             elif identity == "Talewright.Cli":
-                prefix = "tools/net10.0/any/"
+                prefix = "tools/net11.0/any/"
                 for name in ["Talewright.Cli.dll", "Talewright.Cli.deps.json",
                              "Talewright.Cli.runtimeconfig.json",
                              "Talewright.Debugger.dll",
@@ -293,7 +293,7 @@ class PackageBoundaryTests(unittest.TestCase):
                     extension = "dll" if rid.startswith("win") else "dylib" if rid.startswith("osx") else "so"
                     package.writestr(prefix + f"runtimes/{rid}/native/Photino.Native.{extension}", "")
             else:
-                package.writestr(f"lib/net10.0/{identity}.dll", b"test placeholder")
+                package.writestr(f"lib/net11.0/{identity}.dll", b"test placeholder")
             if identity == "Talewright":
                 package.writestr("buildTransitive/Talewright.targets", "")
                 for framework in ENGINE_FRAMEWORKS:
@@ -306,7 +306,11 @@ class PackageBoundaryTests(unittest.TestCase):
                 for name in ["staticwebassets/talewright.css",
                              "staticwebassets/Components/StoryPlayer.razor.js",
                              "staticwebassets/Saves/IndexedDbSaveStore.js",
-                             "buildTransitive/Talewright.Player.props"]:
+                             "build/Talewright.Player.PackageAssets.json",
+                             "build/Microsoft.AspNetCore.StaticWebAssets.targets",
+                             "build/Talewright.Player.targets",
+                             "buildMultiTargeting/Talewright.Player.targets",
+                             "buildTransitive/Talewright.Player.targets"]:
                     package.writestr(name, "")
         return path
 
@@ -388,11 +392,11 @@ class PackageBoundaryTests(unittest.TestCase):
             server = directory / "Talewright.LanguageServer.1.2.3.nupkg"
             with ZipFile(server) as package:
                 entries = {name: package.read(name) for name in package.namelist()
-                           if name != "tools/net10.0/any/Talewright.Authoring.dll"}
+                           if name != "tools/net11.0/any/Talewright.Authoring.dll"}
             with ZipFile(server, "w") as package:
                 for name, content in entries.items():
                     package.writestr(name, content)
-            with self.assertRaisesRegex(ValueError, "missing tools/net10.0/any/Talewright.Authoring.dll"):
+            with self.assertRaisesRegex(ValueError, "missing tools/net11.0/any/Talewright.Authoring.dll"):
                 verify(directory, "1.2.3")
 
     def test_missing_component_assembly_fails(self):
@@ -435,8 +439,25 @@ class PackageBoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing engine assembly asset|framework dependency groups|MessagePack"):
                     verify(directory, "1.2.3")
 
+    def test_each_engine_framework_requires_messagepack(self):
+        for framework in ENGINE_FRAMEWORKS:
+            with self.subTest(framework=framework), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                engine = self.write_package(directory, "Talewright")
+                with ZipFile(engine) as package:
+                    entries = {name: package.read(name) for name in package.namelist()}
+                spec = ET.fromstring(entries["Talewright.nuspec"])
+                group = spec.find(f".//{{*}}group[@targetFramework='{framework}']")
+                group.remove(group.find("{*}dependency[@id='MessagePack']"))
+                entries["Talewright.nuspec"] = ET.tostring(spec)
+                with ZipFile(engine, "w") as package:
+                    for name, content in entries.items():
+                        package.writestr(name, content)
+                with self.assertRaisesRegex(ValueError, f"{framework} must declare the MessagePack"):
+                    verify(directory, "1.2.3")
+
     def test_missing_debugger_asset_fails(self):
-        prefix = "tools/net10.0/any/"
+        prefix = "tools/net11.0/any/"
         required = ["Talewright.Debugger.dll", "debug-assets/index.html",
                     "debug-assets/debugger.css",
                     "debug-assets/Talewright.Debugger.styles.css",

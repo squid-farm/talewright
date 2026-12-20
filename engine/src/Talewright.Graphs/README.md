@@ -4,7 +4,7 @@
 analysis algorithms. Its types contain no Talewright story concepts. The caller decides what
 vertices and edges mean.
 
-The project targets .NET 10. It references no project or package and enables trim/AOT
+The project targets .NET 10 and .NET 11. It references no project or package and enables trim/AOT
 analysis. The library uses only framework assemblies and can run in environments such as
 Blazor WebAssembly.
 

@@ -41,7 +41,7 @@ in an older release.
 
 ## 2. Publish a matching browser copy
 
-This requires the .NET 10 SDK and package restore access. The publication uses the Player and
+This requires the .NET 11 SDK and package restore access. The publication uses the Player and
 engine bundled with your installed CLI, rather than whichever version happens to be deployed online.
 
 Choose fresh output paths outside the story folder. For example:

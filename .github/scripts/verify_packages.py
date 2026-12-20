@@ -27,7 +27,7 @@ MAP_ASSETS = ("debug-assets/map/map.js",
                              "d3-zoom.txt")])
 ENGINE_ASSEMBLIES = {"Talewright." + module for module in
                      ("Core", "Graphs", "Rules", "Narrative", "Rulesets.Generic", "Talemark", "Runtime")}
-ENGINE_FRAMEWORKS = ("net10.0",)
+ENGINE_FRAMEWORKS = ("net10.0", "net11.0")
 PUBLISH_TEMPLATE_RUNTIMES = (
     "linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64",
 )
@@ -126,37 +126,37 @@ def verify(directory, version):
                 raise ValueError(f"{path}: package version does not match {version}")
             if metadata.findtext("{*}icon") != "icon.png":
                 raise ValueError(f"{path}: package icon must be icon.png")
-            required_files = ["README.md", "icon.png", f"lib/net10.0/{identity}.dll"]
+            required_files = ["README.md", "icon.png", f"lib/net11.0/{identity}.dll"]
             if identity == "Talewright.LanguageServer":
                 required_files = [
-                    "README.md", "icon.png", "tools/net10.0/any/DotnetToolSettings.xml",
-                    *[f"tools/net10.0/any/Talewright.LanguageServer.{extension}"
+                    "README.md", "icon.png", "tools/net11.0/any/DotnetToolSettings.xml",
+                    *[f"tools/net11.0/any/Talewright.LanguageServer.{extension}"
                       for extension in ("dll", "deps.json", "runtimeconfig.json")],
-                    "tools/net10.0/any/Talewright.Authoring.dll",
-                    *[f"tools/net10.0/any/{assembly}.dll" for assembly in ENGINE_ASSEMBLIES - {"Talewright.Runtime"}],
+                    "tools/net11.0/any/Talewright.Authoring.dll",
+                    *[f"tools/net11.0/any/{assembly}.dll" for assembly in ENGINE_ASSEMBLIES - {"Talewright.Runtime"}],
                 ]
             if identity == "Talewright.Cli":
-                required_files = ["README.md", "icon.png", "tools/net10.0/any/DotnetToolSettings.xml",
-                                  "tools/net10.0/any/Talewright.Cli.dll",
-                                  "tools/net10.0/any/Talewright.Cli.deps.json",
-                                  "tools/net10.0/any/Talewright.Cli.runtimeconfig.json",
-                                  "tools/net10.0/any/Talewright.Debugger.dll",
-                                  "tools/net10.0/any/debug-assets/index.html",
-                                  "tools/net10.0/any/debug-assets/debugger.css",
-                                  "tools/net10.0/any/debug-assets/Talewright.Debugger.styles.css",
-                                  *[f"tools/net10.0/any/{asset}" for asset in MAP_ASSETS],
-                                  *[f"tools/net10.0/any/{asset}" for asset in PLAYER_ASSETS],
-                                  "tools/net10.0/any/publish-assets/launchers/start.sh",
-                                  "tools/net10.0/any/publish-assets/launchers/start.command",
-                                  "tools/net10.0/any/publish-assets/launchers/start.cmd",
-                                  "tools/net10.0/any/publish-assets/ENGINE-LICENSE.txt"]
+                required_files = ["README.md", "icon.png", "tools/net11.0/any/DotnetToolSettings.xml",
+                                  "tools/net11.0/any/Talewright.Cli.dll",
+                                  "tools/net11.0/any/Talewright.Cli.deps.json",
+                                  "tools/net11.0/any/Talewright.Cli.runtimeconfig.json",
+                                  "tools/net11.0/any/Talewright.Debugger.dll",
+                                  "tools/net11.0/any/debug-assets/index.html",
+                                  "tools/net11.0/any/debug-assets/debugger.css",
+                                  "tools/net11.0/any/debug-assets/Talewright.Debugger.styles.css",
+                                  *[f"tools/net11.0/any/{asset}" for asset in MAP_ASSETS],
+                                  *[f"tools/net11.0/any/{asset}" for asset in PLAYER_ASSETS],
+                                  "tools/net11.0/any/publish-assets/launchers/start.sh",
+                                  "tools/net11.0/any/publish-assets/launchers/start.command",
+                                  "tools/net11.0/any/publish-assets/launchers/start.cmd",
+                                  "tools/net11.0/any/publish-assets/ENGINE-LICENSE.txt"]
             for required in required_files:
                 if required not in names:
                     raise ValueError(f"{path}: missing {required}")
             dependencies = {item.attrib["id"]: item.attrib["version"]
                             for item in metadata.findall(".//{*}dependency")}
             if identity == "Talewright.LanguageServer":
-                settings = ET.fromstring(package.read("tools/net10.0/any/DotnetToolSettings.xml"))
+                settings = ET.fromstring(package.read("tools/net11.0/any/DotnetToolSettings.xml"))
                 command = settings.find("Commands/Command")
                 if command is None or command.attrib != {
                         "Name": "talewright-lsp", "EntryPoint": "Talewright.LanguageServer.dll", "Runner": "dotnet"}:
@@ -171,20 +171,20 @@ def verify(directory, version):
             if identity == "Talewright" and "MessagePack" not in dependencies:
                 raise ValueError(f"{path}: engine package must declare its MessagePack runtime dependency")
             if identity == "Talewright.Cli":
-                settings = ET.fromstring(package.read("tools/net10.0/any/DotnetToolSettings.xml"))
+                settings = ET.fromstring(package.read("tools/net11.0/any/DotnetToolSettings.xml"))
                 command = settings.find("Commands/Command")
                 if command is None or command.attrib != {
                         "Name": "talewright", "EntryPoint": "Talewright.Cli.dll", "Runner": "dotnet"}:
                     raise ValueError(f"{path}: invalid talewright tool command")
                 for assembly in ENGINE_ASSEMBLIES | {"Talewright.Player"}:
-                    if f"tools/net10.0/any/{assembly}.dll" not in names:
+                    if f"tools/net11.0/any/{assembly}.dll" not in names:
                         raise ValueError(f"{path}: missing CLI compiler assembly {assembly}")
                 for assembly in ("MessagePack", "MessagePack.Annotations", "Microsoft.NET.StringTools"):
-                    if f"tools/net10.0/any/{assembly}.dll" not in names:
+                    if f"tools/net11.0/any/{assembly}.dll" not in names:
                         raise ValueError(f"{path}: missing CLI serializer dependency {assembly}")
                 for rid in PUBLISH_TEMPLATE_RUNTIMES:
                     extension = "dll" if rid.startswith("win") else "dylib" if rid.startswith("osx") else "so"
-                    if f"tools/net10.0/any/runtimes/{rid}/native/Photino.Native.{extension}" not in names:
+                    if f"tools/net11.0/any/runtimes/{rid}/native/Photino.Native.{extension}" not in names:
                         raise ValueError(f"{path}: missing debugger native dependency for {rid}")
             elif identity == "Talewright.Player":
                 map_assets = ("debug-assets/map/", "d3-zoom.bundle.min.js", "elk-api.js", "elk-worker.min.js",
@@ -197,7 +197,11 @@ def verify(directory, version):
                 for required in ["staticwebassets/talewright.css",
                                  "staticwebassets/Components/StoryPlayer.razor.js",
                                  "staticwebassets/Saves/IndexedDbSaveStore.js",
-                                 "buildTransitive/Talewright.Player.props"]:
+                                 "build/Talewright.Player.PackageAssets.json",
+                                 "build/Microsoft.AspNetCore.StaticWebAssets.targets",
+                                 "build/Talewright.Player.targets",
+                                 "buildMultiTargeting/Talewright.Player.targets",
+                                 "buildTransitive/Talewright.Player.targets"]:
                     if required not in names:
                         raise ValueError(f"{path}: missing Razor asset {required}")
             elif identity == "Talewright":
@@ -211,6 +215,9 @@ def verify(directory, version):
                 if set(groups) != set(ENGINE_FRAMEWORKS):
                     raise ValueError(f"{path}: engine framework dependency groups do not match {ENGINE_FRAMEWORKS}")
                 for framework in ENGINE_FRAMEWORKS:
+                    if not any(dependency.attrib.get("id") == "MessagePack"
+                               for dependency in groups[framework].findall("{*}dependency")):
+                        raise ValueError(f"{path}: {framework} must declare the MessagePack runtime dependency")
                     for assembly in ENGINE_ASSEMBLIES | {"Talewright"}:
                         for extension in ("dll", "xml"):
                             required = f"lib/{framework}/{assembly}.{extension}"
@@ -268,7 +275,7 @@ def smoke(directory, version):
                      '<SupportedPlatform Include="browser" />') if identity.endswith(".Player") else ""
             output_type = "<OutputType>Exe</OutputType>" if identity == "Talewright" else ""
             (project / f"{name}.csproj").write_text(f"""<Project Sdk="{sdk}">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><TreatWarningsAsErrors>true</TreatWarningsAsErrors>{output_type}</PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><TreatWarningsAsErrors>true</TreatWarningsAsErrors>{output_type}</PropertyGroup>
   <ItemGroup><PackageReference Include="{identity}" Version="{version}" />{extra}</ItemGroup>
 </Project>
 """)
@@ -336,10 +343,10 @@ Console.WriteLine("Original engine assemblies compiled and executed the package 
                     ]:
                         subprocess.run(command, cwd=project, env=environment, check=True)
             else:
-                manifest = json.loads((project / "obj/Release/net10.0/staticwebassets.build.json").read_text())
-                paths = {asset["RelativePath"] for asset in manifest["Assets"]
-                         if asset["BasePath"] == "_content/Talewright.Player"}
-                if not {"talewright.css", "Components/StoryPlayer.razor.js", "Saves/IndexedDbSaveStore.js"} <= paths:
+                manifest = json.loads((project / "obj/Release/net11.0/staticwebassets.build.endpoints.json").read_text())
+                paths = {endpoint["Route"] for endpoint in manifest["Endpoints"]}
+                if not {f"_content/Talewright.Player/{path}" for path in (
+                        "talewright.css", "Components/StoryPlayer.razor.js", "Saves/IndexedDbSaveStore.js")} <= paths:
                     raise ValueError("Player consumer is missing transitive Razor static assets")
         tool_path = root / "tools"
         subprocess.run(["dotnet", "tool", "install", "Talewright.LanguageServer", "--version", version,
@@ -436,7 +443,7 @@ Console.WriteLine("Original engine assemblies compiled and executed the package 
         subprocess.run(["dotnet", "build", str(example / "Web"), "-c", "Release",
                         f"-p:TalewrightVersion={version}", *validation_properties],
                        cwd=root, env=environment, check=True, timeout=120)
-        shell = example / "Desktop/bin/Release/net10.0/wwwroot/index.html"
+        shell = example / "Desktop/bin/Release/net11.0/wwwroot/index.html"
         if not shell.is_file() or shell.read_bytes() != (example / "Desktop/wwwroot/index.html").read_bytes():
             raise ValueError("Desktop example did not copy its shell page into the executable output")
         tale = example / "Story/Content/main.tale"

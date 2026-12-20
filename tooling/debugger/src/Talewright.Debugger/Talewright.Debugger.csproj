@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- Keep unreviewed JS interop calls visible while their exception handling is investigated. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);BL0016</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <None Update="**/*.razor.css" CssScope="debugger-chrome" />

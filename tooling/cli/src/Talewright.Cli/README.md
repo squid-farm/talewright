@@ -11,7 +11,7 @@ talewright run my-story
 ```
 
 Replace `VERSION` with a published version, such as `0.5.0-preview.1`; preview versions must be
-requested explicitly. Installing the .NET tool needs the .NET 10 SDK. Standalone downloads are also on
+requested explicitly. Installing the .NET tool needs the .NET 11 SDK. Standalone downloads are also on
 [GitHub Releases](https://github.com/squid-farm/talewright/releases); see the guides below for what
 each command needs.
 

@@ -28,20 +28,20 @@ published as separate packages.
 
 ## Supported .NET versions
 
-The seven engine libraries and the `Talewright` package target **net10.0**. .NET 10 is the
-oldest supported runtime; .NET 5/6 and .NET Standard are not targets. The package's .NET 10
+The seven engine libraries and the `Talewright` package target **net10.0 and net11.0**. .NET 10
+is the oldest supported runtime; .NET 5/6 and .NET Standard are not targets. Each package
 framework group contains all seven assemblies and their XML documentation. Apps targeting .NET 8
 or .NET 9 must use an older Talewright package version or upgrade to .NET 10 or later.
 
 This matters only if you embed the headless engine. Authors and players don't need it. The
 repository SDK, the supplied Blazor player, the hosts, CLI, debugger, language server and C#
-examples all target .NET 10. Browser builds and self-contained downloads carry their own runtime,
-so players don't need .NET installed. Building a host from source requires SDK 10; publishing a
+examples all target .NET 11. Browser builds and self-contained downloads carry their own runtime,
+so players don't need .NET installed. Building a host from source requires SDK 11; publishing a
 standalone game with the downloaded CLI uses a prebuilt runner and does not.
 
-CI runs the normal .NET 10 suite; see [Contributing](../../CONTRIBUTING.md#set-up) for the
-commands. Release verification checks the package's .NET 10 assemblies and dependency group, and
-the package-consumer check compiles against that target. These checks don't cover every operating
+CI runs the normal .NET 11 suite; see [Contributing](../../CONTRIBUTING.md#set-up) for the
+commands. Release verification checks both framework groups and their assemblies, and
+the package-consumer check compiles against both targets. These checks don't cover every operating
 system or architecture.
 
 Microsoft support for .NET 10 runs through November 14, 2028; use the latest patch. See the

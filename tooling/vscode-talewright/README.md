@@ -45,8 +45,8 @@ run in a real editor, so they are offered provisionally. If something fails on y
 
 Alpine/musl, 32-bit, browser-hosted VS Code and universal packages are not supplied. For remote
 development, the package must match the remote extension host. The bundled server still needs the
-operating system libraries .NET 10 relies on: see
-[.NET 10 supported OS versions](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)
+operating system libraries .NET 11 relies on: see
+[.NET 11 supported OS versions](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md)
 and [VS Code's requirements](https://code.visualstudio.com/docs/supporting/requirements). On Ubuntu
 24.04 these are `libc6`, `libgcc-s1`, `libstdc++6`, `libicu74`, `libssl3t64` and `zlib1g`.
 
@@ -268,7 +268,7 @@ CLI. Find them in the Command Palette (**Ctrl+Shift+P**):
   editor context menu) opens the Author Debugger at that scene. Turn off the code lens with
   `talewright.codeLens.playFromScene`.
 - **Talewright: Run Story** runs `talewright run` to play from the start in the native player. It
-  needs the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) when using a
+  needs the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) when using a
   framework-dependent CLI. The downloaded standalone CLI includes its runtime; the extension checks
   but never installs .NET.
 
@@ -303,7 +303,7 @@ Run **Talewright: Set Up CLI**, put `talewright` on your PATH, or set `talewrigh
 to the executable. Setup only runs when you ask; opening a story never installs anything.
 
 - An existing configured executable, `talewright` on PATH, or the .NET global tool is used as is.
-- With the .NET 10 SDK, setup offers to install the CLI version that matches this extension:
+- With the .NET 11 SDK, setup offers to install the CLI version that matches this extension:
   `dotnet tool install --global Talewright.Cli --version VERSION --source https://api.nuget.org/v3/index.json`,
   in a visible terminal, after you approve it.
 - Download Tools retrieves the matching platform archive from GitHub into VS Code's persistent
@@ -366,7 +366,7 @@ Linux/macOS, run `python3 tooling/install-dev.py` from the repository root (add 
 replace your global CLI). See
 [local development setup](https://github.com/squid-farm/talewright/blob/main/docs/developer/cli-setup.md#install-the-current-checkout-for-local-testing).
 
-Packaging needs Node.js 22+, npm, the .NET 10 SDK, Python 3 and `unzip`. Editor smoke tests need a
+Packaging needs Node.js 22+, npm, the .NET 11 SDK, Python 3 and `unzip`. Editor smoke tests need a
 display (or `xvfb-run`). From this directory:
 
 ```bash

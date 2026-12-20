@@ -50,7 +50,7 @@ not silently redirected to another tool.
 
 ## Alternative: .NET tool
 
-With the .NET 10 SDK installed:
+With the .NET 11 SDK installed:
 
 ```bash
 dotnet tool install --global Talewright.Cli --version VERSION
@@ -78,7 +78,7 @@ python3 /path/to/talewright/tooling/install-dev.py
 python3 tooling/install-dev.py
 ```
 
-Requires Python 3.8+, Node.js 22+, npm, `unzip`, the .NET 10 SDK and the VS Code `code`
+Requires Python 3.8+, Node.js 22+, npm, `unzip`, the .NET 11 SDK and the VS Code `code`
 command on PATH. The script installs missing extension dependencies with `npm ci`;
 restores and packaging may need network access. It builds the current working tree,
 including uncommitted fixes, without publishing to NuGet, GitHub or the Marketplace.
@@ -116,7 +116,7 @@ temporary directory, then installs/updates `Talewright.Cli` globally from **only
 that local package source. Each invocation generates a unique development package
 version to avoid cached code; downgrades from a released version are explicitly
 allowed. No manual version bump or uninstall is required, and no package is published.
-The tool uses the installed .NET 10 runtime, unlike the default self-contained install.
+The tool uses the installed .NET 11 runtime, unlike the default self-contained install.
 Its shim remains `~/.dotnet/tools/talewright` (under `DOTNET_CLI_HOME` if set).
 
 Leave `talewright.cli.executablePath` empty for automatic global-tool discovery,
@@ -158,7 +158,7 @@ use the source-build and manual VSIX instructions instead.
 ### Build and run directly
 
 Source builds are a developer option, not a prerequisite for writing stories.
-Install the .NET 10 SDK and obtain the repository or a release's source archive.
+Install the .NET 11 SDK and obtain the repository or a release's source archive.
 From the Talewright source directory:
 
 ```bash
@@ -166,7 +166,7 @@ dotnet build tooling/cli/src/Talewright.Cli -c Release
 dotnet run --project tooling/cli/src/Talewright.Cli -- validate "/path/to/story"
 ```
 
-The built CLI apphost is under `tooling/cli/src/Talewright.Cli/bin/Release/net10.0/`.
+The built CLI apphost is under `tooling/cli/src/Talewright.Cli/bin/Release/net11.0/`.
 The source/global-tool debugger launch still needs installed .NET.
 To run the desktop player from source, use
 `dotnet run --project apps/desktop -- "/path/to/story"`; it opens story folders directly.

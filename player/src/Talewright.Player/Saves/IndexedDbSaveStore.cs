@@ -15,8 +15,12 @@ public sealed class IndexedDbSaveStore(IJSRuntime js) : ISaveStore, IAsyncDispos
             return _module;
         }
 
+#pragma warning disable BL0016 // Save and autosave callers report JSException failures.
         var module = await js.InvokeAsync<IJSObjectReference>("import", "./_content/Talewright.Player/Saves/IndexedDbSaveStore.js");
+#pragma warning restore BL0016
+#pragma warning disable BL0016 // Save and autosave callers report JSException failures.
         await module.InvokeVoidAsync("configure", StoryHistory.MaxSaveBytes);
+#pragma warning restore BL0016
         _module = module;
         return module;
     }
@@ -25,7 +29,9 @@ public sealed class IndexedDbSaveStore(IJSRuntime js) : ISaveStore, IAsyncDispos
     {
         SaveNames.Validate(storyId);
         var module = await ModuleAsync();
+#pragma warning disable BL0016 // StoryPlayer.SaveOperationAsync reports JSException failures.
         return await module.InvokeAsync<string[]>("list", storyId);
+#pragma warning restore BL0016
     }
 
     public async Task<byte[]> ReadAsync(string storyId, string slot)
@@ -116,14 +122,18 @@ public sealed class IndexedDbSaveStore(IJSRuntime js) : ISaveStore, IAsyncDispos
         SaveNames.Validate(storyId);
         save.Validate();
         var module = await ModuleAsync();
+#pragma warning disable BL0016 // StoryPlayer reports trigger-save JSException failures.
         await module.InvokeVoidAsync("writeTrigger", storyId, save.TriggerId, save.Data);
+#pragma warning restore BL0016
     }
 
     private async Task WriteSlotAsync(string storyId, string slot, byte[] data, bool overwrite)
     {
         SaveNames.ValidateData(data);
         var module = await ModuleAsync();
+#pragma warning disable BL0016 // Save and autosave callers report JSException failures.
         await module.InvokeVoidAsync("write", storyId, slot, data, overwrite);
+#pragma warning restore BL0016
     }
 
     public async ValueTask DisposeAsync()

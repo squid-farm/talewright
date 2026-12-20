@@ -304,7 +304,7 @@ dotnet run --project benchmarks/Talewright.BenchmarkDotNet -c Release -- \
 # Full web, single-RID and universal desktop publication (45-minute bound each).
 python3 benchmarks/performance/run_publication.py \
   --story artifacts/performance/gigantic-story \
-  --cli tooling/cli/src/Talewright.Cli/bin/Release/net10.0/Talewright.Cli.dll \
+  --cli tooling/cli/src/Talewright.Cli/bin/Release/net11.0/Talewright.Cli.dll \
   --output artifacts/performance/publication
 
 # Run one method or tier by matching its BenchmarkDotNet name/parameter.
@@ -459,7 +459,8 @@ Each browser or Linux test job uploads reports even on success and keeps failed-
 Test projects retain their original project references and suite boundaries.
 The `packaging/Talewright/Talewright.csproj` packaging shell bundles the seven headless
 assemblies without moving their source or merging their projects. The engine package has no Blazor
-dependency. CI packs the `Talewright` and `Talewright.Player` libraries and the `Talewright.Cli` tool, then restores
+dependency. CI packs the `Talewright` and `Talewright.Player` libraries and the `Talewright.Cli` and
+`Talewright.LanguageServer` tools, then restores
 and builds isolated engine-only and Razor consumers using a fresh package cache.
 This checks real package references, the Player's transitive engine dependency,
 and its CSS/JavaScript assets, not just project-reference builds. CI also packs and installs
@@ -478,12 +479,13 @@ dotnet build Talewright.slnx -c Release -p:Version=$VERSION
 dotnet pack packaging/Talewright -c Release --no-build -p:Version=$VERSION -o artifacts/packages
 dotnet pack player/src/Talewright.Player -c Release --no-build -p:Version=$VERSION -o artifacts/packages
 dotnet pack tooling/cli/src/Talewright.Cli -c Release --no-build -p:Version=$VERSION -o artifacts/packages
+dotnet pack tooling/language-server/src/Talewright.LanguageServer -c Release --no-build -p:Version=$VERSION -o artifacts/packages
 python3 .github/scripts/verify_packages.py artifacts/packages $VERSION --smoke
 ```
 
 Use a fresh output directory when changing package versions: verification rejects
 unexpected/duplicate packages instead of accidentally publishing stale files.
-Pack the three projects sequentially: solution-wide packing can evaluate the
+Pack the four projects sequentially: solution-wide packing can evaluate the
 CLI's publish graph concurrently with RCL packing and omit static assets.
 
 Pages publishing also checks the real static output at the site root, where
@@ -507,7 +509,7 @@ Without `TALEWRIGHT_WEB_BASE_PATH`, browser tests run at the root.
 
 ## Browser player tests
 
-Requires the .NET 10 SDK and Python 3. No Node/npm project or PowerShell installation is needed.
+Requires the .NET 11 SDK and Python 3. No Node/npm project or PowerShell installation is needed.
 
 ```bash
 # Once, and again when the pinned Microsoft.Playwright package changes.
@@ -546,7 +548,7 @@ TALEWRIGHT_E2E_JOBS=2 ./nx run Talewright.Player.E2E.Tests:e2e-linux
 ```
 
 GitHub Actions browser and Linux native UI jobs use a prebuilt versioned GHCR image
-(`ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1`) instead of reinstalling browser/native dependencies
+(`ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3`) instead of reinstalling browser/native dependencies
 every run. Those jobs call `.github/docker/ui-tests/verify.py` before test execution to enforce
 Playwright/.NET compatibility with the checked-out repository pins and to require non-root execution.
 
@@ -688,7 +690,7 @@ This suite launches **Photino itself** and drives the installed WebKitGTK access
 substitute. The same C#/xUnit project uses the distro's Python AT-SPI bindings as a command adapter;
 dogtail and Selenium are not needed.
 
-The current target is the Linux development machine: Ubuntu 24.04, distro WebKitGTK 4.1, .NET 10,
+The current target is the Linux development machine: Ubuntu 24.04, distro WebKitGTK 4.1, .NET 11,
 system Python 3, GTK 3, Xvfb, and AT-SPI. Windows is tested manually; cross-platform native automation
 is not a prerequisite.
 The distro's security-updated WebKitGTK is intentionally not frozen at a vulnerable package patch version;

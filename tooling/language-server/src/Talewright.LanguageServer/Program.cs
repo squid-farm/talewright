@@ -2,7 +2,7 @@ using Talewright.LanguageServer;
 
 if (args is ["--help"] or ["-h"])
 {
-    Console.WriteLine("talewright-lsp --stdio\nLong-running LSP server. Requires .NET 10. Protocol on stdout; errors on stderr.");
+    Console.WriteLine("talewright-lsp --stdio\nLong-running LSP server. Requires .NET 11. Protocol on stdout; errors on stderr.");
     return 0;
 }
 if (args is not ["--stdio"])
