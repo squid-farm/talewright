@@ -193,16 +193,20 @@ public sealed class StoryCondition
 
         static void PushPlainTextExpressions(PlainTextTemplate template, Stack<Expr> pending)
         {
-            foreach (var part in template.Parts.OfType<PlainTextSubstitutionPart>())
+            for (var partIndex = template.Parts.Count - 1; partIndex >= 0; partIndex--)
             {
-                pending.Push(part.Value);
-                foreach (var modifier in part.Modifiers)
+                if (template.Parts[partIndex] is not PlainTextSubstitutionPart part)
+                    continue;
+
+                for (var modifierIndex = part.Modifiers.Count - 1; modifierIndex >= 0; modifierIndex--)
                 {
-                    if (modifier.Singular is { } singular)
-                        PushPlainTextExpressions(singular, pending);
+                    var modifier = part.Modifiers[modifierIndex];
                     if (modifier.Plural is { } plural)
                         PushPlainTextExpressions(plural, pending);
+                    if (modifier.Singular is { } singular)
+                        PushPlainTextExpressions(singular, pending);
                 }
+                pending.Push(part.Value);
             }
         }
 
