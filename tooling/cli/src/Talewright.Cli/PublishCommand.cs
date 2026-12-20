@@ -12,25 +12,31 @@ namespace Talewright.Cli;
 public sealed class PublishSettings : CliSettings
 {
     [CommandArgument(0, "<story-root>")]
+    [Description("Story folder containing story.talewright.yaml.")]
     public string Root { get; set; } = "";
 
     [CommandOption("-o|--output <PATH>")]
+    [Description("Required output ZIP path, or directory with --split or --target all. Existing output needs confirmation or --force.")]
     public string? Destination { get; set; }
 
     [CommandOption("-a|--all-in-one")]
+    [Description("Include the player and engine; without this, publish story files only.")]
     public bool AllInOne { get; set; }
 
     [CommandOption("--target <TARGET>")]
+    [Description("web, desktop or all. Default: web; all requires -a and a directory output.")]
     public string? Target { get; set; }
 
     [CommandOption("--runtime <RID>")]
+    [Description("Desktop runtime ID; defaults to all six supported runtimes.")]
     public string? Runtime { get; set; }
 
     [CommandOption("--force")]
+    [Description("Replace existing output without asking. Does not skip validation and is independent of --non-interactive.")]
     public bool Force { get; set; }
 
     [CommandOption("--split")]
-    [Description("Publish one ZIP per supported desktop runtime; --output is a directory.")]
+    [Description("With -a --target desktop|all, publish one ZIP per supported runtime; --output is a directory.")]
     public bool Split { get; set; }
 
     public override ValidationResult Validate()

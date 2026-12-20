@@ -148,8 +148,9 @@ with `--rule`.
 
 ## Command-line codes
 
-`talewright validate` and `talewright lint` report these for problems with the command itself rather than
-the story. See the [CLI reference](cli.md#output-contract).
+`talewright validate` and `talewright lint` use these for machine-readable invocation and operational
+failures rather than story diagnostics. Human-facing command-line parsing errors use Spectre CLI's
+helpful text without a diagnostic code. See the [CLI reference](cli.md#output-contract).
 
 | Code | Meaning |
 |---|---|

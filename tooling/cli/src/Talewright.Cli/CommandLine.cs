@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -23,20 +24,42 @@ public static class CommandLine
         PublishCommand.Operations? publication = null, NativeHostLauncher.Operations? nativeLaunch = null,
         CancellationToken cancellationToken = default)
     {
-        if (args.Length == 0)
-        {
-            return Failure(CliDiagnosticCodes.InvalidCommandOrOptions, "Choose a command. Use 'talewright --help' for available commands.", false, output, error);
-        }
+        var appArgs = args.Length == 0 ? ["--help"] : args;
 
         // Spectre's version shortcut otherwise ignores extra arguments and case sensitivity.
-        if ((args[0].Equals("--version", StringComparison.OrdinalIgnoreCase) ||
-             args[0].Equals("-v", StringComparison.OrdinalIgnoreCase)) &&
-            (args.Length != 1 || args[0] is not ("--version" or "-v")))
+        if ((appArgs[0].Equals("--version", StringComparison.OrdinalIgnoreCase) ||
+             appArgs[0].Equals("-v", StringComparison.OrdinalIgnoreCase)) &&
+            (appArgs.Length != 1 || appArgs[0] is not ("--version" or "-v")))
         {
             return Failure(CliDiagnosticCodes.InvalidCommandOrOptions, "Use 'talewright --version' or 'talewright -v' without other arguments.",
                 false, output, error);
         }
 
+        var app = CreateApp(output, error, input, publication, nativeLaunch, true);
+        try
+        {
+            return app.Run(appArgs, cancellationToken);
+        }
+        catch (CommandParseException ex)
+        {
+            return ReportInvocationFailure(appArgs, ex.Message, output, error,
+                () => RunWithSpectreErrors(() => CreateApp(output, error, input, publication, nativeLaunch, false)
+                    .Run(appArgs, cancellationToken)));
+        }
+        catch (CommandRuntimeException ex)
+        {
+            return ReportInvocationFailure(appArgs, ex.Message, output, error);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            error.WriteLine("Canceled.");
+            return 130;
+        }
+    }
+
+    private static CommandApp CreateApp(TextWriter output, TextWriter error, CliInput input,
+        PublishCommand.Operations? publication, NativeHostLauncher.Operations? nativeLaunch, bool propagateExceptions)
+    {
         var app = new CommandApp();
         app.Configure(config =>
         {
@@ -46,7 +69,10 @@ public static class CommandLine
             config.SetApplicationVersion(Markup.Escape(version));
             config.CaseSensitivity(CaseSensitivity.All);
             config.UseStrictParsing();
-            config.PropagateExceptions();
+            if (propagateExceptions)
+            {
+                config.PropagateExceptions();
+            }
             config.SetHelpProvider(new CliHelpProvider(config.Settings));
             config.ConfigureConsole(AnsiConsole.Create(new AnsiConsoleSettings
             {
@@ -77,43 +103,45 @@ public static class CommandLine
                 .WithDescription("Play a story folder in a native window.")
                 .WithData(writers);
         });
-        try
-        {
-            return app.Run(args, cancellationToken);
-        }
-        catch (Exception ex) when (ex is CommandParseException or CommandRuntimeException)
-        {
-            return ReportInvocationFailure(args, ex.Message, output, error);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            error.WriteLine("Canceled.");
-            return 130;
-        }
+        return app;
     }
 
-    private static int ReportInvocationFailure(string[] args, string message, TextWriter output, TextWriter error)
+    private static int ReportInvocationFailure(string[] args, string message, TextWriter output, TextWriter error,
+        Func<int>? reportHumanError = null)
     {
         // A failed strict parse does not expose settings. Let Spectre recover the
         // diagnostic format without interpreting option spellings a second way.
+        var failure = new InvocationFailure(message, output, error);
         var app = new CommandApp();
         app.Configure(config =>
         {
             config.PropagateExceptions();
             config.CaseSensitivity(CaseSensitivity.All);
             config.AddCommand<InvocationFailureCommand>("validate")
-                .WithData(new InvocationFailure(message, output, error));
+                .WithData(failure);
             config.AddCommand<InvocationFailureCommand>("lint")
-                .WithData(new InvocationFailure(message, output, error));
+                .WithData(failure);
         });
         try
         {
-            return app.Run(args);
+            var result = app.Run(args);
+            return failure.Json ? result : reportHumanError?.Invoke()
+                ?? Failure(CliDiagnosticCodes.InvalidCommandOrOptions, message, false, output, error);
         }
         catch (Exception ex) when (ex is CommandParseException or CommandRuntimeException)
         {
+            if (reportHumanError is not null)
+            {
+                return reportHumanError();
+            }
             return Failure(CliDiagnosticCodes.InvalidCommandOrOptions, message, false, output, error);
         }
+    }
+
+    private static int RunWithSpectreErrors(Func<int> run)
+    {
+        var exitCode = run();
+        return exitCode == -1 ? 2 : exitCode;
     }
 
     internal static int Failure(string code, string message, bool json, TextWriter output, TextWriter error)
@@ -151,7 +179,7 @@ public abstract class CliSettings : CommandSettings
     internal const string NonInteractiveDescription = "Never prompt; does not imply --force or change validation/output.";
 
     [CommandOption("--non-interactive")]
-    [System.ComponentModel.Description(NonInteractiveDescription)]
+    [Description(NonInteractiveDescription)]
     public bool NonInteractive { get; set; }
 }
 
@@ -169,13 +197,16 @@ internal sealed class CliHelpProvider(ICommandAppSettings settings) : HelpProvid
 public sealed class ValidationSettings : CliSettings
 {
     [CommandArgument(0, "<story-root>")]
+    [Description("Story folder containing story.talewright.yaml.")]
     public string Root { get; set; } = "";
 
     [CommandOption("--format <FORMAT>")]
-    [System.ComponentModel.DefaultValue("human")]
+    [DefaultValue("human")]
+    [Description("Output human-readable diagnostics or JSON. Default: human.")]
     public string Format { get; set; } = "human";
 
     [CommandOption("--warnings-as-errors")]
+    [Description("Fail when any compiler warning is reported; warnings pass by default.")]
     public bool WarningsAsErrors { get; set; }
 
     public override ValidationResult Validate() => Format is "human" or "json"
@@ -227,7 +258,13 @@ public sealed class ValidateCommand : Command<ValidationSettings>
     }
 }
 
-internal sealed record InvocationFailure(string Message, TextWriter Output, TextWriter Error);
+internal sealed class InvocationFailure(string message, TextWriter output, TextWriter error)
+{
+    public string Message { get; } = message;
+    public TextWriter Output { get; } = output;
+    public TextWriter Error { get; } = error;
+    public bool Json { get; set; }
+}
 
 public sealed class InvocationFailureSettings : CliSettings
 {
@@ -243,7 +280,10 @@ public sealed class InvocationFailureCommand : Command<InvocationFailureSettings
     public override int Execute(CommandContext context, InvocationFailureSettings settings, CancellationToken cancellationToken)
     {
         var failure = (InvocationFailure)context.Data!;
-        return CommandLine.Failure(CliDiagnosticCodes.InvalidCommandOrOptions, failure.Message, settings.Format == "json", failure.Output, failure.Error);
+        failure.Json = settings.Format == "json";
+        return failure.Json
+            ? CommandLine.Failure(CliDiagnosticCodes.InvalidCommandOrOptions, failure.Message, true, failure.Output, failure.Error)
+            : 2;
     }
 }
 
