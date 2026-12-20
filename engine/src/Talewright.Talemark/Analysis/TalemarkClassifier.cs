@@ -98,8 +98,17 @@ public static class TalemarkClassifier
                 .Append(locate(close < 0 ? literal.End - (literal.Closed ? 1 : 0) : literal.ValueOffsets[close]))
                 .ToArray();
             var expressionSource = SourceText.Mapped(expressionText, expressionLocations);
-            ClassifyExpressionSyntax(expressionText, expressionSource.Locate, output, cancellationToken,
-                talemarkVersion);
+            if (InlineParser.TryReadReusableUse(expressionText, out var reusableUse))
+            {
+                AddRange(expressionSource, reusableUse.KeywordStart, reusableUse.Keyword.Length,
+                    TalemarkClassificationKind.Keyword);
+                if (reusableUse.NameLength > 0)
+                    AddRange(expressionSource, reusableUse.NameStart, reusableUse.NameLength,
+                        TalemarkClassificationKind.Identifier);
+            }
+            else
+                ClassifyExpressionSyntax(expressionText, expressionSource.Locate, output, cancellationToken,
+                    talemarkVersion);
 
             if (close < 0)
                 return;
@@ -112,6 +121,9 @@ public static class TalemarkClassifier
         }
 
         AddString(sourceStart, token.Offset + token.Length);
+
+        void AddRange(SourceText source, int start, int length, TalemarkClassificationKind kind) =>
+            output.Add(new(new SourceRange(source.Locate(start), source.Locate(start + length)), kind));
 
         void AddString(int start, int end)
         {

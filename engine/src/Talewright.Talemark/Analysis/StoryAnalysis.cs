@@ -441,6 +441,14 @@ public static class StoryAnalyzer
             }
 
             collector.ClassificationSources.Add((file, syntax));
+            var fragmentSyntax = new FragmentSyntaxIndex();
+            foreach (var fragment in (context?.Fragments.Sources ?? [])
+                         .Where(fragment => fragment.File != file)
+                         .Concat(syntax.Scenes.Select(scene => (File: file, Syntax: syntax, Scene: scene))))
+                // Other files' declarations are located at their names, so match the header line.
+                if (storyDeclarations.TryGetValue(new SceneId(fragment.Scene.Id), out var declaration) &&
+                    declaration.Location.File == fragment.File && declaration.Location.Line == fragment.Scene.Line + 1)
+                    fragmentSyntax.Add(fragment.File, fragment.Syntax, fragment.Scene);
             var currentSymbols = new StorySymbols
             {
                 Analysis = collector,
@@ -458,6 +466,7 @@ public static class StoryAnalyzer
                 Predicates = context?.Predicates ?? options.Predicates,
                 Modifiers = context?.Modifiers ?? options.Modifiers,
                 StatGuidance = context?.StatGuidance,
+                Fragments = fragmentSyntax,
             };
             collector.SymbolContext = currentSymbols;
             var currentFragments = new List<ParsedFragment>();

@@ -159,6 +159,9 @@ internal sealed partial class TaleBinder
         var location = At(syntax.HeaderIndent);
         _sceneSyntax = syntax;
         _scene = new SceneBuilder(new SceneId(syntax.Id), location);
+        // A fragment's quoted slots must not insert the fragment itself.
+        if (syntax.DeclarationKind == TaleDeclarationKind.Fragment)
+            _symbols.Fragments.Path.Add(_scene.Id);
         TaleFileSyntax.Report(_file, syntax, _diagnostics);
     }
 
@@ -194,6 +197,7 @@ internal sealed partial class TaleBinder
                 new(nameStart, nameStart.Offset(_sceneSyntax.Id.Length))));
         }
         _scene = null;
+        _symbols.Fragments.Path.Clear();
     }
 
     private void ParseSceneLine(TaleLineSyntax syntax)

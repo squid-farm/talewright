@@ -94,8 +94,10 @@ internal sealed class ExpressionBinder
 
                     if (call.ArgumentLiteral is { } singularLiteral && call.PluralArgumentLiteral is { } pluralLiteral)
                     {
-                        var singular = PlainTextTemplateSyntax.Parse(singularLiteral, locate, symbols, diagnostics);
-                        var plural = PlainTextTemplateSyntax.Parse(pluralLiteral, locate, symbols, diagnostics);
+                        var singular = PlainTextTemplateSyntax.Parse(singularLiteral, locate, symbols, diagnostics,
+                            sceneOwner);
+                        var plural = PlainTextTemplateSyntax.Parse(pluralLiteral, locate, symbols, diagnostics,
+                            sceneOwner);
                         if (singular is null || plural is null)
                             throw new BindingException();
                         modifier = singular is [TextTemplate singularText] && plural is [TextTemplate pluralText]
@@ -236,7 +238,8 @@ internal sealed class ExpressionBinder
         if (!PlainTextTemplateSyntax.HasSubstitutions(text.Literal))
             return new TextLiteral(text.Value);
 
-        var template = PlainTextTemplateSyntax.Parse(text.Literal, _locate, _symbols, _diagnostics);
+        var template = PlainTextTemplateSyntax.Parse(text.Literal, _locate, _symbols, _diagnostics,
+            _sceneOwner);
         if (template is null)
             throw new BindingException();
         var plainText = PlainTextTemplateSyntax.ToExpressionTemplate(template);

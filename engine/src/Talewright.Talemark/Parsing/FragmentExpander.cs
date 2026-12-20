@@ -14,11 +14,11 @@ namespace Talewright.Talemark.Parsing;
 /// </summary>
 internal static class FragmentExpander
 {
-    private const int MaximumDepth = 64;
+    private const int MaximumDepth = FragmentSyntaxIndex.MaximumDepth;
 
     internal static List<ParsedScene> Expand(List<ParsedScene> scenes,
         IReadOnlyList<ParsedFragment> fragments, IReadOnlyList<ParsedFragment> partials, DiagnosticBag diagnostics,
-        CancellationToken cancellationToken, bool validateWholeStory)
+        CancellationToken cancellationToken, bool validateWholeStory, IReadOnlySet<SceneId>? quotedUses = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (fragments.Count == 0 && partials.Count == 0 && !scenes.Any(scene => scene.HasPartialUse))
@@ -41,7 +41,7 @@ internal static class FragmentExpander
             }
         }
 
-        var used = new HashSet<SceneId>();
+        var used = quotedUses is null ? new HashSet<SceneId>() : new HashSet<SceneId>(quotedUses);
         var expanded = new List<ParsedScene>(scenes.Count);
         foreach (var scene in scenes)
         {
