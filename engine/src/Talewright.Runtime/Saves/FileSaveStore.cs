@@ -97,6 +97,10 @@ public sealed class FileSaveStore(string root) : ISaveStore
         {
             throw new FileNotFoundException("No save exists at this location.", path, ex);
         }
+        catch (UnauthorizedAccessException ex) when (Directory.Exists(path))
+        {
+            throw new IOException("The save location is a directory, not a saved game.", ex);
+        }
         await using var ownedStream = stream;
         if (stream.Length is 0 || stream.Length > maxBytes)
         {

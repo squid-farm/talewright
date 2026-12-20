@@ -537,16 +537,16 @@
         if (save is null) return;
         var sequence = ++_triggerSaveSequence;
         var generation = _generation;
-        var storyId = Story.Id;
+        var story = Story;
         _pendingTriggerSave = save;
         _triggerSaveWritePending = true;
         var previous = _triggerSaveTail;
-        var current = PersistTriggerSaveAfterAsync(previous, store, storyId, save, generation, sequence);
+        var current = PersistTriggerSaveAfterAsync(previous, store, story, save, generation, sequence);
         _triggerSaveTail = current;
         await current;
     }
 
-    private async Task PersistTriggerSaveAfterAsync(Task previous, ISaveStore store, string storyId,
+    private async Task PersistTriggerSaveAfterAsync(Task previous, ISaveStore store, StoryDefinition story,
         TriggerSave save, int generation, int sequence)
     {
         await previous;
@@ -554,7 +554,9 @@
 
         try
         {
-            await store.WriteTriggerAsync(storyId, save);
+            await CheckpointSaveGuard.CheckTriggerAsync(store, story);
+            if (!TriggerSaveIsCurrent(generation, sequence)) return;
+            await store.WriteTriggerAsync(story.Id, save);
         }
         catch (Exception ex) when (IsAutosaveFailure(ex))
         {
@@ -675,7 +677,11 @@
         var data = _session.Save(_session.CaptureSummary(DateTimeOffset.UtcNow));
         if (slot == SaveEntry.QuickSlot)
         {
-            await SaveStore!.WriteQuickAsync(Story.Id, data);
+            var store = SaveStore!;
+            var story = Story;
+            await CheckpointSaveGuard.CheckQuickAsync(store, story);
+            if (generation != _generation || _disposed) return;
+            await store.WriteQuickAsync(story.Id, data);
         }
         else
         {

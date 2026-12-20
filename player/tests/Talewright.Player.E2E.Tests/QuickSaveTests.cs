@@ -254,6 +254,62 @@ public sealed class QuickSaveTests(WebHostFixture host, ITestOutputHelper output
         await Observe(new(null, "Finished safely.", Ended: true));
     }
 
+    [Fact]
+    public async Task Colliding_story_id_preserves_incompatible_quick_and_trigger_checkpoints()
+    {
+        var id = $"collision-{Guid.NewGuid():N}";
+        var first = TestStories.AutosaveOptOut(id);
+        var manifest = new ManifestFaker(id, "A different story", "lobby") { Autosave = false };
+        manifest.Character("player", "Rider");
+        var alarm = manifest.Flag("alarm");
+        var noted = manifest.Flag("noted");
+        manifest.Trigger("bell", alarm.ToString(), EffectFaker.Set(noted), save: true);
+        var second = new StoryFixture("different", manifest.Build(), $"""
+            === lobby
+            A different adventure.
+            {ChoiceFaker.Create("tower", "Ring bell", effect: EffectFaker.Set(alarm))}
+            === tower
+            A distant tower.
+            -> END
+            """);
+        await Upload(first);
+        await Choose("Continue");
+        await AssertText(text => Assert.Contains("Finished.", text));
+        await QuickSave();
+        await Driver.ClickAsync("Saves");
+        await AssertText(text => Assert.Contains("checkpoint", text));
+        await Driver.ClickAsync("Close saves");
+
+        var store = PlayerTarget.IsDesktop ? new FileSaveStore(NativeSaveRoot) : null;
+        var originalQuick = store is null
+            ? await ReadBrowserSaveAsync(id, "\0quick")
+            : await store.ReadQuickAsync(id);
+        var originalTrigger = store is null
+            ? await ReadBrowserSaveAsync(id, "\0trigger")
+            : (await store.ReadTriggerAsync(id)).Data;
+        await Library();
+        await Upload(second);
+        await Driver.ClickAsync("Quick Save");
+        await AssertText(text => Assert.Contains("existing Quick Save checkpoint cannot be loaded", text));
+        await Choose("Ring bell");
+        await AssertText(text => Assert.Contains("existing trigger checkpoint cannot be loaded", text));
+        await Driver.ClickAsync("Retry trigger save");
+        await AssertText(text => Assert.Contains("existing trigger checkpoint cannot be loaded", text));
+
+        Assert.Equal(originalQuick, store is null
+            ? await ReadBrowserSaveAsync(id, "\0quick")
+            : await store.ReadQuickAsync(id));
+        Assert.Equal(originalTrigger, store is null
+            ? await ReadBrowserSaveAsync(id, "\0trigger")
+            : (await store.ReadTriggerAsync(id)).Data);
+        await Library();
+        await Upload(first);
+        await Driver.ClickAsync("Saves");
+        await ClickLoad("quick");
+        await Driver.ClickAsync("Load save");
+        await Observe(new(null, "Finished.", Ended: true));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
