@@ -93,6 +93,50 @@ public sealed class ValidatedSaveImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Checkpoint_guard_accepts_missing_and_restorable_saves_and_rejects_incompatible_or_damaged_saves()
+    {
+        var fixture = TestStories.AutosaveOptOut("checkpoint-collision");
+        var first = fixture.Compile();
+        var second = (fixture with { Tale = fixture.Tale.Replace("finish", "elsewhere", StringComparison.Ordinal) }).Compile();
+        var compatible = (fixture with { Tale = fixture.Tale.Replace("A new start.", "A revised start.", StringComparison.Ordinal) }).Compile();
+        var history = new StoryHistory(first, 1);
+        history.Choose("c0");
+        var original = history.Save();
+        Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(second, original));
+
+        var store = new FileSaveStore(_directory);
+        await CheckpointSaveGuard.CheckQuickAsync(store, second);
+        await CheckpointSaveGuard.CheckTriggerAsync(store, second);
+        await store.WriteQuickAsync(first.Id, original);
+        await store.WriteTriggerAsync(first.Id, new TriggerSave("checkpoint", original));
+
+        await CheckpointSaveGuard.CheckQuickAsync(store, compatible);
+        await CheckpointSaveGuard.CheckTriggerAsync(store, compatible);
+        var quickError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, second));
+        var triggerError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, second));
+        Assert.Contains("not replaced", quickError.Message);
+        Assert.Contains("not replaced", triggerError.Message);
+        Assert.Equal(original, await store.ReadQuickAsync(first.Id));
+        Assert.Equal(original, (await store.ReadTriggerAsync(first.Id)).Data);
+
+        await store.WriteQuickAsync(first.Id, "broken"u8.ToArray());
+        await store.WriteTriggerAsync(first.Id, new TriggerSave("checkpoint", "broken"u8.ToArray()));
+        await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, first));
+        await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, first));
+
+        var quickPath = Directory.GetFiles(_directory, "quick" + SaveFormat.FileExtension, SearchOption.AllDirectories).Single();
+        var triggerPath = Directory.GetFiles(_directory, "trigger" + SaveFormat.FileExtension, SearchOption.AllDirectories).Single();
+        await File.WriteAllBytesAsync(quickPath, []);
+        await File.WriteAllBytesAsync(triggerPath, "broken"u8.ToArray());
+        quickError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, first));
+        triggerError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, first));
+        Assert.Contains("not replaced", quickError.Message);
+        Assert.Contains("not replaced", triggerError.Message);
+        Assert.Empty(await File.ReadAllBytesAsync(quickPath));
+        Assert.Equal("broken"u8.ToArray(), await File.ReadAllBytesAsync(triggerPath));
+    }
+
+    [Fact]
     public async Task Desktop_import_of_a_compatible_revision_preserves_bytes_and_failed_overwrites()
     {
         var (original, updated, divergent) = Revisions();

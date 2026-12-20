@@ -204,6 +204,8 @@ overwrite confirmation. It uses the same atomic storage, summary and persisted-p
 load guard as named saves. The dialog marks it **Quick Save checkpoint**, independently of
 user-entered names; Quick Save can never overwrite a named slot. Failure keeps the previous
 checkpoint and reports advice; retry using Quick Save.
+Before replacing a Quick Save or trigger checkpoint, the player checks that the existing checkpoint
+restores with the current story. An incompatible or damaged checkpoint is kept and reported.
 Use **Saves** to open the modal and automatically refresh its list. New entries show scene title,
 actual UTC save time and character name. Missing/malformed details are explicitly unavailable;
 listing never replays a story. Saving to an existing name requires **Confirm overwrite**.

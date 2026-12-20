@@ -78,6 +78,10 @@ A story can have several kinds of save:
 - **Trigger checkpoint:** one slot, written when a [trigger](writing-stories.md#triggers) marked
   `save: true` fires. It's labeled with the trigger's ID, and the next saving trigger replaces it.
 
+If an existing Quick Save or trigger checkpoint can't be loaded with the current story, Talewright
+keeps it and reports the problem instead of replacing it. Open it with the story or story version
+that created it; if available, you can export it from **Saves**.
+
 Before loading a save, the player asks **Load save** or **Keep playing** if your current progress
 isn't saved anywhere. A failed load or save leaves your current game and your existing saves as
 they were; follow the advice shown and try again. Restarting or reopening the player keeps all
