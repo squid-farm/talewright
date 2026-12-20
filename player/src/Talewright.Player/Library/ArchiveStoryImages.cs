@@ -48,7 +48,7 @@ public sealed class ArchiveStoryImages : IStoryImageSource
             cancellationToken.ThrowIfCancellationRequested();
             if (!_images.TryGetValue(path, out var entry))
                 throw new FileNotFoundException($"Image '{path}' is unavailable in the story archive.", path);
-            var stream = new ImageStream(this, path, entry.Open(), entry.Length, cancellationToken);
+            var stream = new ImageStream(this, entry.Open(), cancellationToken);
             _streams.Add(stream);
             return ValueTask.FromResult<Stream>(stream);
         }
@@ -67,12 +67,10 @@ public sealed class ArchiveStoryImages : IStoryImageSource
         }
     }
 
-    internal sealed class ImageStream(ArchiveStoryImages owner, string path, Stream input, long declaredLength,
-        CancellationToken cancellationToken) : Stream
+    private sealed class ImageStream(ArchiveStoryImages owner, Stream input, CancellationToken cancellationToken) : Stream
     {
         private long _position;
         private bool _disposed;
-        private bool _failed;
         public override bool CanRead => !_disposed;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
@@ -89,19 +87,10 @@ public sealed class ArchiveStoryImages : IStoryImageSource
             {
                 ObjectDisposedException.ThrowIf(_disposed || owner._disposed, this);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_failed) throw new InvalidDataException($"Image '{path}' exceeded the archive expansion bound.");
                 if (buffer.IsEmpty) return 0;
-                var remaining = declaredLength - _position;
-                var requested = (int)Math.Min(Math.Min(buffer.Length, 64 * 1024),
-                    remaining < 64 * 1024 ? remaining + 1 : 64 * 1024);
+                var requested = Math.Min(buffer.Length, 64 * 1024);
                 var count = input.Read(buffer[..requested]);
-                var position = _position + count;
-                if (position > declaredLength)
-                {
-                    _failed = true;
-                    throw new InvalidDataException($"Image '{path}' expands beyond its declared ZIP entry size.");
-                }
-                _position = position;
+                _position += count;
                 return count;
             }
         }

@@ -155,9 +155,10 @@ when loading fails. A loaded story retains one parsed archive, not expanded imag
 Source discovery uses the shared configuration/narrative predicates and root mapping.
 Compressed input (including the separate 1 GiB browser upload guard), expanded
 content, each expanded read, and retained stream/Blob ownership are distinct concerns.
-ZIP images have no combined expanded text/image budget. Each image read is chunked and stops if
-actual expansion exceeds that entry's declared size; only that image fails. Text archives retain
-their separate 100,000-source-file, 256 MiB per-file and 1 GiB total actual-read defenses, including
+ZIP images have no combined expanded text/image budget. Image reads are chunked; the .NET ZIP
+reader handles entry lengths and validates checksums when the expected length is reached. A failed
+image transfer does not prevent other images from loading. Text archives retain their separate
+100,000-source-file, 256 MiB per-file and 1 GiB total actual-read defenses, including
 configuration text and BOM bytes. These archive-text defenses are not folder authoring limits.
 Folders have no authored source-count or byte ceilings; path/link/depth checks remain. None of
 these protections certifies a story or bounds retained history memory. Late read/decode failures preserve the adopted narrative

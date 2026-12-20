@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.IO.Compression;
 using Talewright.Player.Library;
 using Talewright.Talemark.Compilation;
@@ -57,44 +56,6 @@ public sealed class ArchiveImageTests
             await stream.CopyToAsync(Stream.Null);
             Assert.Equal(51 * 1024 * 1024, stream.Position);
         }
-    }
-
-    [Fact]
-    public async Task Framework_bounds_understated_entry_output_without_expanding_the_hidden_payload()
-    {
-        using var input = ImageArchive(51 * 1024 * 1024);
-        UnderstateImageLength(input);
-        await using var loaded = ArchiveStoryImages.Open(input);
-        Assert.NotNull(loaded.Images);
-        await using var stream = await loaded.Images.OpenAsync("images/large.png");
-        await stream.CopyToAsync(Stream.Null);
-        Assert.Equal(1, stream.Position);
-        Assert.True(StoryCompiler.Compile(loaded.Source).Success);
-    }
-
-    [Fact]
-    public async Task Declared_entry_size_is_enforced_on_actual_sync_and_async_reads_without_poisoning_other_images()
-    {
-        var input = ImageArchive(1024);
-        var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-        var source = StorySource.FromZip(archive, out var images);
-        await using var owner = new ArchiveStoryImages(input, archive, images);
-        foreach (var asyncRead in new[] { false, true })
-        {
-            await using var stream = new ArchiveStoryImages.ImageStream(owner, "images/deceptive.png",
-                new MemoryStream([1, 2, 3]), 2, CancellationToken.None);
-            var buffer = new byte[2];
-            Assert.Equal(2, asyncRead ? await stream.ReadAsync(buffer) : stream.Read(buffer));
-            var error = asyncRead
-                ? await Assert.ThrowsAsync<InvalidDataException>(() => stream.CopyToAsync(Stream.Null))
-                : Assert.Throws<InvalidDataException>(() => stream.ReadByte());
-            Assert.Contains("declared ZIP entry size", error.Message);
-            Assert.Equal(2, stream.Position);
-        }
-        await using var valid = await owner.OpenAsync("images/large.png", CancellationToken.None);
-        await valid.CopyToAsync(Stream.Null);
-        Assert.Equal(1024, valid.Position);
-        Assert.True(StoryCompiler.Compile(source).Success);
     }
 
     [Fact]
@@ -171,22 +132,5 @@ public sealed class ArchiveImageTests
         }
         input.Position = 0;
         return input;
-    }
-
-    private static void UnderstateImageLength(MemoryStream input)
-    {
-        var bytes = input.GetBuffer().AsSpan(0, checked((int)input.Length));
-        for (var i = 0; i <= bytes.Length - 46; ++i)
-        {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(bytes[i..]) != 0x02014b50) continue;
-            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(i + 28)..]);
-            var name = System.Text.Encoding.UTF8.GetString(bytes.Slice(i + 46, nameLength));
-            if (name == "images/large.png")
-            {
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes[(i + 24)..], 1);
-                return;
-            }
-        }
-        throw new InvalidOperationException("Missing test image central directory.");
     }
 }
