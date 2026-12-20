@@ -28,27 +28,24 @@ published as separate packages.
 
 ## Supported .NET versions
 
-The seven engine libraries and the `Talewright` package target **net8.0, net9.0 and net10.0**.
-.NET 8 is the oldest supported runtime; .NET 5/6 and .NET Standard are not targets. Every
-framework group in the package contains all seven assemblies and their XML documentation.
+The seven engine libraries and the `Talewright` package target **net10.0**. .NET 10 is the
+oldest supported runtime; .NET 5/6 and .NET Standard are not targets. The package's .NET 10
+framework group contains all seven assemblies and their XML documentation. Apps targeting .NET 8
+or .NET 9 must use an older Talewright package version or upgrade to .NET 10 or later.
 
 This matters only if you embed the headless engine. Authors and players don't need it. The
 repository SDK, the supplied Blazor player, the hosts, CLI, debugger, language server and C#
-examples all stay on .NET 10. Browser builds and self-contained downloads carry their own runtime,
+examples all target .NET 10. Browser builds and self-contained downloads carry their own runtime,
 so players don't need .NET installed. Building a host from source requires SDK 10; publishing a
 standalone game with the downloaded CLI uses a prebuilt runner and does not.
 
-The engine needs no polyfills or extra packages on .NET 8. Three test calls use an explicit
-`Enumerable.Reverse` so that older targets bind the same overload.
+CI runs the normal .NET 10 suite; see [Contributing](../../CONTRIBUTING.md#set-up) for the
+commands. Release verification checks the package's .NET 10 assemblies and dependency group, and
+the package-consumer check compiles against that target. These checks don't cover every operating
+system or architecture.
 
-CI runs the normal .NET 10 suite and also builds and runs the six engine test suites on .NET 8;
-see [Contributing](../../CONTRIBUTING.md#set-up) for the commands. Release verification checks every
-framework's assemblies and dependency groups, and the package-consumer check compiles against all
-three targets. These checks don't cover every operating system or architecture.
-
-Supporting a runtime is not the same as Microsoft supporting it. Microsoft support for .NET 8 ends
-November 10, 2026; use .NET 10 for new deployments. See the
-[.NET lifecycle table](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+Microsoft support for .NET 10 runs through November 14, 2028; use the latest patch. See the
+[.NET lifecycle table](https://dotnet.microsoft.com/en-us/platform/support/policy).
 
 <a id="compiler-identity-migration"></a>
 

@@ -27,7 +27,7 @@ MAP_ASSETS = ("debug-assets/map/map.js",
                              "d3-zoom.txt")])
 ENGINE_ASSEMBLIES = {"Talewright." + module for module in
                      ("Core", "Graphs", "Rules", "Narrative", "Rulesets.Generic", "Talemark", "Runtime")}
-ENGINE_FRAMEWORKS = ("net8.0", "net9.0", "net10.0")
+ENGINE_FRAMEWORKS = ("net10.0",)
 PUBLISH_TEMPLATE_RUNTIMES = (
     "linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64",
 )
