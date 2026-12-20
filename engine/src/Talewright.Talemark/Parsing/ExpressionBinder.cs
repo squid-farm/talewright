@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.Randomness;
 using Talewright.Core.State;
@@ -312,8 +313,9 @@ internal sealed class ExpressionBinder
         var character = Character(visited.Character);
         if (character != EntityId.Player)
         {
+            var keyword = visited.FirstVisit ? ExpressionVocabulary.FirstVisit : ExpressionVocabulary.Visited;
             Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
-                "Only player visits are tracked; use 'player visited <scene>'.",
+                $"Only player visits are tracked; use '{ExpressionVocabulary.Player} {keyword} <scene>'.",
                 visited.Character.Start);
         }
 
@@ -321,10 +323,16 @@ internal sealed class ExpressionBinder
         var scene = new SceneId(name);
         if (!_symbols.Scenes.Contains(scene))
         {
-            Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(name), visited.Scene.Start);
+            var message = _symbols.NotSceneMessage(name);
+            if (visited.FirstVisit)
+                message += $" '{ExpressionVocabulary.Player} {ExpressionVocabulary.FirstVisit}' needs a scene id.";
+            Fail(CompilerDiagnosticCodes.UnknownScene, message, visited.Scene.Start);
         }
 
-        return new Visited(scene);
+        // Sugar: lowers to exactly the bound form of '<scene>:player:visits == 1'.
+        return visited.FirstVisit
+            ? new BinaryExpr(BinaryOp.Equal, new SceneVisitCountRef(scene), new NumberLiteral(ExactNumber.One))
+            : new Visited(scene);
     }
 
     private Expr BindReference(ReferenceExpressionNode reference)

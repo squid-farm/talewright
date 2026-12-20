@@ -142,7 +142,8 @@ until analysis publishes the latest workspace revision.
 
 Supported slots include scene diverts (including `END`), speech characters,
 scene metadata directives, skill-check actors/stats, and expression namespaces
-for stats, items, factions, flags, and variables. `player visited ` offers scene IDs;
+for stats, items, factions, flags, and variables. `player ` offers `visited` and
+`first-visit`; `player visited ` and `player first-visit ` offer scene IDs;
 `scene:player:visits` and `<scene>:player:visits` complete the visit-count references.
 `item:` references offer item names; `item:<id>:` offers `name` and the item's declared custom
 properties, with type/value details on custom-property completions. Numeric expression contexts

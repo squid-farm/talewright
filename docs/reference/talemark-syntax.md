@@ -1156,6 +1156,8 @@ player:inventory:sword:sharpness
                           front held copy's property, or the current definition value if not held
 player visited temple.hall
                           whether the player has entered the scene
+player first-visit temple.hall
+                          whether this is the player's first visit (temple.hall:player:visits == 1)
 temple.hall:player:visits  number of times the player has entered the scene
 scene:player:visits       number of times the player has entered the expression's owning scene
 true false 12 "text"      literals

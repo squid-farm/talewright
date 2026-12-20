@@ -57,6 +57,7 @@ public sealed class StoryHoverTests
     [InlineData("@requires flag:ready, sho|wn", "Shows a choice", "shown")]
     [InlineData("* [Go] (requires flag:ready, sho|wn) -> END", "Shows a choice", "shown")]
     [InlineData("@requires player vis|ited second", "player visited scene", "visited")]
+    [InlineData("@requires player first-vi|sit second", "player first-visit scene", "first-visit")]
     [InlineData("@requires player h|as rope", "tests whether", "has")]
     [InlineData("~ gi|ve player rope", "numeric expression", "give")]
     [InlineData("~ player:hp +|= 1", "Adds a numeric", "+=")]

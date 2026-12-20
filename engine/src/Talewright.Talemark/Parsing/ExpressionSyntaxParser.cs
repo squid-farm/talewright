@@ -443,12 +443,13 @@ internal sealed class ExpressionSyntaxParser
         if (token.Is(ExpressionVocabulary.False) && !IsVisitCountReference(_position - 1) &&
             !IsInventoryItemReference(_position - 1))
             return new BooleanExpressionNode(false, Span(token));
-        if (IsKeyword(ExpressionVocabulary.Visited))
+        if (IsKeyword(ExpressionVocabulary.Visited) || IsKeyword(ExpressionVocabulary.FirstVisit))
         {
-            Next();
-            var scene = Expect(TokenKind.Identifier, "a scene id after 'visited'");
+            var keyword = Next();
+            var scene = Expect(TokenKind.Identifier, $"a scene id after '{keyword.Text}'");
             return new PlayerVisitedExpressionNode(Span(token), Span(scene),
-                new(token.Offset, scene.Offset + scene.Length - token.Offset));
+                new(token.Offset, scene.Offset + scene.Length - token.Offset),
+                keyword.Is(ExpressionVocabulary.FirstVisit));
         }
 
         if (Peek.Kind == TokenKind.Colon)

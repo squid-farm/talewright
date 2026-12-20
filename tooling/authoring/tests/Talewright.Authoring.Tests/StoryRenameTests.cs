@@ -279,6 +279,53 @@ public sealed class StoryRenameTests
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
+    [Fact]
+    public void First_visit_scene_operands_navigate_and_rename_without_touching_same_spelled_names()
+    {
+        var story = new StorySource(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: first-visit, title: First visit, start: start}
+                characters:
+                  player: {first-name: Ada}
+                flags: [first-visit]
+                """,
+            ["main.tale"] = """
+                === start
+                @requires not player first-visit camp or flag:first-visit
+                {if player first-visit camp}New here.{/if}
+                * [Look] (requires player first-visit camp and player visited first-visit) -> camp
+                === camp
+                -> first-visit
+                === first-visit
+                -> END
+                """,
+        });
+        var analysis = StoryAnalyzer.Analyze(story);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var position = Find(story, "main.tale", "{if player first-visit |camp}");
+
+        var definition = Assert.IsType<SourceRange>(StoryNavigation.Definition(analysis, position));
+        Assert.Equal(Find(story, "main.tale", "=== |camp").Line, definition.Start.Line);
+        Assert.Equal(5, StoryReferences.Find(analysis, position, includeDeclaration: true).Count);
+
+        var result = StoryRename.Rename(analysis, position, "campsite", Analyze);
+
+        Assert.Null(result.Refusal);
+        var renamed = Apply(story, result.Edits);
+        Assert.Equal(story.Files[StorySource.ManifestFileName], renamed[StorySource.ManifestFileName]);
+        Assert.Equal("""
+            === start
+            @requires not player first-visit campsite or flag:first-visit
+            {if player first-visit campsite}New here.{/if}
+            * [Look] (requires player first-visit campsite and player visited first-visit) -> campsite
+            === campsite
+            -> first-visit
+            === first-visit
+            -> END
+            """, renamed["main.tale"]);
+    }
+
     private static int CompareRanges(SourceRange left, SourceRange right)
     {
         var file = string.CompareOrdinal(left.Start.File, right.Start.File);

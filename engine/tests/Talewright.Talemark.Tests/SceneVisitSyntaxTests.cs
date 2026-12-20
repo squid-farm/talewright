@@ -173,6 +173,98 @@ public sealed class SceneVisitSyntaxTests
         Assert.False(ExpressionEvaluator.IsTrue(requires, EvaluationContext.For(state)));
     }
 
+    [Fact]
+    public void First_visit_lowers_to_the_visit_count_equal_to_one_and_tracks_each_visit()
+    {
+        var result = Compile("""
+            === start
+            * [Camp] (requires player first-visit camp) -> camp
+            * [Camp again] (requires camp:player:visits == 1) -> camp
+            === camp
+            @requires not player first-visit camp or player first-visit camp and player visited start
+            {if player first-visit camp}Everything here looks unfamiliar.{/if}
+            {if camp:player:visits == 1}Everything here looks unfamiliar.{/if}
+            -> END
+            === other
+            @requires camp:player:visits == 1
+            -> END
+            === sugar
+            @requires player first-visit camp
+            -> END
+            """);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var story = result.Story!;
+        Expr Requires(string scene) => story.GetScene(new SceneId(scene)).Requires!;
+        var canonical = Requires("other");
+        Assert.Equal(canonical, Requires("sugar"));
+        var choices = story.GetScene(new SceneId("start")).Choices;
+        Assert.Equal(choices[1].Requires, choices[0].Requires);
+        var conditionals = CompilerTests.Templates(story.GetScene(new SceneId("camp")))
+            .OfType<ParagraphTemplate>().SelectMany(paragraph => paragraph.Inlines)
+            .OfType<ConditionalInlineTemplate>().ToArray();
+        Assert.Equal(2, conditionals.Length);
+        Assert.Equal(conditionals[1].Condition, conditionals[0].Condition);
+
+        var state = GameState.CreateInitial(story.World, 1);
+        bool IsTrue(Expr expression) => ExpressionEvaluator.IsTrue(expression, EvaluationContext.For(state));
+        string Prose() => new TemplateRenderer().Render(CompilerTests.Templates(story.GetScene(new SceneId("camp"))), state)
+            .ToPlainText();
+        Assert.False(IsTrue(Requires("sugar")));
+        state.Apply(new SceneEntered(new SceneId("start")));
+        Assert.False(IsTrue(Requires("sugar")));
+        Assert.True(IsTrue(Requires("camp")));
+        state.Apply(new SceneEntered(new SceneId("camp")));
+        Assert.True(IsTrue(Requires("sugar")));
+        Assert.True(IsTrue(Requires("camp")));
+        Assert.Equal(2, CountOf(Prose(), "Everything here looks unfamiliar."));
+        state.Apply(new SceneEntered(new SceneId("camp")));
+        Assert.False(IsTrue(Requires("sugar")));
+        Assert.True(IsTrue(Requires("camp")));
+        Assert.Equal(0, CountOf(Prose(), "Everything here looks unfamiliar."));
+
+        static int CountOf(string text, string value) => text.Split(value).Length - 1;
+    }
+
+    [Fact]
+    public void First_visit_is_not_reserved_as_a_flag_or_scene_name()
+    {
+        var manifest = TestStories.ExpressionManifest("visits", "Visits", "start");
+        manifest.Character("guide", "Guide", pronouns: "they");
+        manifest.Flag("first-visit");
+        var result = Compile("""
+            === start
+            @requires flag:first-visit or player first-visit first-visit and first-visit:player:visits == 0 and not player visited first-visit
+            -> first-visit
+            === first-visit
+            -> END
+            """, manifest.Build());
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var requires = result.Story!.GetScene(new SceneId("start")).Requires!;
+        var state = GameState.CreateInitial(result.Story.World, 1);
+        Assert.False(ExpressionEvaluator.IsTrue(requires, EvaluationContext.For(state)));
+        state.Apply(new FlagChanged(new FlagId("first-visit"), true));
+        Assert.True(ExpressionEvaluator.IsTrue(requires, EvaluationContext.For(state)));
+    }
+
+    [Theory]
+    [InlineData("guide first-visit camp", CompilerDiagnosticCodes.UnknownNameOrProperty, "'player first-visit <scene>'", 11)]
+    [InlineData("player first-visit missing", CompilerDiagnosticCodes.UnknownScene,
+        "Unknown scene 'missing'. 'player first-visit' needs a scene id.", 30)]
+    [InlineData("player first-visit", CompilerDiagnosticCodes.InvalidExpression, "a scene id after 'first-visit'", 29)]
+    public void First_visit_reports_the_same_diagnostics_as_visited(string expression, string code, string message,
+        int column)
+    {
+        var result = Compile($"=== start\n@requires {expression}\n-> END\n=== camp\n-> END");
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(code, error.Code);
+        Assert.Contains(message, error.Message);
+        Assert.Equal(2, error.Location.Line);
+        Assert.Equal(column, error.Location.Column);
+    }
+
     [Theory]
     [InlineData("guide:visits > 0")]
     [InlineData("guide:player:visits > 0")]

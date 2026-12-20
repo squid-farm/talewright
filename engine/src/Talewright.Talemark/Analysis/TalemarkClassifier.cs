@@ -162,6 +162,8 @@ public static class TalemarkClassifier
         }
 
         var text = tokens[index].Value;
+        if (IsFirstVisitKeyword(tokens, index))
+            return TalemarkClassificationKind.Keyword;
         var syntaxKind = AuthoringSyntaxVocabulary.ExpressionKind(text);
         if (syntaxKind == AuthoringTokenKind.Image)
             return TalemarkClassificationKind.Function;
@@ -173,6 +175,25 @@ public static class TalemarkClassifier
             AuthoringTokenKind.EndIf)
             return TalemarkClassificationKind.Keyword;
         return TalemarkClassificationKind.Identifier;
+    }
+
+    // 'first-visit' is not reserved; it is a keyword only directly after a subject that begins an operand.
+    private static bool IsFirstVisitKeyword(TokenBuffer tokens, int index)
+    {
+        if (!tokens[index].Is(ExpressionVocabulary.FirstVisit) || index < 1 ||
+            tokens[index - 1].Kind != TokenKind.Identifier || ExpressionParser.IsReserved(tokens[index - 1].Value))
+            return false;
+        if (index == 1)
+            return true;
+        var before = tokens[index - 2];
+        return before.Kind switch
+        {
+            TokenKind.LeftParen or TokenKind.Equal or TokenKind.NotEqual or TokenKind.Less or
+                TokenKind.LessOrEqual or TokenKind.Greater or TokenKind.GreaterOrEqual => true,
+            TokenKind.Identifier => before.Is(ExpressionVocabulary.And) || before.Is(ExpressionVocabulary.Or) ||
+                before.Is(ExpressionVocabulary.Not),
+            _ => false,
+        };
     }
 
     private static bool IsInventoryNamespace(TokenBuffer tokens, int index) =>

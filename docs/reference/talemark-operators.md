@@ -27,6 +27,8 @@ naming lint rules TWL001 and TWL002 check that style only when a story enables t
 The same story-name character set applies in the compiler, manifest schema and editor grammar.
 Expression words such as `true`, `false`, `and`, `or`, `not`, `has` and `visited` have special meanings
 in their expression positions; a valid spelling is not a guarantee that a name is available there.
+`first-visit` is special only directly after the subject of `player first-visit <scene>`, so it
+remains available as a name elsewhere.
 Named predicates use these same case-sensitive identifier rules, including dotted and hyphenated
 names such as `@Can.Open-door`. Invalid predicate names are rejected at C# registration.
 Manipulator names depend on their registration contract.
@@ -134,6 +136,7 @@ New callables follow this guideline. Existing exceptions are listed below.
 | Callable | Family and result | Arguments (slot kind) | Contexts | Notes |
 |---|---|---|---|---|
 | `player visited scene` | Expression predicate; boolean. | One scene name. | Expressions. | True when the player has entered the scene at least once. |
+| `player first-visit scene` | Expression predicate; boolean. | One scene name. | Expressions. | Sugar for `<scene>:player:visits == 1`, lowered to the same bound expression: false before the first entry, true during the first visit, false on later visits. |
 | `#round`, `#round-up`, `#round-down` | Numeric modifier; number. | None. | Numeric expression slots. | Round to nearest with midpoint ties away from zero, mathematical ceiling, or mathematical floor. Use exact values; chain left to right and parenthesize compound expressions. |
 | `scene:player:visits`, `<scene>:player:visits` | Expression reference; number. | Owning-scene alias or one scene name. | Expressions. | Counts player entries, including repeated entries. In a scene, `scene` means the containing scene; in hub candidates and their labels/text it remains the candidate scene. Manifest triggers and character rules with no scene owner read the current scene. Other-character visit counts are unsupported. |
 | `item:<id>:<property>` | Expression reference; the declared custom property's scalar type. | Item ID and custom property key. | Expressions and assignments. | Reads the current definition value. Engine item settings are not custom properties; `name` remains the display-name property. |
@@ -244,6 +247,7 @@ using the quoted-text rules when it is inside syntax.
 | `or` | At least one boolean condition must hold. | 8 | `{if flag:ready or player:hp > 0}Go.{/if}` | TW2003 non-booleans; TW2004 undeclared flag. |
 | `has` | Inventory predicate: character ID on the left, item ID or item variable on the right, followed by an optional numeric quantity. Without a quantity, checks for any positive holding; with one, checks whether the quantity held is at least the specified value. The quantity is a numeric expression through addition/subtraction; comparisons and boolean operators follow the predicate. | 1 | `{if player has rope 2}Ready.{/if}` | TW2001 unknown character/item; TW2003 non-numeric quantity or non-item variable. |
 | `player visited <scene>` | Boolean predicate with one bare scene ID. | 1 | `{if player visited camp}Back again.{/if}` | TW2002 unknown scene; other-character subjects are unsupported. |
+| `player first-visit <scene>` | Boolean predicate with one bare scene ID; sugar for `<scene>:player:visits == 1`. `first-visit` is recognized only after the subject, so it is not reserved: `flag:first-visit` and a scene named `first-visit` still work. | 1 | `{if player first-visit camp}Everything here looks unfamiliar.{/if}` | TW2002 unknown scene; TW1001 missing scene ID; other-character subjects are unsupported. |
 | `scene:player:visits`, `<scene>:player:visits` | Numeric visit count for the owning or named scene. | 1 | `{if camp:player:visits > 1}Back again.{/if}` | TW2002 unknown scene; TW2003 non-number in numeric operations. Manifest expressions with no owner use the current scene. |
 | `item:<id>:<property>` | Current custom item definition value with its declared scalar type. | 1 | `{if item:rope:weight >= 2 and item:rope:magical}Use the charm.{/if}` | TW2001 unknown item/property; TW2003 wrong type. |
 | `character:inventory:item`, `character:inventory:item:name` | Shared item display name for any declared character. | 1 | `{if player:inventory:rope == item:rope}Found it.{/if}` | Reads the definition even when not held; unknown character or item is TW2001. |
@@ -273,7 +277,7 @@ See [declaration ordering and inference](talemark-syntax.md#declaring-variables-
 
 From tightest to loosest:
 
-1. Parenthesized expressions, literals, references, `has`, `player visited <scene>`, named predicates.
+1. Parenthesized expressions, literals, references, `has`, `player visited <scene>`, `player first-visit <scene>`, named predicates.
 2. Unary numeric `-`, then a postfix numeric modifier (`#round`, `#round-up`, `#round-down`).
 3. `*`, `/`.
 4. `+`, binary `-`.
