@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -581,9 +582,32 @@ class UiTestImageContracts(unittest.TestCase):
                       if package.attrib["Include"] == "Microsoft.Playwright"]
         self.assertEqual(playwright, [metadata["playwright"]])
         global_json = json.loads((self.ROOT / "global.json").read_text())
-        self.assertEqual(global_json["sdk"]["version"], metadata["sdk_request"])
+        self.assertIn(global_json["sdk"]["version"],
+                      [metadata["sdk_request"], *metadata.get("additional_sdk_requests", [])])
+        self.assertIn("11.0.100", metadata["additional_sdk_requests"])
         self.assertRegex(metadata["reference"], r"^ghcr\.io/squid-farm/talewright-ui-tests:pw\d+\.\d+\.\d+-r\d+$")
         self.assertEqual(metadata["node_major"], 22)
+
+    def test_image_verifier_accepts_only_declared_sdk_requests(self):
+        verifier = runpy.run_path(str(self.ROOT / ".github/docker/ui-tests/verify.py"))["verify_versions"]
+        metadata = {"playwright": "1.63.0", "sdk_request": "10.0.100",
+                    "additional_sdk_requests": ["11.0.100"]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "player/tests/Talewright.Player.E2E.Tests"
+            project.mkdir(parents=True)
+            (project / "Talewright.Player.E2E.Tests.csproj").write_text(
+                '<Project><ItemGroup><PackageReference Include="Microsoft.Playwright" '
+                'Version="1.63.0" /></ItemGroup></Project>')
+            for version in ("10.0.100", "11.0.100"):
+                with self.subTest(version=version):
+                    (root / "global.json").write_text(json.dumps({"sdk": {"version": version}}))
+                    verifier(root, metadata)
+            (root / "global.json").write_text(json.dumps({"sdk": {"version": "10.0.100"}}))
+            verifier(root, {"playwright": "1.63.0", "sdk_request": "10.0.100"})
+            (root / "global.json").write_text(json.dumps({"sdk": {"version": "9.0.100"}}))
+            with self.assertRaisesRegex(ValueError, "not in image contract"):
+                verifier(root, metadata)
 
     def test_publish_plan_only_publishes_unpublished_tags_from_main(self):
         plan = ui_test_image_plan

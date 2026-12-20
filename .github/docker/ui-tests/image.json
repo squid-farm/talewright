@@ -1,6 +1,7 @@
 {
-  "reference": "ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r2",
+  "reference": "ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3",
   "playwright": "1.63.0",
   "sdk_request": "10.0.100",
+  "additional_sdk_requests": ["11.0.100"],
   "node_major": 22
 }

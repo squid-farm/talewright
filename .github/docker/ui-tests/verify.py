@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 
@@ -18,9 +19,10 @@ def verify_versions(root, metadata):
             "Publish a matching UI image and update the workflow references."
         )
     requested = json.loads((root / "global.json").read_text())["sdk"]["version"]
-    if requested != metadata["sdk_request"]:
+    supported = [metadata["sdk_request"], *metadata.get("additional_sdk_requests", [])]
+    if requested not in supported:
         raise ValueError(
-            f"SDK request {requested} differs from image contract {metadata['sdk_request']}. "
+            f"SDK request {requested} is not in image contract {supported}. "
             "Validate and publish a new UI image before updating CI."
         )
 
@@ -37,6 +39,12 @@ def main():
     verify_versions(args.root, metadata)
     # Resolve through the checkout's global.json, including its roll-forward policy.
     subprocess.run(["dotnet", "--version"], cwd=args.root, check=True)
+    for requested in metadata.get("additional_sdk_requests", []):
+        with tempfile.TemporaryDirectory(prefix="talewright-sdk-check-") as directory:
+            Path(directory, "global.json").write_text(json.dumps({
+                "sdk": {"version": requested, "rollForward": "latestFeature"}
+            }))
+            subprocess.run(["dotnet", "--version"], cwd=directory, check=True)
     node = subprocess.check_output(["node", "--version"], text=True).strip()
     if int(node.lstrip("v").split(".")[0]) != metadata["node_major"]:
         raise ValueError(f"Expected Node {metadata['node_major']}, found {node}")
