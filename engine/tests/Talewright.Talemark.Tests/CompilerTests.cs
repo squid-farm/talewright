@@ -1374,6 +1374,35 @@ public class CompilerTests
         Assert.Equal(new ItemPropertyValue.Boolean(true), item.CustomProperties["plural"]);
     }
 
+    [Theory]
+    [InlineData("count")]
+    [InlineData("'count'")]
+    public void Item_custom_property_cannot_shadow_held_count(string key)
+    {
+        var yaml = Yaml.Replace("rope: { name: coil of rope }",
+            $"rope: {{ name: coil of rope, {key}: 5 }}");
+        var result = Compile("=== a\n{player:inventory:rope:count}\n-> END", yaml);
+
+        Assert.False(result.Success);
+        var error = Assert.Single(result.Errors, d => d.Code == "TW4003");
+        Assert.Contains("count", error.Message);
+        Assert.Contains("reserved", error.Message);
+        AssertYamlKeyLocation(error, yaml, $"{key}: 5");
+    }
+
+    [Fact]
+    public void Other_item_custom_property_names_remain_usable()
+    {
+        var yaml = Yaml.Replace("rope: { name: coil of rope }",
+            "rope: { name: coil of rope, Count: 5, counter: 7 }");
+        var result = Compile("=== a\n{player:inventory:rope:Count} {player:inventory:rope:counter}\n-> END", yaml);
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var properties = result.Story!.World.Items[new ItemId("rope")].CustomProperties;
+        Assert.Contains("Count", properties.Keys);
+        Assert.Contains("counter", properties.Keys);
+    }
+
     [Fact]
     public void One_many_reads_effective_pronouns_on_each_render_not_name_agreement()
     {

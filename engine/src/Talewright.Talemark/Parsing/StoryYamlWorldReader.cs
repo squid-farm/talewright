@@ -184,6 +184,14 @@ internal sealed class StoryYamlWorldReader(StoryYamlContext yaml, StatDiagnostic
                     if (ManifestVocabulary.ItemEngineKeys.Contains(propertyName))
                         continue;
 
+                    if (ManifestVocabulary.ItemHeldStateNames.Contains(propertyName))
+                    {
+                        _yaml.Diagnostics.Error(CompilerDiagnosticCodes.InvalidConfigurationValue,
+                            $"Item property '{propertyName}' is reserved for inventory held state. Use a different custom property name.",
+                            _yaml.At(propertyKey));
+                        continue;
+                    }
+
                     if (_yaml.Identifier(propertyKey, "item property") is { } customName)
                     {
                         HintIfNearItemEngineKey(propertyKey, customName);

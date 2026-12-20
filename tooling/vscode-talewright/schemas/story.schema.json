@@ -441,8 +441,11 @@
     "item": {
       "type": "object",
       "propertyNames": {
-        "$ref": "#/definitions/identifier",
-        "description": "Engine and custom property keys use the shared identifier rules."
+        "allOf": [
+          { "$ref": "#/definitions/identifier" },
+          { "not": { "anyOf": [{ "const": "count" }] } }
+        ],
+        "description": "Engine and custom property keys use the shared identifier rules. Held-state names such as count are reserved."
       },
       "properties": {
         "name": {

@@ -146,6 +146,8 @@ test('item grammar has explicit enum/boolean values and independent defaults', (
     assertInvalid(item, { rarity: invalidProperty }, `custom item property ${JSON.stringify(invalidProperty)}`);
   }
   assertInvalid(item, { 'invalid key': 'unexpected' }, 'invalid custom item key', 'propertyNames');
+  assertInvalid(item, { count: 5 }, 'reserved held count key', 'propertyNames');
+  assertValid(item, { Count: 5, counter: 7 }, 'other custom item keys');
   assert.deepEqual(schema.definitions.item.additionalProperties, { $ref: '#/definitions/itemPropertyValue' });
   assert.equal(schema.definitions.item.properties['name-agreement'].default, 'singular');
   assert.equal(schema.definitions.item.properties.uncountable.default, false);
