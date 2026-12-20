@@ -10,6 +10,7 @@
   { "file": "null-nested-containers.yaml", "schemaValid": false, "compilerCodes": ["TW4003", "TW4003", "TW4003", "TW4003", "TW4003", "TW4003", "TW4003", "TW4003"] },
   { "file": "text-variables.yaml", "schemaValid": true, "compilerCodes": [] },
   { "file": "item-properties-v2.yaml", "schemaValid": true, "compilerCodes": [] },
+  { "file": "item-property-held-count.yaml", "schemaValid": false, "compilerCodes": ["TW4003"], "diagnosticLocations": [{ "line": 9, "column": 5 }] },
   { "file": "item-properties-invalid.yaml", "schemaValid": false, "compilerCodes": ["TW4003", "TW4003", "TW4003", "TW4003"] },
   { "file": "item-stowable.yaml", "schemaValid": true, "compilerCodes": [] },
   { "file": "item-stowable-invalid.yaml", "schemaValid": false, "compilerCodes": ["TW4003"], "diagnosticLocations": [{ "line": 10, "column": 15 }] },

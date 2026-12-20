@@ -1,0 +1,9 @@
+game:
+  id: held-count
+  title: Reserved held count
+  start: beginning
+characters:
+  player: { first-name: Ada }
+items:
+  lantern:
+    count: 5

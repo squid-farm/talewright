@@ -128,6 +128,10 @@ internal static class ManifestVocabulary
     [
         Name, Modifiers, NameAgreement, Uncountable, Divisible, Stowable,
     ];
+    internal static readonly ImmutableArray<string> ItemHeldStateNames =
+    [
+        ExpressionVocabulary.Count,
+    ];
 
     internal static readonly ImmutableArray<string> FixedKeywordValues =
     [

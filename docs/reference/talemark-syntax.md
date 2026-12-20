@@ -198,6 +198,8 @@ triggers:
 Items may declare additional flat custom properties alongside engine settings such as `name` and
 `modifiers`. Custom property values are booleans, numbers or text scalars; lists, mappings, null
 and empty values are invalid. Numeric properties retain exact decimals. Quoted YAML scalars are text, including numeric- or boolean-looking values.
+The custom property name `count` is reserved for the quantity a character holds. Use a different
+name for your own property.
 
 Set `stowable: false` to hide an owned item from the character sheet's inventory list. It defaults
 to `true` and affects display only: counts, `has`, `give`, `take`, and held-item modifiers still

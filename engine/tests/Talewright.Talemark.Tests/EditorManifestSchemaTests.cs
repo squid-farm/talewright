@@ -8,11 +8,26 @@ using Talewright.Rulesets.Generic;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Model;
+using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Tests;
 
 public class EditorManifestSchemaTests
 {
+    [Fact]
+    public void Editor_schema_reserves_the_compiler_held_state_names()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Talewright.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        using var document = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(root.FullName, "tooling", "vscode-talewright", "schemas", "story.schema.json")));
+        var names = document.RootElement.GetProperty("definitions").GetProperty("item")
+            .GetProperty("propertyNames").GetProperty("allOf")[1].GetProperty("not").GetProperty("anyOf")
+            .EnumerateArray().Select(value => value.GetProperty("const").GetString()).Order().ToArray();
+        Assert.Equal(ManifestVocabulary.ItemHeldStateNames.Order(), names);
+    }
+
     [Theory]
     [InlineData("true", true)]
     [InlineData("'false'", false)]
