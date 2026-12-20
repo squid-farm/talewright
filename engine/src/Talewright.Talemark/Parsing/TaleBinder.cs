@@ -159,6 +159,8 @@ internal sealed partial class TaleBinder
         var location = At(syntax.HeaderIndent);
         _sceneSyntax = syntax;
         _scene = new SceneBuilder(new SceneId(syntax.Id), location);
+        if (syntax.DeclarationKind == TaleDeclarationKind.Fragment)
+            _symbols.Fragments.BeginDeclaration(_scene.Id);
         TaleFileSyntax.Report(_file, syntax, _diagnostics);
     }
 
@@ -194,6 +196,7 @@ internal sealed partial class TaleBinder
                 new(nameStart, nameStart.Offset(_sceneSyntax.Id.Length))));
         }
         _scene = null;
+        _symbols.Fragments.EndDeclaration();
     }
 
     private void ParseSceneLine(TaleLineSyntax syntax)

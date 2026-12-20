@@ -1,4 +1,6 @@
+using Talewright.Core.Identity;
 using Talewright.Narrative.Templates;
+using Talewright.Talemark.Analysis;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Vocabulary;
@@ -17,7 +19,22 @@ internal static class PlainTextTemplateSyntax
         return false;
     }
 
+    // An inserted fragment's 'scene' names sceneOwner, the scene that owns the slot.
     internal static IReadOnlyList<TemplateInline>? Parse(QuotedStringSyntax.Result literal,
+        Func<int, SourceLocation> locate, StorySymbols symbols, DiagnosticBag diagnostics, SceneId? sceneOwner = null)
+    {
+        var previousOwner = symbols.Fragments.EnterOwner(sceneOwner);
+        try
+        {
+            return ParseParts(literal, locate, symbols, diagnostics);
+        }
+        finally
+        {
+            symbols.Fragments.RestoreOwner(previousOwner);
+        }
+    }
+
+    private static IReadOnlyList<TemplateInline>? ParseParts(QuotedStringSyntax.Result literal,
         Func<int, SourceLocation> locate, StorySymbols symbols, DiagnosticBag diagnostics)
     {
         var locations = literal.ValueOffsets.Select(locate)
@@ -42,6 +59,25 @@ internal static class PlainTextTemplateSyntax
                 parts.Add(new TextTemplate(literal.Value[textStart..index]));
 
             var expressionText = literal.Value[(index + 1)..close];
+            if (InlineParser.TryReadReusableUse(expressionText, out var reusableUse))
+            {
+                var useSource = SourceText.Mapped(expressionText, locations[(index + 1)..(close + 1)]);
+                var body = symbols.Fragments.ResolveQuotedUse(reusableUse, useSource,
+                    new SourceRange(source.Locate(index), source.Locate(close + 1)), symbols, diagnostics);
+                if (body is null)
+                    return null;
+                foreach (var inline in body)
+                {
+                    if (inline is TextTemplate text && parts is [.., TextTemplate previous])
+                        parts[^1] = new TextTemplate(previous.Text + text.Text);
+                    else
+                        parts.Add(inline);
+                }
+                index = close;
+                textStart = close + 1;
+                continue;
+            }
+
             if (ImageSyntax.IsCall(expressionText))
             {
                 diagnostics.Error(CompilerDiagnosticCodes.InvalidModifier,
@@ -60,7 +96,13 @@ internal static class PlainTextTemplateSyntax
         }
 
         if (textStart < literal.Value.Length)
-            parts.Add(new TextTemplate(literal.Value[textStart..]));
+        {
+            var text = literal.Value[textStart..];
+            if (parts is [.., TextTemplate previous])
+                parts[^1] = new TextTemplate(previous.Text + text);
+            else
+                parts.Add(new TextTemplate(text));
+        }
         if (parts.Count == 0)
             parts.Add(new TextTemplate(string.Empty));
         return parts.AsReadOnly();

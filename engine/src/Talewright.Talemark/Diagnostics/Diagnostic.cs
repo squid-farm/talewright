@@ -44,6 +44,12 @@ public sealed class DiagnosticBag
     public void Error(string code, string message, SourceLocation location, SourceLocation endLocation) =>
         _items.Add(new Diagnostic(DiagnosticSeverity.Error, code, message, location) { EndLocation = endLocation });
 
+    internal void AddOnce(Diagnostic diagnostic)
+    {
+        if (!_items.Contains(diagnostic))
+            _items.Add(diagnostic);
+    }
+
     public void Warning(string code, string message, SourceLocation location) =>
         _items.Add(new Diagnostic(DiagnosticSeverity.Warning, code, message, location));
 

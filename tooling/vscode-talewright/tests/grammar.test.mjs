@@ -79,6 +79,19 @@ test('fallback highlights named fragment uses, including incomplete uses', () =>
     token.scopes.includes('keyword.control.fragment.tale')));
 });
 
+test('fallback highlights fragment uses in quoted plain-text slots', () => {
+  for (const line of ['~ var:label = "Hi {fragment passer-by}!"',
+    '{var:count#one-many("{fragment passer-by}", "people")}']) {
+    hasScope(line, 'fragment', 'keyword.control.fragment.tale');
+    hasScope(line, 'passer-by', 'entity.name.section.target.tale');
+    hasScope(line, 'passer-by', 'string.quoted.double.tale');
+  }
+  const escaped = String.raw`~ var:label = "\{fragment passer-by\}"`;
+  assert.ok(!tokens(escaped).tokens.some(token =>
+    token.scopes.includes('keyword.control.fragment.tale')));
+  hasScope(escaped, String.raw`\{`, 'constant.character.escape.tale');
+});
+
 test('fallback highlights named partial uses, including incomplete uses', () => {
   for (const line of ['{partial the-beach.partials.hermit-crab}', '{partial the-beach.partials.hermit-crab']) {
     hasScope(line, 'partial', 'keyword.control.partial.tale');

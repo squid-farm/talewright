@@ -76,6 +76,7 @@ public static class StoryCompiler
         }
 
         var scenes = new Dictionary<SceneId, SourceLocation>();
+        var fragmentSyntax = new FragmentSyntaxIndex();
         var declarationsByName = new Dictionary<SceneId, TaleDeclarationInfo>();
         var flags = manifest.World.Flags.ToHashSet();
         var variables = manifest.World.ExactVariables.ToDictionary();
@@ -113,6 +114,7 @@ public static class StoryCompiler
                 {
                     if (declaration.Syntax.DeclarationKind == TaleDeclarationKind.Scene)
                         scenes.Add(id, location);
+                    fragmentSyntax.Add(path, syntax, declaration.Syntax);
                 }
             }, DiscoverEffects, cancellationToken);
         }
@@ -163,6 +165,7 @@ public static class StoryCompiler
             StatGuidance = statGuidance,
             Analysis = analysis,
             ImageSource = source,
+            Fragments = fragmentSyntax,
         };
         if (analysis is not null) analysis.SymbolContext = symbols;
 
@@ -194,7 +197,7 @@ public static class StoryCompiler
         if (analysis is not null)
             analysis.Fragments.AddRange(fragments);
         parsed = FragmentExpander.Expand(parsed, fragments, partials, diagnostics, cancellationToken,
-            validateWholeStory: true);
+            validateWholeStory: true, fragmentSyntax);
         if (analysis is not null)
             analysis.Scenes.AddRange(parsed.Select(scene =>
                 new AuthoredScene(scene.Definition, scene.HasExplicitPriority)));

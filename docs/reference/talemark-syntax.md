@@ -465,11 +465,14 @@ fragment's last paragraph if it has one. Nested uses follow the same rules.
 
 In labels, image alt text, speech, styled text and inline `{if}` branches, insert only an empty or
 single-paragraph fragment. A fragment used in image alt text must not introduce images or formatting.
-Plain-text expression slots do not support fragment insertion.
+Expression strings and quoted `#one-many` arguments can also insert a fragment whose body is empty or
+one single-line paragraph of plain text and substitutions, including nested fragments; see
+[expression strings](#fragments-in-expression-strings).
 
 Fragment and scene IDs share one namespace. A fragment may be empty and cannot have other metadata.
 Its read-only text may use substitutions and conditions. Insertion does not enter a scene;
-`scene:player:visits` uses the containing scene. Uses can repeat or nest up to 64 fragments deep.
+`scene:player:visits` uses the containing scene. Uses can repeat or nest up to 64 fragments deep,
+counting prose and expression-string uses in the same chain together.
 Cycles are errors even in unused fragments. A fragment with no valid reference anywhere in the story
 receives an unused warning.
 To write literal prose beginning with `@fragment`, escape the marker as `\@fragment`.
@@ -1268,6 +1271,28 @@ change YAML quoting or ordinary dialogue. Image paths do not interpolate. See th
 
 `#one-many` arguments can also contain plain-text substitutions:
 `{var:count#one-many("{item:stone#lower}", "{item:stone#lower}s")}`.
+
+#### Fragments in expression strings
+
+An expression string or `#one-many` argument can insert a fragment with `{fragment id}`:
+
+```tale
+~ var:label = "Pack: {fragment shared.supplies}"
+{var:count#one-many("{fragment shared.one}", "{fragment shared.many}")}
+
+=== shared.supplies
+@fragment
+{var:count} {var:count#one-many("ration", "rations")}
+```
+
+The fragment's substitutions stay live: they are evaluated with the current state each time the
+expression is evaluated, exactly as if they were written in the string. In these slots the fragment
+must be empty or a single paragraph on one line containing only text, substitutions and nested
+fragment uses. Formatting, images, speech, `{if}` conditions, line breaks and multiple paragraphs are
+TW1020 errors at the use; the same fragment can still contain them when used in prose. The body keeps
+its normal reader-text escapes, so `\{` in the fragment is a literal brace. An escaped `\{fragment id}`
+in the string stays literal text. `scene:` in the body names the scene that contains the string, and
+nesting, cycles and the unused warning work as for prose uses.
 
 Separate effects with `;` on a `~` line or inside a choice/outcome's `{ }`.
 Triggers and leveling settle after the whole batch, before the next line. For example,

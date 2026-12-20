@@ -138,7 +138,7 @@ internal static class InlineParser
 
     private sealed record EndIfPiece(SourceLocation Location) : Piece;
 
-    private readonly record struct ReusableUseSyntax(string Keyword, int KeywordStart, int NameStart, int NameLength,
+    internal readonly record struct ReusableUseSyntax(string Keyword, int KeywordStart, int NameStart, int NameLength,
         bool IsValid)
     {
         public bool IsPartial => ReferenceEquals(Keyword, SceneVocabulary.Partial);
@@ -676,11 +676,23 @@ internal static class InlineParser
         var nameLocation = context.Source.Locate(nameStart);
         var nameEnd = context.Source.Locate(nameStart + fragmentUse.NameLength);
         var id = new SceneId(name);
-        if (!context.Symbols!.Declarations.TryGetValue(id, out var declaration))
-        {
-            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
-                $"Unknown fragment '{name}'.", nameLocation, nameEnd);
+        if (!ResolveFragmentName(context.Symbols!, context.Diagnostics, id, new(nameLocation, nameEnd)))
             return null;
+
+        return new InlinePiece(new FragmentUseTemplate(id,
+            new(context.Source.Locate(open), context.Source.Locate(close + 1)),
+            new(nameLocation, nameEnd)));
+    }
+
+    /// <summary>Reports an unknown name, or one declared as something other than a fragment.</summary>
+    internal static bool ResolveFragmentName(StorySymbols symbols, DiagnosticBag diagnostics, SceneId id,
+        SourceRange nameRange)
+    {
+        if (!symbols.Declarations.TryGetValue(id, out var declaration))
+        {
+            diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
+                $"Unknown fragment '{id}'.", nameRange.Start, nameRange.End);
+            return false;
         }
 
         if (declaration.Kind != TaleDeclarationKind.Fragment)
@@ -690,17 +702,15 @@ internal static class InlineParser
                 TaleDeclarationKind.Scene => ManifestVocabulary.SymbolScene,
                 _ => "declaration",
             };
-            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
-                $"'{name}' is a {kind}, not a fragment.", nameLocation, nameEnd);
-            return null;
+            diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentReference,
+                $"'{id}' is a {kind}, not a fragment.", nameRange.Start, nameRange.End);
+            return false;
         }
 
-        return new InlinePiece(new FragmentUseTemplate(id,
-            new(context.Source.Locate(open), context.Source.Locate(close + 1)),
-            new(nameLocation, nameEnd)));
+        return true;
     }
 
-    private static bool TryReadReusableUse(ReadOnlySpan<char> text, out ReusableUseSyntax syntax)
+    internal static bool TryReadReusableUse(ReadOnlySpan<char> text, out ReusableUseSyntax syntax)
     {
         var leading = text.Length - text.TrimStart().Length;
         var trimmed = text[leading..].TrimEnd();
