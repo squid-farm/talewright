@@ -561,7 +561,7 @@ class PreparedBrowserInputTests(unittest.TestCase):
 
     def test_preparation_builds_tests_and_publishes_once_with_run_identity(self):
         output = self.root / "artifacts/browser-e2e-inputs"
-        binary = self.root / "bin/Release/net10.0"
+        binary = self.root / "bin/Release/net11.0"
         commands = []
         environments = []
 
@@ -571,7 +571,7 @@ class PreparedBrowserInputTests(unittest.TestCase):
             if command[:2] == ["dotnet", "build"] and command[2] == self.run_e2e.PROJECT:
                 self.populate_test_output(binary)
             elif command[:2] == ["dotnet", "build"]:
-                self.populate_cli_output(self.root / "tooling/cli/src/Talewright.Cli/bin/Release/net10.0")
+                self.populate_cli_output(self.root / "tooling/cli/src/Talewright.Cli/bin/Release/net11.0")
             elif command[:2] == ["dotnet", "publish"]:
                 self.assertEqual(["dotnet", "publish"], command[:2])
                 self.populate_web_output(Path(command[command.index("-o") + 1]))

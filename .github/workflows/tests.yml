@@ -98,7 +98,7 @@ jobs:
     env:
       TALEWRIGHT_E2E_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     container:
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     steps:
       - uses: actions/checkout@v4
@@ -142,8 +142,7 @@ jobs:
       TALEWRIGHT_E2E_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       TALEWRIGHT_E2E_PREPARATION_ATTEMPT: ${{ needs.browser-preparation.outputs.run-attempt }}
     container:
-      # r2 updates checkout paths only; keep the published r1 environment until r2 is published.
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     strategy:
       fail-fast: false
@@ -208,7 +207,7 @@ jobs:
       TALEWRIGHT_E2E_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       TALEWRIGHT_E2E_PREPARATION_ATTEMPT: ${{ needs.browser-preparation.outputs.run-attempt }}
     container:
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     strategy:
       fail-fast: false
@@ -258,7 +257,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     strategy:
       fail-fast: false

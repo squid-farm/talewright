@@ -35,9 +35,9 @@ although failed loads must preserve the active session and original stored bytes
 
 ## Set up
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). On Linux the desktop
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). On Linux the desktop
 host and Author Debugger also need WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0`).
-SDK 10 is needed to build, and apps that embed the headless engine must target .NET 10 or later; see
+SDK 11 is needed to build, and apps that embed the headless engine must target .NET 10 or later; see
 [supported .NET versions](docs/developer/csharp-extensions.md#supported-net-versions).
 
 ```bash
@@ -55,8 +55,12 @@ your global CLI while keeping its executable path. See the
 [local development installer](docs/developer/cli-setup.md#install-the-current-checkout-for-local-testing)
 for prerequisites, editor profiles and selecting the development CLI.
 
-The normal test command exercises the engine on its supported framework, .NET 10. Apps targeting
+The normal test command runs on .NET 11. Apps targeting
 .NET 8 or .NET 9 must use an older Talewright package version or upgrade to .NET 10 or later.
+
+BL0016 remains a warning in the player, debugger, and player tests so JS interop exception handling
+can be reviewed. Suppress it at an individual call only after confirming how its exceptions are handled;
+don't add a catch solely to silence the warning.
 
 ## Player UI tests (opt-in)
 

@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "player/tests/Talewright.Player.E2E.Tests"
-BIN = PROJECT / "bin/Release/net10.0"
+BIN = PROJECT / "bin/Release/net11.0"
 PREPARED_INPUTS = ROOT / "artifacts/browser-e2e-inputs"
 PREPARED_ARCHIVE = ROOT / "artifacts/browser-e2e-inputs.tar.gz"
 TEST_OUTPUT = "test-output"
@@ -344,7 +344,7 @@ def prepare_browser_inputs(output=PREPARED_INPUTS):
         run(["dotnet", "publish", ROOT / "apps/web", "-c", "Release",
              "-o", staged / WEB_OUTPUT])
         run(["dotnet", "build", ROOT / "tooling/cli/src/Talewright.Cli", "-c", "Release"])
-        cli_output = ROOT / "tooling/cli/src/Talewright.Cli/bin/Release/net10.0"
+        cli_output = ROOT / "tooling/cli/src/Talewright.Cli/bin/Release/net11.0"
         shutil.copytree(cli_output, staged / CLI_OUTPUT)
         version_result = run(["dotnet", cli_output / "Talewright.Cli.dll", "--version"],
                              capture_output=True, text=True)
@@ -507,11 +507,11 @@ def native_environment(temporary, results):
                        GIO_USE_VOLUME_MONITOR="unix", TALEWRIGHT_TARGET="linux",
                        TALEWRIGHT_TEST_RESULTS=str(results),
                        TALEWRIGHT_DEBUGGER_EXECUTABLE=os.environ.get("TALEWRIGHT_DEBUGGER_EXECUTABLE",
-                           str(ROOT / "tooling/debugger/src/Talewright.Debugger/bin/Release/net10.0/Talewright.Debugger.dll")),
+                           str(ROOT / "tooling/debugger/src/Talewright.Debugger/bin/Release/net11.0/Talewright.Debugger.dll")),
                        TALEWRIGHT_CLI_EXECUTABLE=os.environ.get("TALEWRIGHT_CLI_EXECUTABLE",
-                           str(ROOT / "tooling/cli/src/Talewright.Cli/bin/Release/net10.0/Talewright.Cli.dll")),
+                           str(ROOT / "tooling/cli/src/Talewright.Cli/bin/Release/net11.0/Talewright.Cli.dll")),
                        TALEWRIGHT_DESKTOP_EXECUTABLE=os.environ.get("TALEWRIGHT_DESKTOP_EXECUTABLE",
-                           str(ROOT / "apps/desktop/bin/Release/net10.0/Talewright.Host.Desktop.dll")))
+                           str(ROOT / "apps/desktop/bin/Release/net11.0/Talewright.Host.Desktop.dll")))
     for variable, child in [("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
                             ("XDG_DATA_HOME", "data"), ("XDG_RUNTIME_DIR", "runtime")]:
         directory = temporary / child

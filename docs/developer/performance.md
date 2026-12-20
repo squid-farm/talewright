@@ -116,7 +116,7 @@ Each warm edit parses one file and rebinds/validates the entire story.
 
 ```sh
 MSBUILDDISABLENODEREUSE=1 dotnet build benchmarks/Talewright.Benchmarks -c Release -nodeReuse:false -maxcpucount:1
-dotnet benchmarks/Talewright.Benchmarks/bin/Release/net10.0/Talewright.Benchmarks.dll --edit-diagnostics
+dotnet benchmarks/Talewright.Benchmarks/bin/Release/net11.0/Talewright.Benchmarks.dll --edit-diagnostics
 ```
 
 Recorded on 2026-11-03: Linux Mint 22.3 x64, .NET 10.0.14,

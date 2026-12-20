@@ -197,7 +197,7 @@ appear when a writable Talemark editor is focused.
 |---|---|
 | **New Story** | Create a starter story. |
 | **Validate Story** | Check the saved story for mistakes. |
-| **Run Story** | Play from the beginning (also needs the .NET 10 Runtime). |
+| **Run Story** | Play from the beginning (also needs the .NET 11 Runtime). |
 | **Open Author Debugger** | Test any scene with the state you choose. |
 | **Play From This Scene** | Open the Author Debugger at the scene your cursor is in. |
 | **Publish Story ZIP** | Save a story file to share. |

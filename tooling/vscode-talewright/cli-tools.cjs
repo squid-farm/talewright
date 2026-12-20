@@ -33,12 +33,12 @@ async function requireDotnetRuntime() {
     ({ stdout } = await execute('dotnet', ['--list-runtimes'], { timeout: 10000, maxBuffer: 1024 * 1024 }));
   } catch (error) {
     if (error.code === 'ENOENT') {
-      throw new Error('The .NET 10 Runtime is required to run a story. Install it from https://dotnet.microsoft.com/download/dotnet/10.0; no installation was attempted.');
+      throw new Error('The .NET 11 Runtime is required to run a story. Install it from https://dotnet.microsoft.com/download/dotnet/11.0; no installation was attempted.');
     }
-    throw new Error(`Could not check the .NET 10 Runtime: ${error.message}. Install it from https://dotnet.microsoft.com/download/dotnet/10.0 and try again.`);
+    throw new Error(`Could not check the .NET 11 Runtime: ${error.message}. Install it from https://dotnet.microsoft.com/download/dotnet/11.0 and try again.`);
   }
-  if (!stdout.split(/\r?\n/).some(line => /^Microsoft\.NETCore\.App 10\./.test(line))) {
-    throw new Error('The .NET 10 Runtime is required to run a story. Install it from https://dotnet.microsoft.com/download/dotnet/10.0; no installation was attempted.');
+  if (!stdout.split(/\r?\n/).some(line => /^Microsoft\.NETCore\.App 11\./.test(line))) {
+    throw new Error('The .NET 11 Runtime is required to run a story. Install it from https://dotnet.microsoft.com/download/dotnet/11.0; no installation was attempted.');
   }
 }
 
@@ -224,7 +224,7 @@ async function installTool(resource, version) {
     throw new Error(`Talewright.Cli ${version} is not published on nuget.org yet. No installation was attempted.`);
   }
   if (await vscode.window.showWarningMessage(
-    `Install Talewright.Cli ${version} globally from nuget.org using the .NET 10 SDK? This runs dotnet tool install, changes your global tools, and does not install an SDK or edit PATH.`,
+    `Install Talewright.Cli ${version} globally from nuget.org using the .NET 11 SDK? This runs dotnet tool install, changes your global tools, and does not install an SDK or edit PATH.`,
     { modal: true }, 'Install CLI',
   ) !== 'Install CLI') return;
   requireTrust();
@@ -288,7 +288,7 @@ async function setUpCli(context, options = {}) {
     let compatible = false;
     try {
       const { stdout } = await execute('dotnet', ['--list-sdks'], { timeout: 10000, maxBuffer: 1024 * 1024 });
-      compatible = stdout.split(/\r?\n/).some(line => /^10\.\d+\.\d+\s/.test(line));
+      compatible = stdout.split(/\r?\n/).some(line => /^11\.\d+\.\d+\s/.test(line));
     } catch (error) {
       if (error.code !== 'ENOENT') throw new Error(`Could not inspect .NET SDKs: ${error.message}`);
     }
@@ -299,7 +299,7 @@ async function setUpCli(context, options = {}) {
     ];
     const choice = await vscode.window.showQuickPick(choices, {
       placeHolder: compatible ? `Set up CLI ${version}; availability is checked before installation`
-        : 'No compatible .NET 10 SDK found. Use a portable CLI or select an existing executable.',
+        : 'No compatible .NET 11 SDK found. Use a portable CLI or select an existing executable.',
     });
     let configured;
     if (choice === 'Download Tools (Recommended)') configured = await downloadTools(context, resource, version);

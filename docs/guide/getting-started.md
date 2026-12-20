@@ -98,7 +98,7 @@ Once it's set up, the Command Palette offers:
 - **Talewright: Open Author Debugger** to jump to any scene and test choices and game state.
 - **Talewright: Publish Story ZIP** to save a story file you can share.
 
-**Run Story** needs the [.NET 10 Runtime](#which-net-version-do-i-need). The Author Debugger and
+**Run Story** needs the [.NET 11 Runtime](#which-net-version-do-i-need). The Author Debugger and
 Run Story open separate windows; they aren't VS Code's F5 debugger. On Linux they need the
 [desktop setup](#linux-desktop-setup) below.
 
@@ -143,12 +143,12 @@ Most authors don't need .NET at all.
 |---|---|
 | Writing with the VS Code extension, or playing in a browser | Nothing extra. |
 | Using the CLI download, including the Author Debugger | Nothing extra; the download includes what it needs. |
-| **Talewright: Run Story** in VS Code | The .NET 10 Runtime. |
-| Installing the CLI as a .NET tool | The .NET 10 SDK. |
+| **Talewright: Run Story** in VS Code | The .NET 11 Runtime. |
+| Installing the CLI as a .NET tool | The .NET 11 SDK. |
 | Making a standalone website or desktop game with the CLI download | An internet connection the first time you publish; the matching runner is cached for later. |
 | Playing a published desktop game | Nothing extra; the game includes what it needs. |
 
-If you need the SDK, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0);
+If you need the SDK, install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0);
 it includes the runtime. To see what's already installed, run:
 
 ```bash

@@ -14,9 +14,13 @@ public sealed class BrowserDiagnosticReportExporter(IJSRuntime js) : IDiagnostic
 
     public async Task<bool> ExportAsync(string suggestedName, byte[] data)
     {
+#pragma warning disable BL0016 // DiagnosticReport.DownloadAsync records and reports JSException failures.
         _module ??= await js.InvokeAsync<IJSObjectReference>("import",
             "./_content/Talewright.Player/Saves/SaveFileExporter.js");
+#pragma warning restore BL0016
+#pragma warning disable BL0016 // DiagnosticReport.DownloadAsync records and reports JSException failures.
         await _module.InvokeVoidAsync("download", suggestedName, data);
+#pragma warning restore BL0016
         return true;
     }
 

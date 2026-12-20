@@ -52,7 +52,7 @@ jobs:
         run: >
           python3 benchmarks/performance/run_publication.py
           --story artifacts/performance/gigantic-story
-          --cli tooling/cli/src/Talewright.Cli/bin/Release/net10.0/Talewright.Cli.dll
+          --cli tooling/cli/src/Talewright.Cli/bin/Release/net11.0/Talewright.Cli.dll
           --output artifacts/performance/publication
           --timeout-seconds 2700
       - uses: actions/upload-artifact@v4
@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     container:
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     strategy:
       fail-fast: false
@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     container:
-      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r1
+      image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     steps:
       - uses: actions/checkout@v4

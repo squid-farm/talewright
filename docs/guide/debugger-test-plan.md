@@ -69,7 +69,7 @@ talewright validate /absolute/path/to/debugger-story
 talewright debug /absolute/path/to/debugger-story
 ```
 
-To test unreleased changes, run from a checkout of the repository instead (needs the .NET 10 SDK):
+To test unreleased changes, run from a checkout of the repository instead (needs the .NET 11 SDK):
 
 ```bash
 dotnet run --project tooling/cli/src/Talewright.Cli -c Release -- validate /absolute/path/to/debugger-story

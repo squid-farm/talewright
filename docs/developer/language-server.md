@@ -14,7 +14,7 @@ installation does **not** require .NET or a separate tool. See the
 [extension README](../../tooling/vscode-talewright/README.md) for supported system libraries.
 
 Other editors and explicit development overrides can use the separate .NET tool, which requires
-the .NET 10 runtime. Install the release that matches your extension from nuget.org:
+the .NET 11 runtime. Install the release that matches your extension from nuget.org:
 
 ```sh
 dotnet tool install --global Talewright.LanguageServer --version <version>
@@ -27,7 +27,7 @@ For local development, use:
 
 ```sh
 dotnet build tooling/language-server/src/Talewright.LanguageServer -c Release
-dotnet tooling/language-server/src/Talewright.LanguageServer/bin/Release/net10.0/Talewright.LanguageServer.dll --stdio
+dotnet tooling/language-server/src/Talewright.LanguageServer/bin/Release/net11.0/Talewright.LanguageServer.dll --stdio
 ```
 
 Install the VSIX as described in its [README](../../tooling/vscode-talewright/README.md).
@@ -454,7 +454,7 @@ diagnostics, an unsaved fix, clearing, shared completion and hover with exact
 source ranges, and clean shutdown:
 
 ```sh
-TALEWRIGHT_LSP_DLL="$PWD/tooling/language-server/src/Talewright.LanguageServer/bin/Release/net10.0/Talewright.LanguageServer.dll" \
+TALEWRIGHT_LSP_DLL="$PWD/tooling/language-server/src/Talewright.LanguageServer/bin/Release/net11.0/Talewright.LanguageServer.dll" \
   nvim --headless -u NONE -l tooling/language-server/tests/neovim-smoke.lua
 ```
 

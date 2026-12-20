@@ -7,9 +7,11 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <Description>The Blazor player for Talewright, including the headless engine as a dependency.</Description>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Keep unreviewed JS interop calls visible while their exception handling is investigated. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);BL0016</WarningsNotAsErrors>
   </PropertyGroup>
 
 
@@ -18,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

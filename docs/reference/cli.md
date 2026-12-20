@@ -308,7 +308,7 @@ native binaries, so any platform can be built from any machine. Linux x64 is run
 macOS and ARM64 builds are unverified. Players need the OS webview (WebKitGTK 4.1, WebView2 or
 WKWebView). Output isn't an installer, signed, notarized or a macOS `.app` bundle.
 
-**Author requirements.** A .NET 10 SDK and package restore access. Installed tools carry their
+**Author requirements.** A .NET 11 SDK and package restore access. Installed tools carry their
 templates, binaries, UI assets and the engine license, so no source checkout is needed. The generated
 host uses precompiled Player binaries and copies their JS modules as static assets.
 

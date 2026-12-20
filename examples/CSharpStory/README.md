@@ -4,7 +4,7 @@ A small story with C# extensions, played by its own web and desktop hosts. Use i
 story needs a custom condition, text modifier or ruleset. Most stories don't; plain Talemark and the
 `talewright` CLI are enough.
 
-Requires .NET 10. The projects restore `Talewright` and `Talewright.Player` from nuget.org; pass the
+Requires .NET 11. The projects restore `Talewright` and `Talewright.Player` from nuget.org; pass the
 version you want with `TalewrightVersion`, using the same version for both:
 
 ```sh

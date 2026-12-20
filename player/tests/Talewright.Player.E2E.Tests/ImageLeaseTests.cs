@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Microsoft.JSInterop;
 using Talewright.Player.Library;
 using Talewright.Talemark.Compilation;
@@ -233,6 +234,30 @@ public sealed class ImageLeaseTests
     }
 
     [Fact]
+    public async Task Corrupt_archive_image_is_retired_without_breaking_other_images_or_the_story()
+    {
+        using var files = new ImageStoryFiles();
+        files.EnlargeIllustrationAboveFormerArchiveLimit();
+        var archive = files.Zip();
+        using var input = new MemoryStream(archive, 0, archive.Length, writable: true, publiclyVisible: true);
+        UnderstateImageLength(input);
+        await using var loaded = ArchiveStoryImages.Open(input);
+        Assert.NotNull(loaded.Images);
+        var browser = new Browser();
+        var corrupt = loaded.Images.Acquire("images/photo.jpeg", browser);
+        await Assert.ThrowsAsync<InvalidDataException>(() => corrupt.Url);
+        await corrupt.DisposeAsync();
+        Assert.Equal(0, browser.Transfers);
+
+        var valid = loaded.Images.Acquire("images/pixel.png", browser);
+        Assert.Equal("blob:test-2", await valid.Url);
+        await valid.DisposeAsync();
+        Assert.Equal(1, browser.Transfers);
+        Assert.Equal(["blob:test-2"], browser.Revoked);
+        Assert.True(StoryCompiler.Compile(loaded.Source).Success);
+    }
+
+    [Fact]
     public async Task Failed_module_import_is_retried_for_a_later_image_acquisition()
     {
         using var files = new ImageStoryFiles();
@@ -270,5 +295,22 @@ public sealed class ImageLeaseTests
         Assert.Equal(1, source.Opens);
         Assert.Single(browser.Revoked);
         await lease.DisposeAsync();
+    }
+
+    private static void UnderstateImageLength(MemoryStream input)
+    {
+        var bytes = input.GetBuffer().AsSpan(0, checked((int)input.Length));
+        for (var i = 0; i <= bytes.Length - 46; ++i)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(bytes[i..]) != 0x02014b50) continue;
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(i + 28)..]);
+            var name = System.Text.Encoding.UTF8.GetString(bytes.Slice(i + 46, nameLength));
+            if (name == "images/photo.jpeg")
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[(i + 24)..], 1);
+                return;
+            }
+        }
+        throw new InvalidOperationException("Missing test image central directory.");
     }
 }
