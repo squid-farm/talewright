@@ -17,6 +17,7 @@ internal sealed record ChoiceCandidate(
 
 internal abstract record ChoiceExecution;
 internal sealed record ChoiceStepExecution(SceneDefinition Scene, ChoiceStep Step) : ChoiceExecution;
+internal sealed record HubOfferExecution(SceneDefinition Scene, SceneDefinition Storylet) : ChoiceExecution;
 internal sealed record DivertExecution(SceneDefinition Scene, string Key, DivertTarget Target) : ChoiceExecution;
 
 internal sealed record VisibleChoice(ChoiceCandidate Candidate, ChoiceView View, bool IsAvailable);
