@@ -540,11 +540,15 @@ internal sealed partial class TaleBinder
         _symbols.Analysis?.Tokens.Add(new(SceneVocabulary.Partial,
             AnalysisCollector.Range(At(part.HeadStart), SceneVocabulary.Partial))
             { Kind = AuthoringTokenKind.Partial });
+        var name = Value(syntax);
+        var nameStart = At(part.ValueStart);
+        if (_scene is { } owner &&
+            _symbols.Declarations.TryGetValue(owner.Id, out var ownerDeclaration) &&
+            ownerDeclaration.Kind == TaleDeclarationKind.Scene)
+            _symbols.Analysis?.Reference(name, nameStart, AuthoringSymbolKind.Partial);
         if (syntax.IsInvalid)
             return;
 
-        var name = Value(syntax);
-        var nameStart = At(part.ValueStart);
         var nameEnd = nameStart.Offset(name.Length);
         var id = new SceneId(name);
         if (!_symbols.Declarations.TryGetValue(id, out var declaration))
@@ -579,7 +583,7 @@ internal sealed partial class TaleBinder
 
         var inlines = InlineParser.Parse(scene.Paragraph, _symbols, _diagnostics,
             cancellationToken: _cancellationToken, createSkillCheckIdentity: SkillCheckIdentityFactory,
-            sceneOwner: SceneOwner);
+            sceneOwner: SceneOwner, isSceneBodyParagraph: true);
         if (inlines.Count > 0)
         {
             var start = scene.Paragraph.Locate(0);

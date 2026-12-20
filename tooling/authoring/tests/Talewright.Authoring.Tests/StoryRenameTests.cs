@@ -536,6 +536,34 @@ public sealed class StoryRenameTests
     }
 
     [Fact]
+    public void Reusable_declarations_and_references_are_not_yet_renameable()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: rename-reusable, title: Rename reusable, start: start}
+                characters: {player: {first-name: Ada}}
+                flags: [ready]
+                """,
+            ["main.tale"] = """
+                === start
+                {fragment passages.greeting}
+                {partial effects.change}
+                -> END
+                === passages.greeting
+                @fragment
+                Hello.
+                === effects.change
+                @partial
+                ~ set flag:ready
+                """,
+        });
+
+        Assert.Contains("not supported", Refusal(source, "main.tale", "{fragment passages.|greeting}"));
+        Assert.Contains("not supported", Refusal(source, "main.tale", "{partial effects.|change}"));
+    }
+
+    [Fact]
     public void Current_file_analyses_are_rejected()
     {
         var workspace = new StoryWorkspace(Story);

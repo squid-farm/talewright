@@ -79,10 +79,13 @@ public sealed class StoryReferencesTests
     private static readonly Lazy<StoryAnalysis> Analysis = new(() => StoryAnalyzer.Analyze(Story));
 
     private static SourceLocation Find(string file, string marked)
+        => Find(Story, file, marked);
+
+    private static SourceLocation Find(StorySource source, string file, string marked)
     {
         var caret = marked.IndexOf('|');
         var needle = marked.Remove(caret, 1);
-        var lines = Story.Files[file].ReplaceLineEndings("\n").Split('\n');
+        var lines = source.Files[file].ReplaceLineEndings("\n").Split('\n');
         var matches = Enumerable.Range(0, lines.Length)
             .Where(line => lines[line].Contains(needle, StringComparison.Ordinal)).ToArray();
         var line = Assert.Single(matches);
@@ -358,5 +361,73 @@ public sealed class StoryReferencesTests
 
         Assert.Same(analysis.Names, extended.Names);
         Assert.Equal(expected, StoryReferences.Find(extended, Find("town.tale", "> |guide:"), includeDeclaration: true));
+    }
+
+    [Fact]
+    public void Reusable_references_are_authored_once_even_when_expansion_repeats_them()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game: {id: reusable-refs, title: Reusable refs, start: start}
+                characters: {player: {first-name: Ada}}
+                flags: [ready]
+                vars: {greeting: ""}
+                """,
+            ["start.tale"] = """
+                === start
+                {fragment passages.root}
+                Again {fragment passages.root}
+                {partial effects.pulse}
+                {partial  effects.pulse}
+                ~ var:greeting = "Welcome {fragment passages.root}"
+                -> END
+                """,
+            ["reusable.tale"] = """
+                === passages.root
+                @fragment
+                {fragment passages.leaf}
+                === passages.leaf
+                @fragment
+                Leaf.
+                === effects.pulse
+                @partial
+                ~ set flag:ready
+                """,
+        });
+        var analysis = StoryAnalyzer.Analyze(source);
+
+        var rootDeclaration = Assert.Single(analysis.Symbols,
+            symbol => symbol.Kind == AuthoringSymbolKind.Fragment && symbol.Name == "passages.root").Declaration!;
+        var rootUse = Find(source, "start.tale", "Again {fragment |passages.root}");
+        var quotedRootUse = Find(source, "start.tale", "Welcome {fragment |passages.root}");
+        Assert.Contains(analysis.CompletionSitesAt(quotedRootUse), site =>
+            site.Text == "passages.root" && site.Kinds.SequenceEqual([AuthoringSymbolKind.Fragment]));
+        Assert.Collection(StoryReferences.Find(analysis, rootDeclaration.Start, includeDeclaration: false),
+            _ => { }, _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, rootDeclaration.Start, includeDeclaration: true),
+            _ => { }, _ => { }, _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, rootUse, includeDeclaration: false),
+            _ => { }, _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, rootUse, includeDeclaration: true),
+            _ => { }, _ => { }, _ => { }, _ => { });
+
+        var leafDeclaration = Assert.Single(analysis.Symbols,
+            symbol => symbol.Kind == AuthoringSymbolKind.Fragment && symbol.Name == "passages.leaf").Declaration!;
+        Assert.Single(StoryReferences.Find(analysis, leafDeclaration.Start, includeDeclaration: false));
+        Assert.Collection(StoryReferences.Find(analysis, leafDeclaration.Start, includeDeclaration: true),
+            _ => { }, _ => { });
+
+        var partialDeclaration = Assert.Single(analysis.Symbols,
+            symbol => symbol.Kind == AuthoringSymbolKind.Partial && symbol.Name == "effects.pulse").Declaration!;
+        var partialUse = Find(source, "start.tale", "{partial |effects.pulse}");
+        Assert.Collection(StoryReferences.Find(analysis, partialDeclaration.Start, includeDeclaration: false),
+            _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, partialDeclaration.Start, includeDeclaration: true),
+            _ => { }, _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, partialUse, includeDeclaration: false),
+            _ => { }, _ => { });
+        Assert.Collection(StoryReferences.Find(analysis, partialUse, includeDeclaration: true),
+            _ => { }, _ => { }, _ => { });
     }
 }

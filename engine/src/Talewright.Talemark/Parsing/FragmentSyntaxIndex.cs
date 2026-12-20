@@ -76,6 +76,12 @@ internal sealed class FragmentSyntaxIndex
     internal IReadOnlyList<TemplateInline>? ResolveQuotedUse(InlineParser.ReusableUseSyntax use, SourceText source,
         SourceRange range, StorySymbols symbols, DiagnosticBag diagnostics)
     {
+        if (!use.IsPartial)
+        {
+            var nameStart = source.Locate(use.NameStart);
+            symbols.Analysis?.Reference(source.Text.Substring(use.NameStart, use.NameLength), nameStart,
+                AuthoringSymbolKind.Fragment);
+        }
         var keywordLocation = source.Locate(use.KeywordStart);
         symbols.Analysis?.Tokens.Add(new(use.Keyword,
             new(keywordLocation, keywordLocation.Offset(use.Keyword.Length)))

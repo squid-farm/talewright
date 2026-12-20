@@ -355,8 +355,8 @@ public sealed class FragmentInsertionTests
             TaleSyntaxParser.Parse(edited), snapshot, CompilerOptions.Default, CancellationToken.None);
         Assert.DoesNotContain(currentFile.Diagnostics, diagnostic =>
             diagnostic.Code is CompilerDiagnosticCodes.FragmentCycle or CompilerDiagnosticCodes.FragmentDepthExceeded);
-        Assert.DoesNotContain(currentFile.CompletionSitesAt(new SourceLocation("main.tale", 2, 11)),
-            site => site.Kinds.Contains(AuthoringSymbolKind.Fragment));
+        Assert.Contains(currentFile.CompletionSitesAt(new SourceLocation("main.tale", 2, 11)),
+            site => site.Text == "loop" && site.Kinds.Contains(AuthoringSymbolKind.Fragment));
     }
 
     [Fact]
