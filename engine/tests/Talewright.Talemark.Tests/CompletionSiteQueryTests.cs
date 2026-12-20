@@ -160,6 +160,47 @@ public sealed class CompletionSiteQueryTests
         Assert.Equal(isNumeric, site.Keywords.Contains("round-down"));
     }
 
+    [Theory]
+    [InlineData("var:word")]
+    [InlineData("var:word:name")]
+    [InlineData("hero:inventory:var:word")]
+    [InlineData("hero:inventory:var:word:name")]
+    public void Item_variable_references_offer_agreement_selector(string reference)
+    {
+        var (analysis, position) = Analyze(
+            $"=== start\n~ var:word = item:lantern\n{{{reference}#|}}\n-> END");
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+        Assert.Contains("one-many", site.Keywords);
+    }
+
+    [Fact]
+    public void Text_variable_reference_does_not_offer_agreement_selector()
+    {
+        var (analysis, position) = Analyze(
+            "=== start\n~ var:word = \"lantern\"\n{var:word#|}\n-> END");
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+        Assert.DoesNotContain("one-many", site.Keywords);
+    }
+
+    [Fact]
+    public void Item_variable_selector_completion_handles_an_item_named_var()
+    {
+        var manifest = Manifest.Replace("items:\n", "items:\n  var: token\n", StringComparison.Ordinal);
+        var (analysis, position) = Analyze(
+            "=== start\n~ var:word = item:lantern\n{hero:inventory:var:word:name#|}\n-> END", manifest: manifest);
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+        Assert.Contains("one-many", site.Keywords);
+    }
+
+    [Fact]
+    public void Item_variable_text_property_does_not_offer_agreement_selector()
+    {
+        var (analysis, position) = Analyze(
+            "=== start\n~ var:word = item:lantern\n{var:word:color#|}\n-> END");
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+        Assert.DoesNotContain("one-many", site.Keywords);
+    }
+
     [Fact]
     public void Mapping_flag_declarations_are_exposed_to_authoring_analysis()
     {

@@ -110,7 +110,7 @@ public sealed class AuthorReloadTests
     }
 
     [Fact]
-    public void Item_name_assignment_copies_only_text_and_survives_history_and_save()
+    public void Item_variable_grammar_survives_history_and_save()
     {
         var yaml = BuildManifest(includeItems: true).Build();
         var story = Compile("""
@@ -124,16 +124,16 @@ public sealed class AuthorReloadTests
             -> END
             """, yaml);
         var history = new StoryHistory(story);
-        Assert.Contains("Those pants/that pants/some armor/an armor", history.Current.Document.ToPlainText());
+        Assert.Contains("Those pants/those pants/some armor/some armor", history.Current.Document.ToPlainText());
         Assert.Equal("pants", history.State.GetTextVariable(new("word")));
         history.Choose("c0");
-        Assert.Contains("pants's/pants'/are", history.Current.Document.ToPlainText());
+        Assert.Contains("pants'/pants'/are", history.Current.Document.ToPlainText());
         var restored = StoryHistory.Restore(story, history.Save());
         Assert.Equal(history.Events, restored.Events);
         restored.Back();
-        Assert.Contains("Those pants/that pants/some armor/an armor", restored.Current.Document.ToPlainText());
+        Assert.Contains("Those pants/those pants/some armor/some armor", restored.Current.Document.ToPlainText());
         restored.Forward();
-        Assert.Contains("pants's/pants'/are", restored.Current.Document.ToPlainText());
+        Assert.Contains("pants'/pants'/are", restored.Current.Document.ToPlainText());
     }
 
     [Fact]

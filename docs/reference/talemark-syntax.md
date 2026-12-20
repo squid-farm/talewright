@@ -848,9 +848,9 @@ The original item reference retains its grammar throughout a manipulator chain:
 does not matter to an item-name reference: one unit of pants remains plural;
 five swords do not change the singular displayed name. Use an inventory count
 reference when wording should depend on quantity. Assigning `~ var:word = item:pants`
-stores an item reference and `{var:word}` displays "pants". Variable substitutions
-keep their existing text manipulator behavior: `{var:word#that}` gives "that pants",
-and `#one-many` on the variable is invalid. Use `{item:pants}` for item-name grammar.
+stores an item reference. Item variables and held item references use the item's
+grammar just like `{item:pants}`: `{var:word#that}` gives "those pants", and
+`{var:word#one-many("is", "are")}` gives "are". Text variables use text rules.
 
 Choose helpers explicitly. They do not infer context, inflect nouns, count items,
 or add pair/suit/unit wording. Author exceptional phrasing directly; `#a` retains

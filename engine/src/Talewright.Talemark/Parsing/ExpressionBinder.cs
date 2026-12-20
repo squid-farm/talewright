@@ -84,7 +84,7 @@ internal sealed class ExpressionBinder
                 if (call.Name == OneManyTextModifier.ModifierName)
                 {
                     if (value.Type != ExprType.Number &&
-                        value is not (PronounRef or ItemNameRef { Item: FixedItemOperand }) ||
+                        value is not (PronounRef or ItemNameRef or InventoryItemNameRef) ||
                         call.Argument is null || call.PluralArgument is null)
                     {
                         binder.Fail(CompilerDiagnosticCodes.InvalidModifier,
@@ -167,11 +167,7 @@ internal sealed class ExpressionBinder
                     && symbols.World.Items[fixedItem.Item].NameAgreement == GrammaticalNumber.Plural,
                 _ => false,
             };
-            var substitution = new SubstitutionTemplate(value, modifiers, isPlural)
-            {
-                UseItemGrammar = value is not (ItemNameRef { Item: ResolvedItemOperand }
-                    or InventoryItemNameRef { Item: ResolvedItemOperand }),
-            };
+            var substitution = new SubstitutionTemplate(value, modifiers, isPlural);
             return style == TextStyle.None ? substitution : new StyledTemplate(style, [substitution]);
         }
         catch (BindingException)

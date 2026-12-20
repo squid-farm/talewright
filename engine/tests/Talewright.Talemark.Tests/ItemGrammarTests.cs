@@ -97,7 +97,8 @@ public class ItemGrammarTests
     [InlineData("var:word#one-many(\"is\", \"are\")", "TW2006")]
     public void Selectors_keep_the_existing_exact_two_string_contract(string expression, string code)
     {
-        var result = Compile("~ var:word = item:pants\n{" + expression + "}");
+        var initial = expression.StartsWith("var:word", StringComparison.Ordinal) ? "\"pants\"" : "item:pants";
+        var result = Compile("~ var:word = " + initial + "\n{" + expression + "}");
         Assert.False(result.Success);
         Assert.Contains(result.Errors, diagnostic => diagnostic.Code == code);
     }
