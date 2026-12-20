@@ -124,7 +124,7 @@ internal static class ExpressionCompletion
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
                     }
-                    if (IsAgreementReference(tokens, symbols, talemarkVersion, itemVariables))
+                    if (IsAgreementReference(tokens, symbols, itemVariables))
                     {
                         keywords = [.. keywords, OneManyTextModifier.ModifierName];
                         details = PronounFormDetails;
@@ -547,7 +547,7 @@ internal static class ExpressionCompletion
     private static string SpanText(TokenBuffer tokens, ExpressionSpan span) =>
         tokens.Source[span.Start..span.End];
     private static bool IsAgreementReference(TokenBuffer tokens, IReadOnlyList<AuthoringSymbol> symbols,
-        int talemarkVersion, IReadOnlySet<string> itemVariables)
+        IReadOnlySet<string> itemVariables)
     {
         var hash = tokens.FindHash();
         if (hash < 0) return false;
@@ -565,7 +565,7 @@ internal static class ExpressionCompletion
             return false;
         var owner = tokens[reference[0]];
         var member = tokens[reference[2]];
-        if (talemarkVersion == 2 && owner.Is(Var) && itemVariables.Contains(member.Value))
+        if (owner.Is(Var) && itemVariables.Contains(member.Value))
         {
             return count == 3 || count == 5 && tokens[reference[3]].Kind == TokenKind.Colon &&
                 tokens[reference[4]] is { Kind: TokenKind.Identifier, Text: Name };
@@ -582,7 +582,7 @@ internal static class ExpressionCompletion
             {
                 return true;
             }
-            if (talemarkVersion == 2 && item.Is(Var) && count >= 7 &&
+            if (item.Is(Var) && count >= 7 &&
                 tokens[reference[5]].Kind == TokenKind.Colon &&
                 tokens[reference[6]].Kind == TokenKind.Identifier &&
                 itemVariables.Contains(tokens[reference[6]].Value))
