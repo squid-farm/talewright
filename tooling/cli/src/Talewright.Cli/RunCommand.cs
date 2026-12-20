@@ -6,6 +6,7 @@ namespace Talewright.Cli;
 public sealed class RunSettings : CliSettings
 {
     [CommandArgument(0, "[story-folder]")]
+    [Description("Story folder to play. Defaults to the current directory.")]
     public string Root { get; set; } = ".";
 }
 

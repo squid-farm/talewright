@@ -384,12 +384,12 @@ public sealed class DebuggerTests : IDisposable
     [InlineData("debug")]
     [InlineData("debug", "folder", "--unknown")]
     [InlineData("debug", "folder", "--runtime", "linux-x64")]
-    public void Invalid_invocations_use_existing_error_contract(params string[] args)
+    public void Invalid_invocations_use_spectre_error_handling(params string[] args)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
         Assert.Equal(2, CommandLine.Run(args, output, error));
-        Assert.Contains("TWCLI001", error.ToString());
+        Assert.NotEmpty(output.ToString() + error.ToString());
     }
 
     [Fact]

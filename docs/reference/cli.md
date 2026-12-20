@@ -15,7 +15,10 @@ share a story zip with friends. See
 | `talewright debug <story>` | Opens the Author Debugger. |
 | `talewright publish <story>` | Builds a story zip, web game or desktop game. |
 
-`talewright --help` and `talewright <command> --help` list every option. Unknown options are rejected.
+Run `talewright` without arguments to see the root help; it exits successfully. Use
+`talewright --help` or `talewright <command> --help` to list commands and options. Invalid commands,
+missing arguments and unknown options show Spectre CLI's human-readable error and fail with exit 2.
+`validate` and `lint` keep invocation errors machine-readable when `--format json` is selected.
 Run `talewright --version` (or `talewright -v`) by itself to print the CLI's build-stamped
 informational version and exit successfully. Both the standalone CLI and the .NET tool report this
 value, including any `+...` source-revision metadata.

@@ -38,6 +38,40 @@ public sealed class CommandLineTests
     }
 
     [Theory]
+    [InlineData(new[] { "unknown" }, "Unknown command")]
+    [InlineData(new[] { "debug" }, "story-root")]
+    [InlineData(new[] { "publish", "story", "--bogus" }, "bogus")]
+    public void Human_invocation_errors_are_reported_by_spectre(string[] args, string expected)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = CommandLine.Run(args, output, error);
+
+        Assert.Equal(2, code);
+        Assert.Contains(expected, output.ToString() + error.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(new[] { "validate", "--help" }, "Default: human")]
+    [InlineData(new[] { "new", "--help" }, "Defaults to the current directory")]
+    [InlineData(new[] { "publish", "--help" }, "Existing output needs confirmation or --force")]
+    [InlineData(new[] { "publish", "--help" }, "Default: web")]
+    [InlineData(new[] { "lint", "--help" }, "Override a lint rule severity")]
+    [InlineData(new[] { "debug", "--help" }, "Preselect a scene in the Author Debugger")]
+    [InlineData(new[] { "run", "--help" }, "Defaults to the current directory")]
+    public void Command_help_includes_useful_argument_and_option_descriptions(string[] args, string expected)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(0, CommandLine.Run(args, output, error));
+        var help = string.Join(' ', output.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains(expected, help, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(error.ToString());
+    }
+
+    [Theory]
     [InlineData("--VERSION")]
     [InlineData("-V")]
     [InlineData("--version", "--bogus")]
@@ -56,7 +90,6 @@ public sealed class CommandLineTests
         var code = CommandLine.Run(args, output, error);
 
         Assert.Equal(2, code);
-        Assert.Empty(output.ToString());
-        Assert.Contains("TWCLI001", error.ToString());
+        Assert.NotEmpty(output.ToString() + error.ToString());
     }
 }

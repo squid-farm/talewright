@@ -7,6 +7,7 @@ namespace Talewright.Cli;
 public sealed class DebugSettings : CliSettings
 {
     [CommandArgument(0, "<story-root>")]
+    [Description("Story folder to open in the Author Debugger.")]
     public string Root { get; set; } = "";
 
     [CommandOption("--scene <ID>")]

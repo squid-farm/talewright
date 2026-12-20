@@ -65,7 +65,7 @@ public sealed class RunCommandTests : IDisposable
         var result = Invoke(args, CaptureLaunch((_, _) => launched = true));
 
         Assert.Equal(2, result.Code);
-        Assert.Contains("TWCLI001", result.Error);
+        Assert.NotEmpty(result.Error + result.Output);
         Assert.False(launched);
     }
 

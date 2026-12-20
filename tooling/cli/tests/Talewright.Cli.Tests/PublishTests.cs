@@ -1814,7 +1814,7 @@ public sealed class PublishTests : IDisposable
     {
         var result = Run(args);
         Assert.Equal(2, result.Code);
-        Assert.Contains("TWCLI001", result.Error);
+        Assert.NotEmpty(result.Error + result.Output);
         Assert.False(File.Exists(Zip));
     }
 
