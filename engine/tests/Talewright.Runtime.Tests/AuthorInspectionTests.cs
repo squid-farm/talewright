@@ -5,6 +5,7 @@ using Talewright.Rules.Diagnostics;
 using Talewright.Rules.Expressions;
 using Talewright.Rules.Storylets;
 using Talewright.Talemark.Compilation;
+using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Model;
 using Talewright.Testing;
 
@@ -124,6 +125,73 @@ public sealed class AuthorInspectionTests
             Assert.NotNull(inspection.SourceFor(decision));
         });
         Assert.Equal([2, 4], decisions.Select(decision => inspection.SourceFor(decision)!.Start.Line));
+    }
+
+    [Theory]
+    [InlineData(true, "Open.")]
+    [InlineData(false, "Shut.")]
+    public void Inspection_maps_each_block_fragment_use_and_its_nested_steps(bool ready, string branchText)
+    {
+        var files = new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Yaml,
+            ["main.tale"] = $$"""
+                === start
+                ~ {{(ready ? "set" : "clear")}} flag:ready
+                Before{fragment gate}Between{fragment gate}After.
+
+                Done.
+                * [Finish] -> END
+                """,
+            ["gates.tale"] = """
+                === gate
+                @fragment
+                > guide: Wait.
+                {if flag:ready and scene:player:visits == 1}
+                Open.{fragment bell}
+                {else}
+                Shut.{fragment bell}
+                {/if}
+                """,
+            ["bells.tale"] = """
+                === bell
+                @fragment
+                > guide: Bells: {1 / 0}.
+                """,
+        };
+        var source = new StorySource(files);
+        var result = StoryCompiler.Compile(source);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var scene = story.GetScene(story.Start);
+        var ids = SceneSteps.Walk(scene.Steps).Select(step => step.Id).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct().Count());
+        Assert.Equal(ids, SceneSteps.Walk(StoryCompiler.Compile(source).Story!.GetScene(story.Start).Steps)
+            .Select(step => step.Id));
+        Assert.Equal("step:2:1", scene.Steps[0].Id);
+        Assert.Equal(["step:5:1", "step:6:1"], scene.Steps.TakeLast(2).Select(step => step.Id));
+        var conditions = scene.Steps.OfType<ConditionalStep>().ToArray();
+        Assert.Equal(2, conditions.Length);
+        Assert.All(conditions, condition =>
+        {
+            Assert.Equal(new SourceLocation("bells.tale", 3, 1), condition.Then[^1].Source.Start);
+            Assert.Equal(new SourceLocation("bells.tale", 3, 1), condition.Else[^1].Source.Start);
+        });
+
+        var session = Start(story);
+        Assert.Equal(
+            ["Before", "Robin: Wait.", branchText, "Robin: Bells: 0.", "Between",
+                "Robin: Wait.", branchText, "Robin: Bells: 0.", "After.", "Done."],
+            session.Current.Document.Blocks.Select(block => block.ToPlainText()));
+        var inspection = session.Inspect();
+        var branches = inspection.FindDecisions(kind: DecisionKind.Branch).ToArray();
+        Assert.Equal(conditions.Select(condition => condition.Id), branches.Select(decision => decision.Subject));
+        Assert.All(branches, decision =>
+            Assert.Equal(new SourceLocation("gates.tale", 4, 1), inspection.SourceFor(decision)!.Start));
+        var rendered = inspection.FindDecisions(kind: DecisionKind.RenderedExpression).ToArray();
+        var executedBells = conditions.Select(condition => ready ? condition.Then[^1] : condition.Else[^1]).ToArray();
+        Assert.Equal(executedBells.Select(step => step.Id), rendered.Select(decision => decision.Subject));
+        Assert.Equal(executedBells.Select(step => step.Source), rendered.Select(inspection.SourceFor));
     }
 
     [Fact]

@@ -73,6 +73,49 @@ public sealed class FragmentInsertionTests
             GameState.CreateInitial(result.Story.World, 1)));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" meanwhile ")]
+    public void Consecutive_multi_paragraph_uses_keep_their_boundaries_when_nested(string between)
+    {
+        var result = Compile(new Dictionary<string, string>
+        {
+            ["main.tale"] = $$"""
+                === start
+                Before {fragment outer}{{between}}{fragment inner} after.
+                -> END
+                """,
+            ["parts.tale"] = """
+                === outer
+                @fragment
+                Start({fragment inner})end.
+                === inner
+                @fragment
+                First {image("map.png", "A route")}.
+
+
+                Second
+                """,
+        }, ["images/map.png"]);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var scene = story.GetScene(new("start"));
+        var blocks = new TemplateRenderer().Render(CompilerTests.Templates(scene),
+            GameState.CreateInitial(story.World, 1)).Blocks;
+
+        Assert.Equal(["Before Start(First .", "\n", "Second)end." + between, "First .", "\n", "Second after."],
+            blocks.Select(block => block.ToPlainText()));
+        Assert.Equal([6, 8, 9, 6, 8, 9], scene.Steps.OfType<ProseStep>().Select(step => step.Source.Start.Line));
+        Assert.All(scene.Steps.OfType<ProseStep>(), step => Assert.Equal("parts.tale", step.Source.Start.File));
+        Assert.IsType<RenderedBlankLine>(blocks[1]);
+        Assert.IsType<RenderedBlankLine>(blocks[4]);
+        foreach (var index in new[] { 0, 3 })
+        {
+            var paragraph = Assert.IsType<RenderedParagraph>(blocks[index]);
+            Assert.Equal("A route", Assert.Single(paragraph.Inlines.OfType<RenderedMedia>()).AltText);
+        }
+    }
+
     [Fact]
     public void Empty_fragment_disappears_without_a_runtime_placeholder()
     {
@@ -317,7 +360,7 @@ public sealed class FragmentInsertionTests
     }
 
     [Fact]
-    public void Unused_fragments_warn_and_multi_block_fragments_fail_at_the_use()
+    public void Unused_fragments_warn()
     {
         var unused = Compile(new Dictionary<string, string>
         {
@@ -326,23 +369,52 @@ public sealed class FragmentInsertionTests
         Assert.Contains(unused.Diagnostics, diagnostic =>
             diagnostic.Code == CompilerDiagnosticCodes.UnusedFragment &&
             diagnostic.Severity == DiagnosticSeverity.Warning);
+    }
 
-        var incompatible = Compile(new Dictionary<string, string>
+    [Theory]
+    [InlineData("* [{fragment multi}] -> END", 4, "multi")]
+    [InlineData("@choice-label {fragment multi}", 15, "multi")]
+    [InlineData("""{image("map.png", "{fragment multi}")}""", 20, "multi")]
+    [InlineData("> guide: {fragment multi}", 10, "multi")]
+    [InlineData("Before **{fragment multi}** after.", 10, "multi")]
+    [InlineData("Before {if true}{fragment multi}{/if} after.", 17, "multi")]
+    [InlineData("* [{fragment wrapper}] -> END", 4, "wrapper")]
+    public void Multi_block_fragments_fail_at_the_inline_use(string line, int column, string fragment)
+    {
+        var result = Compile(new Dictionary<string, string>
         {
-            ["main.tale"] = """
-                === start
+            ["main.tale"] = $"=== start\n{line}" +
+                (line.StartsWith('*') ? "" : "\n-> END"),
+            ["parts.tale"] = """
+                === wrapper
+                @fragment
                 {fragment multi}
-                -> END
                 === multi
                 @fragment
                 First paragraph.
 
                 Second paragraph.
                 """,
-        });
-        var error = Assert.Single(incompatible.Errors);
+        }, ["images/map.png"]);
+        var error = Assert.Single(result.Errors);
         Assert.Equal(CompilerDiagnosticCodes.InvalidFragmentUse, error.Code);
-        Assert.Equal(new SourceLocation("main.tale", 2, 1), error.Location);
+        Assert.Equal($"Fragment '{fragment}' must be empty or a single paragraph here.", error.Message);
+        Assert.Equal(new SourceLocation("main.tale", 2, column), error.Location);
+        Assert.Equal(error.Location.Offset($"{{fragment {fragment}}}".Length), error.EndLocation);
+    }
+
+    [Fact]
+    public void Scene_validation_checks_inserted_steps()
+    {
+        var result = Compile(new Dictionary<string, string>
+        {
+            ["main.tale"] = "=== start\n* [Finish] -> END\n{fragment speech}",
+            ["parts.tale"] = "=== speech\n@fragment\n> guide: Too late.",
+        });
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.StepAfterChoice, error.Code);
+        Assert.Equal(new SourceLocation("parts.tale", 3, 1), error.Location);
     }
 
     [Fact]

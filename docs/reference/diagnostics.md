@@ -41,7 +41,7 @@ page against them.
 | TW1017 | A reader-text line ends with an unpaired backslash. | Remove the trailing `\`; line breaks render as written. |
 | TW1018 | Speech for another character directly follows an open speech block. | Insert a blank line between different speakers. |
 | TW1019 | A fragment contains a choice, divert, skill check or effect, or a partial contains a choice, divert or skill check. | Keep fragment content read-only; partials may also apply effects. Put interactive content in a scene. |
-| TW1020 | A fragment use is malformed, its body is neither empty nor a single paragraph, or its output is incompatible with the insertion slot. | Use `{fragment id}` with one declared fragment. Keep the fragment empty or to one paragraph; image alt text also forbids inserted images and formatting. |
+| TW1020 | A fragment use is malformed or its output is incompatible with the insertion slot. | Use `{fragment id}` with one declared fragment. Insert multiple blocks directly in a prose paragraph, not in an inline-only slot. Image alt text also forbids inserted images and formatting. |
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
 

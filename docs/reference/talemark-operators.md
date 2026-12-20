@@ -182,7 +182,7 @@ handled as reader text, so `\* [Go] -> hall` is prose rather than a choice.
 | `>` | Starts dialogue with a character ID and `:`; consecutive `>` lines continue that speech. A bare `>` starts another paragraph; further consecutive bare `>` lines add vertical space. Not a block quote. | `> guide: Follow me.` | TW1007 malformed speech; TW1018 missing speaker separator; TW2001 unknown character. |
 | `~` | Effect batch at the start of a line; executes in source order. Triggers settle after the whole semicolon-separated batch. | `~ var:coins += 1` | TW1003 malformed effect; TW3011 after choices; name/type errors. |
 | `{` `}` | In prose, delimit a substitution or `if`/`else`/`/if`; in choices and outcomes, delimit effects. Block conditions occupy their own lines. Escape literal prose braces as `\{` and `\}`. | `{if player:hp > 0}Ready{else}Rest{/if}` | TW1004 unclosed brace; TW1005 unmatched condition; TW1011 unclosed choice effect; TW1009 unclosed outcome effect. |
-| `{fragment id}` | Insert the named fragment's empty or single-paragraph reader text. Uses resolve across files and may nest or repeat; nesting is limited to 64. Inside image alt text, inserted content cannot add images or formatting. | `You see {fragment passer-by}.` | TW1020 invalid use or incompatible fragment body; TW1021 cyclic reference; TW1022 nesting over 64; TW2009 unknown or wrong-kind name. |
+| `{fragment id}` | Insert a named fragment. Only a direct use in a prose paragraph can insert multiple blocks; inline-only slots accept empty or single-paragraph fragments. Uses resolve across files and may nest or repeat; nesting is limited to 64. Inside image alt text, inserted content cannot add images or formatting. | `You reach {fragment shared.street} before dusk.` | TW1020 invalid use or incompatible fragment body; TW1021 cyclic reference; TW1022 nesting over 64; TW2009 unknown or wrong-kind name. |
 | `{image(...)}` | Construct image media in any narrative-template context, including choices and dialogue. Required quoted literal path and optional quoted alt, comma-separated. Alt uses the prose template language and cannot contain a nested image. Append `#decorative` only when the image has no descriptive alt text. Whitespace before `(` is allowed. This is a dedicated media construct, not a general function-call language or a property read. | `{image("maps/camp", "{guide:first-name} at the camp")}` or `{image("ornament.png")#decorative}` | TW1014 malformed call/escape, unsupported manipulator or nested image; TW2015 contradictory alt; TW2016 inaccessible choice label. Asset validation uses TW2010–TW2014. |
 | `:::` | Delimit a skill check executed at this line. Opening takes `skill-check [actor] skill dc number-expression`; closing line has only `:::`. Both outcomes are required; an entry outcome without a target continues at the next line. | `::: skill-check perception dc 12` (close with `:::`) | TW1012 unknown/unclosed block; TW1009 missing outcomes; TW3011 after choices. |
 | `:` in labels | Separates skill-check outcome labels from their contents: `success:`, `failure:`. Not a property read in this context. | `success: -> hall` | TW1009 misplaced/missing outcomes. |
@@ -196,6 +196,12 @@ requires an explicit target (TW3003). Block conditions select a branch once; inl
 at their prose line. Unreachable steps after a guaranteed exit produce warning TW3012.
 Unknown names, incorrect types and malformed expressions can also produce the expression diagnostics
 below. See [error codes](diagnostics.md) for the complete messages.
+
+If `shared.street` has the paragraphs `a cobbled lane.` and `The lamps come on`, the example above
+renders as `You reach a cobbled lane.` and `The lamps come on before dusk.` in separate paragraphs.
+Host text joins only a paragraph at the corresponding end of the fragment. If that end is speech
+or a block `{if}`, the host text stays in its own paragraph. Inserted block conditions remain block
+conditions. See the [syntax reference](talemark-syntax.md#2-scenes) for the complete example.
 
 A speech block continues across each consecutive `>` line. Use a bare `>` to separate paragraphs; colons
 on continuation lines are ordinary dialogue punctuation. Any non-`>` line ends the block, so leave a blank

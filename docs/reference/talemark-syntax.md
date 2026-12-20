@@ -428,7 +428,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | `@hub-limit N`                                    | Cap generated hub choices at positive integer N; written choices do not count toward the limit. Requires `@hub`. |
 | blank-line separated text                          | Paragraphs (bold and italic formatting).                                                       |
 | `> who: text`                                      | Speaker line; `who` must be a character id.                                                    |
-| `{fragment id}`                                    | Insert an empty or single-paragraph fragment into reader text. Nested and repeated uses are allowed; nesting is limited to 64 fragments. |
+| `{fragment id}`                                    | Insert a fragment into reader text. Multiple blocks can be inserted directly in a prose paragraph; inline-only slots accept empty or single-paragraph text. |
 | `{image("path", "alt text")}`                      | Image media in any narrative-template context; alt text is optional. Append `#decorative` only when the image is purely decorative and has no descriptive alt text. |
 | `~ effect`                                         | Effect batch applied when this line is reached.                                               |
 | `* [label] (requires expr[, shown ["reader text"]]) { effects } -> target` | Choice. `(requires…)` and `{effects}` are optional. Hidden when `requires` is false unless `shown` is present; its optional reader text replaces the label while unavailable. A skill-check expression may include `, hidden` before the optional `shown` suffix. |
@@ -441,21 +441,36 @@ them or use either word as a tag name.
 
 Metadata lines are only recognized directly after the `===` header. Lines starting with `//` are comments.
 
-For example, declare a fragment with optional tags:
+Insert a reusable passage directly in a prose paragraph:
 
 ```tale
+=== start
+You reach {fragment shared.street} before dusk.
+-> END
+
 === shared.street
 @fragment city, street
-A passer-by tips their hat.
+a cobbled lane.
+
+The lamps come on
 ```
 
-Fragment and scene IDs share one namespace. A fragment may be empty and cannot have other metadata. Its
-read-only text may use substitutions and conditions, including `scene:player:visits`. Insert it in any
-reader-text slot with `{fragment id}`; the text is expanded at compile time in the containing scene,
-so `scene:player:visits` uses that scene. A fragment used inside image alt text must not introduce
-images or formatting. Plain-text expression slots do not support fragment insertion. Cycles are
-errors even in unused fragments, and nesting beyond 64 is an error; a fragment with no valid
-reference anywhere in the story receives an unused warning.
+This reads as two paragraphs: “You reach a cobbled lane.” and “The lamps come on before dusk.”
+The text before and after the use joins the fragment's first and last paragraphs, respectively.
+If either end is speech or a block condition instead of a paragraph, the text on that side stays in
+its own paragraph. Blocks keep their order, and Talewright does not add spaces or punctuation.
+Consecutive fragments keep their own paragraph boundaries. Text between the uses joins the preceding
+fragment's last paragraph if it has one. Nested uses follow the same rules.
+
+In labels, image alt text, speech, styled text and inline `{if}` branches, insert only an empty or
+single-paragraph fragment. A fragment used in image alt text must not introduce images or formatting.
+Plain-text expression slots do not support fragment insertion.
+
+Fragment and scene IDs share one namespace. A fragment may be empty and cannot have other metadata.
+Its read-only text may use substitutions and conditions. Insertion does not enter a scene;
+`scene:player:visits` uses the containing scene. Uses can repeat or nest up to 64 fragments deep.
+Cycles are errors even in unused fragments. A fragment with no valid reference anywhere in the story
+receives an unused warning.
 To write literal prose beginning with `@fragment`, escape the marker as `\@fragment`.
 
 A partial is like a fragment but may also apply effects, including inside block `{if}` conditions:
