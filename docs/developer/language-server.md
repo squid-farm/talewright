@@ -157,8 +157,12 @@ Typing `{` at the start of a reader-text construct offers `if` alongside substit
 forms; accepting it inserts `if ` and leaves the caret ready for condition completion.
 This works in prose, dialogue and choice labels where inline syntax is valid. An escaped
 literal brace does not offer Talemark completion.
-Ordinary prose, comments, expression
-string literals, and unknown namespaces do not receive story-ID suggestions.
+Reader-text `{fragment name}` uses offer fragment IDs, including while the closing brace
+is still missing. Own-line `{partial name}` uses offer partial IDs in scene bodies, also
+before the closing brace is typed. Partials are not offered in prose or inside fragment
+and partial bodies. Scene slots such as diverts remain scene-only.
+Story IDs are not suggested in ordinary prose, comments, or other expression-string
+content, nor for unknown namespaces.
 Identifiers replace the whole current token, including text after the cursor;
 existing `@`, `#`, quotes, and namespace colons are preserved.
 
@@ -191,10 +195,10 @@ and a valid UTF-16 position; malformed/out-of-bounds requests return `-32602`.
 
 `textDocument/hover` uses the same current-text and last-usable-symbol-snapshot
 policy as completion. The shared authoring provider resolves parser-recognized references and
-declarations for scenes, characters, stats, items, factions, flags, variables,
-rulesets, registered predicates, and modifiers. Results include the symbol kind
-and type, a declaration location and authored source line when available, or
-explicit registration/ruleset provenance when there is no authored declaration.
+declarations for scenes, fragments, partials, characters, stats, items, factions,
+flags, variables, rulesets, registered predicates, and modifiers. Results include
+the symbol kind and type, a declaration location and authored source line when
+available, or explicit registration/ruleset provenance when there is no authored declaration.
 Scene metadata directives, conditional text, scene/choice/divert/speech/effect
 markers, and expression keywords/operators supply authoring help too.
 
@@ -277,9 +281,9 @@ toggle changes only the Talemark language's `editor.inlayHints.enabled`.
 `textDocument/definition` uses the same snapshot and lookup as hover. A
 reference, or the declaration itself, resolves to the declaring file and range:
 characters, items, factions, flags, and variables declared in a supporting
-configuration file navigate to that file, and scenes navigate to their Talemark
-header. Unsaved declarations, including those in newly created file-backed
-buffers, are used immediately. Built-in ruleset stats, registrations, unknown
+configuration file navigate to that file, and scenes, fragments and partials
+navigate to their Talemark declaration name. Unsaved declarations, including
+those in newly created file-backed buffers, are used immediately. Built-in ruleset stats, registrations, unknown
 identifiers, and prose return `null`. When an identifier is declared more than
 once, navigation targets the first source cited by the duplicate diagnostic.
 Required missing/invalid metadata returns `-32001`, as for hover.
@@ -288,14 +292,16 @@ Required missing/invalid metadata returns `-32001`, as for hover.
 
 `textDocument/references` returns a `Location[]` for the author-declared name at
 the position, whether that position is a use or the declaration. It covers
-scenes, characters, items, factions, flags, variables, story-declared stats,
-tags, trigger IDs and the story ID, in `.tale` files, the root manifest and
-supporting configuration files. Results are ordered by story-relative path,
-then position. `context.includeDeclaration` controls whether declaration ranges
-are returned. A flag or variable declared by an effect such as `set flag:x` is
+scenes, fragments, partials, characters, items, factions, flags, variables,
+story-declared stats, tags, trigger IDs and the story ID, in `.tale` files, the
+root manifest and supporting configuration files. Results are ordered by
+story-relative path, then position. `context.includeDeclaration` controls whether
+declaration ranges are returned. A flag or variable declared by an effect such as `set flag:x` is
 returned as a reference, so it's listed either way. Trigger and story IDs are
 named only where they're declared, so they return results only when
 declarations are included.
+Fragment insertions in existing quoted plain-text template slots use the same
+authored name site; this does not add support for new template slots.
 
 Identities are a kind plus a name within one story: a scene, flag, variable and
 tag spelled `gate` are separate, and another story in the workspace is never
@@ -316,8 +322,9 @@ to measure cold and warm latency on the 20-chapter realistic story.
 ### Rename
 
 `renameProvider` advertises `prepareProvider: true` only when the client sets
-`textDocument.rename.prepareSupport`. Rename uses the same identities as
-references, so it covers the same kinds and never crosses into another story.
+`textDocument.rename.prepareSupport`. Rename uses the same story-scoped identity
+index as references, but fragment and partial IDs are not renameable yet.
+Rename never crosses into another story.
 `textDocument/prepareRename` returns the name's range and placeholder, `null`
 when the position isn't on a renameable name, or error `-32803`
 (RequestFailed) with an author-facing reason for a fixed name. Fixed names are:

@@ -526,6 +526,8 @@ internal static class InlineParser
         var start = open + 1;
         if (TryReadReusableUse(text.AsSpan(start), out var reusableUse))
         {
+            if (!reusableUse.IsPartial || IsPartialUseCompletionSlot(context, text, open))
+                AddReusableUseReferenceSite(context, start, reusableUse);
             AddReusableUseSyntaxTokens(context, start, reusableUse);
             context.Diagnostics.Error(CompilerDiagnosticCodes.UnclosedInlineConstruct,
                 $"Unclosed '{SceneVocabulary.InlineOpen}'. Use " +
@@ -662,6 +664,7 @@ internal static class InlineParser
     private static Piece? ParseFragmentUse(Context context, ReadOnlySpan<char> inner, int sourceOffset,
         int open, int close, ReusableUseSyntax fragmentUse)
     {
+        AddReusableUseReferenceSite(context, sourceOffset, fragmentUse);
         AddReusableUseSyntaxTokens(context, sourceOffset, fragmentUse);
         if (!fragmentUse.IsValid)
         {
@@ -739,6 +742,28 @@ internal static class InlineParser
         valid &= index == text.Length;
         syntax = new(keyword, leading, nameStart, nameLength, valid);
         return true;
+    }
+
+    private static void AddReusableUseReferenceSite(Context context, int sourceOffset, ReusableUseSyntax use)
+    {
+        if (context.Symbols?.Analysis is not { } analysis)
+            return;
+
+        var nameStart = sourceOffset + use.NameStart;
+        var name = context.Source.Text.Substring(nameStart, use.NameLength);
+        analysis.Reference(name, context.Source.Locate(nameStart),
+            use.IsPartial ? AuthoringSymbolKind.Partial : AuthoringSymbolKind.Fragment);
+    }
+
+    private static bool IsPartialUseCompletionSlot(Context context, string text, int open)
+    {
+        if (context.SceneOwner is not { } owner ||
+            context.Symbols?.Declarations.TryGetValue(owner, out var declaration) != true ||
+            declaration.Kind != TaleDeclarationKind.Scene)
+            return false;
+
+        var lineStart = open == 0 ? 0 : text.LastIndexOf('\n', open - 1) + 1;
+        return text.AsSpan(lineStart, open - lineStart).Trim().IsEmpty;
     }
 
     private static void AddReusableUseClassification(Context context, int sourceOffset,

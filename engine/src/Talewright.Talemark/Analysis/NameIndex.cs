@@ -23,7 +23,7 @@ public sealed class NameIndex
     [
         AuthoringSymbolKind.Scene, AuthoringSymbolKind.Character, AuthoringSymbolKind.Stat, AuthoringSymbolKind.Item,
         AuthoringSymbolKind.Faction, AuthoringSymbolKind.Flag, AuthoringSymbolKind.Variable, AuthoringSymbolKind.Story,
-        AuthoringSymbolKind.Tag, AuthoringSymbolKind.Trigger
+        AuthoringSymbolKind.Tag, AuthoringSymbolKind.Trigger, AuthoringSymbolKind.Fragment, AuthoringSymbolKind.Partial
     ];
 
     private static readonly Comparer<NameOccurrence> SourceOrder = Comparer<NameOccurrence>.Create((left, right) =>

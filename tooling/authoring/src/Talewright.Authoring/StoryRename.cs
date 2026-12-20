@@ -45,6 +45,8 @@ public static class StoryRename
 
         var kind = occurrence.Kind;
         var name = occurrence.Name;
+        if (kind is AuthoringSymbolKind.Fragment or AuthoringSymbolKind.Partial)
+            return new(null, $"Renaming {Describe(kind, false)} IDs is not supported.");
         if (kind == AuthoringSymbolKind.Character && name == ExpressionVocabulary.Player)
             return new(null, $"'{name}' is the fixed ID of the player character and cannot be renamed.");
         if (kind == AuthoringSymbolKind.Stat && analysis.BaseRulesetStats.Contains(name))

@@ -184,6 +184,12 @@ Hover a name for its kind and declaration. Directives and expressions also show 
 manifest keys show the schema's descriptions. See
 [source-aware hover](https://github.com/squid-farm/talewright/blob/main/docs/developer/language-server.md#source-aware-hover).
 
+In reader text, `{fragment name}` completes fragment names; on its own line,
+`{partial name}` completes partial names. Both work before the closing brace is
+typed, and hover, **Go to Definition** and **Find All References** work across
+files. Partials are not suggested in prose or inside fragment/partial bodies;
+scene slots such as diverts remain scene-only.
+
 Substitutions show grey inline previews of their text: `{player:name#upper}` shows `"MARA BURNS"` for
 an authored name of Mara Burns. Previews cover character names, pronouns, `#one-many`, item and faction
 names, literal values and declared variable defaults, in prose, dialogue and choice labels.

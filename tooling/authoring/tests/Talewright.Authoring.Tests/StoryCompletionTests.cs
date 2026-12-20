@@ -56,6 +56,104 @@ public sealed class StoryCompletionTests
     }
 
     [Theory]
+    [InlineData("{fragment   |", "reuse-fragment", "fragment")]
+    [InlineData("{fragment reu|", "reuse-fragment", "fragment")]
+    [InlineData("{fragment reu|}", "reuse-fragment", "fragment")]
+    [InlineData("{partial   |", "reuse-partial", "partial")]
+    [InlineData("{partial reu|", "reuse-partial", "partial")]
+    [InlineData("{partial reu|}", "reuse-partial", "partial")]
+    public void Reusable_name_completion_uses_the_matching_kind_and_replaces_only_the_name(
+        string marked, string expected, string keyword)
+    {
+        var (analysis, position, source) = AnalyzeReusable(marked);
+        var completions = StoryCompletion.Complete(analysis, position);
+        var completion = Assert.Single(completions,
+            item => item.Label == expected);
+        Assert.All(completions, item => Assert.Equal(expected, item.Label));
+
+        var caret = marked.IndexOf('|');
+        var nameStart = 1 + keyword.Length;
+        while (nameStart < caret && char.IsWhiteSpace(marked[nameStart]))
+            nameStart++;
+        var sourceLine = source.Files["main.tale"].Split('\n')[1];
+        Assert.Equal(nameStart, completion.Range.Start.Column - 1);
+        Assert.Equal(caret, completion.Range.End.Column - 1);
+        Assert.Equal(sourceLine[..nameStart] + expected + sourceLine[caret..],
+            Apply(sourceLine, completion.Range.Start.Column, completion.Range.End.Column, completion.NewText));
+    }
+
+    [Theory]
+    [InlineData("-> reuse|", "reuse-scene")]
+    public void Scene_completion_does_not_offer_reusable_declarations(string marked, string expected)
+    {
+        var (analysis, position, _) = AnalyzeReusable(marked);
+        Assert.Equal(expected, Assert.Single(StoryCompletion.Complete(analysis, position)).Label);
+    }
+
+    [Theory]
+    [InlineData("=== start\nText {partial reuse|}")]
+    [InlineData("=== start\n-> END\n=== fragment-body\n@fragment\n{partial reuse|}")]
+    [InlineData("=== start\n-> END\n=== partial-body\n@partial\n{partial reuse|}")]
+    public void Partial_completion_is_limited_to_scene_level_own_line_uses(string tale)
+    {
+        var caret = tale.IndexOf('|');
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest,
+            ["main.tale"] = tale.Remove(caret, 1),
+            ["other.tale"] = """
+                === reuse-scene
+                -> END
+                === reuse-fragment
+                @fragment
+                Reusable prose.
+                === reuse-partial
+                @partial
+                ~ set flag:ready
+                """,
+        });
+        var position = Position("main.tale", tale[..caret]);
+        Assert.Empty(StoryCompletion.Complete(StoryAnalyzer.Analyze(source), position));
+    }
+
+    [Fact]
+    public void Current_file_reusable_completion_uses_current_symbols_over_the_previous_snapshot()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest,
+            ["main.tale"] = """
+                === start
+                {partial shared-old}
+                -> END
+                === shared-old
+                @partial
+                ~ set flag:ready
+                """,
+        });
+        var snapshot = StoryAnalyzer.Analyze(source);
+        const string marked = """
+            === start
+            {partial shared-ne|}
+            -> END
+            === shared-new
+            @partial
+            ~ set flag:ready
+            """;
+        var caret = marked.IndexOf('|');
+        var text = marked.Remove(caret, 1);
+        var current = new StoryWorkspace(source, CompilerOptions.Default)
+            .AnalyzeCurrentFile("main.tale", text, snapshot, CancellationToken.None);
+        var position = Position("main.tale", marked[..caret]);
+
+        Assert.Contains(current.Symbols, symbol =>
+            symbol.Kind == AuthoringSymbolKind.Partial && symbol.Name == "shared-new");
+        Assert.DoesNotContain(current.Symbols, symbol =>
+            symbol.Kind == AuthoringSymbolKind.Partial && symbol.Name == "shared-old");
+        Assert.Equal("shared-new", Assert.Single(StoryCompletion.Complete(current, position)).Label);
+    }
+
+    [Theory]
     [InlineData("-> sec|", "second")]
     [InlineData("* [Go] -> sec|", "second")]
     [InlineData("* -> sec|", "second")]
@@ -1170,6 +1268,27 @@ public sealed class StoryCompletionTests
             ["other.tale"] = "=== second\n-> END"
         });
         return (StoryAnalyzer.Analyze(source), position);
+    }
+
+    private static (StoryAnalysis Analysis, SourceLocation Position, StorySource Source) AnalyzeReusable(string marked)
+    {
+        var caret = marked.IndexOf('|');
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest,
+            ["main.tale"] = $"=== start\n{marked.Remove(caret, 1)}\n-> END",
+            ["other.tale"] = """
+                === reuse-scene
+                -> END
+                === reuse-fragment
+                @fragment
+                Reusable prose.
+                === reuse-partial
+                @partial
+                ~ set flag:ready
+                """,
+        });
+        return (StoryAnalyzer.Analyze(source), Position("main.tale", $"=== start\n{marked[..caret]}"), source);
     }
 
     private static SourceLocation Position(string file, string prefix)

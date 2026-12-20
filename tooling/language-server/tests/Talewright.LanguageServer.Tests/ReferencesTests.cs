@@ -134,4 +134,80 @@ public sealed partial class ServerTests
             Directory.Delete(secondRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Reusable_names_support_cross_file_navigation_and_authored_references()
+    {
+        await using var client = new Client();
+        File.AppendAllText(client.PathOf(StorySource.ManifestFileName), "flags: [ready]\n");
+        const string start = """
+            === start
+            {fragment passages.root}
+            {fragment passages.root}
+            {partial effects.pulse}
+            {partial effects.pulse}
+            {fragment effects.pulse}
+            {partial passages.leaf}
+            -> END
+            """;
+        const string reusable = """
+            === passages.root
+            @fragment
+            {fragment passages.leaf}
+            === passages.leaf
+            @fragment
+            Leaf.
+            === effects.pulse
+            @partial
+            ~ set flag:ready
+            """;
+        File.WriteAllText(client.PathOf("start.tale"), start);
+        File.WriteAllText(client.PathOf("reusable.tale"), reusable);
+        await client.Initialize();
+        await client.Open("start.tale", start, 1);
+        await client.Open("reusable.tale", reusable, 1);
+        await client.EnsureAnalyzed("start.tale");
+
+        var fragmentHover = Text(await Hover(client, "start.tale", $"=== start\n{{fragment passa|ges.root}}"));
+        Assert.Contains("Fragment", fragmentHover);
+        var fragmentDefinition = (await Definition(client, "start.tale", 1, 11)).GetProperty("result");
+        Assert.Equal(client.UriOf("reusable.tale"), fragmentDefinition.GetProperty("uri").GetString());
+        Assert.Equal(0, fragmentDefinition.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(4, fragmentDefinition.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
+
+        var partialHover = Text(await Hover(client, "start.tale",
+            $"=== start\n{{fragment passages.root}}\n{{fragment passages.root}}\n{{partial effects.pul|se}}"));
+        Assert.Contains("Partial", partialHover);
+        var partialDefinition = (await Definition(client, "start.tale", 3, 10)).GetProperty("result");
+        Assert.Equal(client.UriOf("reusable.tale"), partialDefinition.GetProperty("uri").GetString());
+        Assert.Equal(6, partialDefinition.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(4, partialDefinition.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
+
+        Assert.Equal(JsonValueKind.Null,
+            (await Definition(client, "start.tale", 5, 11)).GetProperty("result").ValueKind);
+        Assert.Equal(JsonValueKind.Null,
+            (await Definition(client, "start.tale", 6, 10)).GetProperty("result").ValueKind);
+
+        var rootDeclarationOnly = Locations(await References(client, "reusable.tale", 0, 5, false));
+        var rootDeclarationIncluded = Locations(await References(client, "reusable.tale", 0, 5, true));
+        var rootFromUse = Locations(await References(client, "start.tale", 1, 11, false));
+        var rootFromUseIncluded = Locations(await References(client, "start.tale", 1, 11, true));
+        Assert.Equal(2, rootDeclarationOnly.Length);
+        Assert.Equal(3, rootDeclarationIncluded.Length);
+        Assert.Equal(rootDeclarationOnly, rootFromUse);
+        Assert.Equal(rootDeclarationIncluded, rootFromUseIncluded);
+
+        var pulseFromDeclaration = Locations(await References(client, "reusable.tale", 6, 5, false));
+        var pulseFromDeclarationIncluded = Locations(await References(client, "reusable.tale", 6, 5, true));
+        var pulseFromUse = Locations(await References(client, "start.tale", 3, 10, true));
+        Assert.Equal(2, pulseFromDeclaration.Length);
+        Assert.Equal(3, pulseFromDeclarationIncluded.Length);
+        Assert.Equal(pulseFromDeclaration, Locations(await References(client, "start.tale", 3, 10, false)));
+        Assert.Equal(3, pulseFromUse.Length);
+
+        var leafReferences = Locations(await References(client, "reusable.tale", 3, 5, false));
+        Assert.Single(leafReferences);
+        Assert.Equal(client.UriOf("reusable.tale"), leafReferences[0].Uri);
+        Assert.Equal(2, leafReferences[0].Line);
+    }
 }

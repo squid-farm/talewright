@@ -177,6 +177,58 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Fragment_and_partial_completions_keep_name_edits_and_receiving_slots_separate()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf("reusable.tale"), """
+            === reuse-scene
+            -> END
+            === reuse-fragment
+            @fragment
+            Shared prose.
+            === reuse-partial
+            @partial
+            ~ set flag:ready
+            """);
+        await client.Initialize();
+
+        const string fragmentMarked = "=== start\n{fragment reu|se-fragment}\n-> END";
+        await client.Open("start.tale", fragmentMarked.Replace("|", "", StringComparison.Ordinal), 1);
+        var fragment = Assert.Single(Items(await Completion(client, "start.tale", fragmentMarked)),
+            HasLabel("reuse-fragment"));
+        Assert.Equal("reuse-fragment", fragment.GetProperty("textEdit").GetProperty("newText").GetString());
+        var fragmentRange = fragment.GetProperty("textEdit").GetProperty("range");
+        Assert.Equal(10, fragmentRange.GetProperty("start").GetProperty("character").GetInt32());
+        Assert.Equal(24, fragmentRange.GetProperty("end").GetProperty("character").GetInt32());
+
+        const string partialMarked = "=== start\n{partial reu|se-partial}\n-> END";
+        await client.Change("start.tale", partialMarked.Replace("|", "", StringComparison.Ordinal), 2);
+        var partial = Assert.Single(Items(await Completion(client, "start.tale", partialMarked)),
+            HasLabel("reuse-partial"));
+        Assert.Equal("reuse-partial", partial.GetProperty("textEdit").GetProperty("newText").GetString());
+        var partialRange = partial.GetProperty("textEdit").GetProperty("range");
+        Assert.Equal(9, partialRange.GetProperty("start").GetProperty("character").GetInt32());
+        Assert.Equal(22, partialRange.GetProperty("end").GetProperty("character").GetInt32());
+
+        const string sceneMarked = "=== start\n-> reuse|scene\n-> END";
+        await client.Change("start.tale", sceneMarked.Replace("|", "", StringComparison.Ordinal), 3);
+        var scene = Assert.Single(Items(await Completion(client, "start.tale", sceneMarked)));
+        Assert.Equal("reuse-scene", scene.GetProperty("label").GetString());
+
+        const string emptyFragment = "=== start\n{fragment   |";
+        await client.Change("start.tale", emptyFragment.Replace("|", "", StringComparison.Ordinal), 4);
+        var emptyFragmentItem = Assert.Single(Items(await Completion(client, "start.tale", emptyFragment)),
+            HasLabel("reuse-fragment"));
+        var emptyFragmentRange = emptyFragmentItem.GetProperty("textEdit").GetProperty("range");
+        Assert.Equal(emptyFragmentRange.GetProperty("start").GetProperty("character").GetInt32(),
+            emptyFragmentRange.GetProperty("end").GetProperty("character").GetInt32());
+
+        const string emptyPartial = "=== start\n{partial   |";
+        await client.Change("start.tale", emptyPartial.Replace("|", "", StringComparison.Ordinal), 5);
+        Assert.Contains(Items(await Completion(client, "start.tale", emptyPartial)), HasLabel("reuse-partial"));
+    }
+
+    [Fact]
     public async Task Multiline_yaml_identifiers_are_not_returned_as_primary_completion_edits()
     {
         await using var client = new Client();
