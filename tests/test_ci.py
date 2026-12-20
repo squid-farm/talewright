@@ -109,6 +109,7 @@ class RepositoryLayoutTests(unittest.TestCase):
     def test_engine_package_frameworks_match_the_build(self):
         project = ET.parse(self.ROOT / "Directory.Build.props")
         frameworks = project.find(".//TalewrightLibraryTargetFrameworks").text.split(";")
+        self.assertEqual(("net10.0",), ENGINE_FRAMEWORKS)
         self.assertEqual(tuple(frameworks), ENGINE_FRAMEWORKS)
 
     def test_both_hosts_embed_all_bundled_story_files(self):
@@ -196,7 +197,7 @@ class PackageBoundaryTests(unittest.TestCase):
             with self.subTest(asset=asset):
                 self.assertIn(asset, script)
 
-    def test_engine_consumer_restores_each_framework_before_building(self):
+    def test_engine_consumer_restores_supported_frameworks_before_building(self):
         class EngineConsumerChecked(Exception):
             pass
 
@@ -216,6 +217,17 @@ class PackageBoundaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch("verify_packages.subprocess.run", side_effect=run):
             with self.assertRaises(EngineConsumerChecked):
                 smoke(Path(temporary), "1.2.3")
+
+        default_builds = [i for i, command in enumerate(calls)
+                          if command[:2] == ["dotnet", "build"] and not any(
+                              argument.startswith("-p:TargetFramework=") for argument in command)]
+        self.assertEqual(len(default_builds), 1)
+        default_build = default_builds[0]
+        self.assertIn("--no-restore", calls[default_build])
+        default_restore = calls[default_build - 1]
+        self.assertEqual(default_restore[:2], ["dotnet", "restore"])
+        self.assertIn("--configfile", default_restore)
+        self.assertIn("--no-http-cache", default_restore)
 
         for framework in ENGINE_FRAMEWORKS[:-1]:
             property_argument = f"-p:TargetFramework={framework}"
@@ -397,8 +409,8 @@ class PackageBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing engine assembly asset"):
                 verify(directory, "1.2.3")
 
-    def test_oldest_framework_requires_assemblies_and_dependency_group(self):
-        for missing in ("lib/net8.0/Talewright.Runtime.dll", "group", "MessagePack"):
+    def test_supported_framework_requires_assemblies_and_dependency_group(self):
+        for missing in ("lib/net10.0/Talewright.Runtime.dll", "group", "MessagePack"):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary)
                 engine = self.write_package(directory, "Talewright")
@@ -407,7 +419,7 @@ class PackageBoundaryTests(unittest.TestCase):
                 if missing == "group":
                     spec = ET.fromstring(entries["Talewright.nuspec"])
                     groups = spec.find(".//{*}dependencies")
-                    group = groups.find("{*}group[@targetFramework='net8.0']")
+                    group = groups.find("{*}group[@targetFramework='net10.0']")
                     groups.remove(group)
                     entries["Talewright.nuspec"] = ET.tostring(spec)
                 elif missing == "MessagePack":

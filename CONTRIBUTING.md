@@ -37,7 +37,7 @@ although failed loads must preserve the active session and original stored bytes
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). On Linux the desktop
 host and Author Debugger also need WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0`).
-SDK 10 is needed to build, but apps that embed the headless engine can run on .NET 8 or later; see
+SDK 10 is needed to build, and apps that embed the headless engine must target .NET 10 or later; see
 [supported .NET versions](docs/developer/csharp-extensions.md#supported-net-versions).
 
 ```bash
@@ -55,18 +55,8 @@ your global CLI while keeping its executable path. See the
 [local development installer](docs/developer/cli-setup.md#install-the-current-checkout-for-local-testing)
 for prerequisites, editor profiles and selecting the development CLI.
 
-The normal test command runs on .NET 10. To compile the six engine test projects and their
-shared fixtures for the oldest runtime, without retargeting the hosts or tooling:
-
-```bash
-dotnet build Talewright.slnx -c Release -p:TalewrightTestTargetFrameworks=net8.0
-dotnet vstest engine/tests/*.Tests/bin/Release/net8.0/*.Tests.dll
-```
-
-Install the .NET 8 runtime for this check; SDK 10 alone does not include it.
-CI runs this check in parallel with the normal unit suite.
-`TalewrightTestTargetFrameworks` can also select another engine test target, such as `net9.0`.
-Running those tests requires the selected runtime, not just SDK 10.
+The normal test command exercises the engine on its supported framework, .NET 10. Apps targeting
+.NET 8 or .NET 9 must use an older Talewright package version or upgrade to .NET 10 or later.
 
 ## Player UI tests (opt-in)
 
