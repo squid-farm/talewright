@@ -189,13 +189,11 @@ public static class StoryCompiler
             }
         }
 
-        var fragments = parsedFragments.Where(fragment =>
-                declarationsByName.TryGetValue(fragment.Definition.Id, out var declaration) &&
-                declaration.Kind == TaleDeclarationKind.Fragment && declaration.Location == fragment.Location)
-            .ToArray();
+        var fragments = DeclaredAs(TaleDeclarationKind.Fragment);
+        var partials = DeclaredAs(TaleDeclarationKind.Partial);
         if (analysis is not null)
             analysis.Fragments.AddRange(fragments);
-        parsed = FragmentExpander.Expand(parsed, fragments, diagnostics, cancellationToken,
+        parsed = FragmentExpander.Expand(parsed, fragments, partials, diagnostics, cancellationToken,
             validateWholeStory: true);
         if (analysis is not null)
             analysis.Scenes.AddRange(parsed.Select(scene =>
@@ -277,6 +275,12 @@ public static class StoryCompiler
             SourceMap = new StorySourceMap(source, parsed.ToDictionary(scene => scene.Definition.Id,
                 scene => new SceneSourceRange(scene.Location.File, scene.Location.Line, scene.EndLine))),
         };
+
+        ParsedFragment[] DeclaredAs(TaleDeclarationKind kind) =>
+            parsedFragments.Where(fragment =>
+                    declarationsByName.TryGetValue(fragment.Definition.Id, out var declaration) &&
+                    declaration.Kind == kind && declaration.Location == fragment.Location)
+                .ToArray();
     }
 
     private static TriggerDestination? BindTriggerDivert(RawTrigger raw, StorySymbols symbols, DiagnosticBag diagnostics)

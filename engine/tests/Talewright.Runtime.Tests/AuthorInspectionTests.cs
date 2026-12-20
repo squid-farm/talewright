@@ -195,6 +195,69 @@ public sealed class AuthorInspectionTests
     }
 
     [Fact]
+    public void Inspection_maps_repeated_partial_effects_to_the_partial_file_and_survives_unchanged_reload()
+    {
+        var files = new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Yaml,
+            ["main.tale"] = """
+                === start
+                ~ set flag:ready
+                {partial bump}
+                Middle.
+                {if true}
+                {partial bump}
+                {/if}
+                * [Finish] -> END
+                """,
+            ["partials.tale"] = """
+                === bump
+                @partial
+                Bump.
+                ~ var:count += 1
+                {if flag:ready}
+                ~ var:count = var:count * 10
+                {else}
+                ~ var:count -= 100
+                {/if}
+                """,
+        };
+        var source = new StorySource(files);
+        var result = StoryCompiler.Compile(source);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var scene = story.GetScene(story.Start);
+        var ids = SceneSteps.Walk(scene.Steps).Select(step => step.Id).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct().Count());
+
+        var session = Start(story);
+        Assert.Equal(110, session.State.GetVariable(Count));
+        Assert.Equal(["Bump.", "Middle.", "Bump."],
+            session.Current.Document.Blocks.Select(block => block.ToPlainText()));
+
+        var inspection = session.Inspect();
+        var decisions = inspection.FindDecisions(kind: DecisionKind.EntryEffect).ToArray();
+        var effects = decisions.Where(decision => decision.Outcome == DecisionOutcome.Applied).ToArray();
+        Assert.Equal(["step:3:1/step:8:1", "step:6:1/step:8:1"],
+            decisions.Except(effects).Select(decision => decision.Subject));
+        Assert.Equal(["step:2:1", "step:3:1/step:4:1", "step:3:1/step:6:1", "step:6:1/step:4:1",
+            "step:6:1/step:6:1"], effects.Select(decision => decision.Subject));
+        Assert.Equal(["main.tale", "partials.tale", "partials.tale", "partials.tale", "partials.tale"],
+            effects.Select(decision => inspection.SourceFor(decision)!.Start.File));
+        Assert.Equal([2, 4, 6, 4, 6], effects.Select(decision => inspection.SourceFor(decision)!.Start.Line));
+        var branches = inspection.FindDecisions(kind: DecisionKind.Branch).ToArray();
+        Assert.Contains(branches, decision => decision.Subject == "step:3:1/step:5:1");
+        Assert.Contains(branches, decision => decision.Subject == "step:6:1/step:5:1");
+
+        var reloaded = session.Reload(StoryCompiler.Compile(source).Story!);
+        Assert.Equivalent(session.Events, reloaded.Events, strict: true);
+        Assert.Equal(110, reloaded.State.GetVariable(Count));
+        Assert.Equal(session.Current.Document.ToPlainText(), reloaded.Current.Document.ToPlainText());
+        Assert.Equal(decisions.Select(decision => decision.Subject),
+            reloaded.Inspect().FindDecisions(kind: DecisionKind.EntryEffect).Select(decision => decision.Subject));
+    }
+
+    [Fact]
     public void Effect_division_by_zero_is_observed_with_step_source()
     {
         var story = Compile("""

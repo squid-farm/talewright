@@ -413,7 +413,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `=== id`                                           | Starts a scene. IDs use the shared identifier rules; dots may group words, as in `camp.arrival`. |
 | `@fragment [a, b]`                                | Declares a reusable, read-only passage instead of a scene. Optional tags use the same comma-separated form as `@tags`; fragments do not provide hub offers. Fragments cannot contain effects, choices, diverts or skill checks. Insert one with `{fragment id}` in reader text. |
-| `@partial [a, b]`                                 | Declares a reusable passage that may apply effects, instead of a scene. Tags work as for `@fragment`. Partials cannot contain choices, diverts or skill checks. Insertion is not yet supported. |
+| `@partial [a, b]`                                 | Declares a reusable passage that may apply effects, instead of a scene. Tags work as for `@fragment`. Partials cannot contain choices, diverts, skill checks or partial uses. Insert one with `{partial id}` on its own line. |
 | `@title text`                                      | Scene heading; fallback text for hub choices without `@choice-label`.                           |
 | `@choice-label text`                               | Reader text for hub choices and bare `* -> scene` choices targeting this scene. Does not add a heading; otherwise hub choices fall back to `@title`, then the scene ID, and bare choices show **Continue**. |
 | `@continues`                                       | Add this scene's text to the previous passage, without a heading or section break.              |
@@ -429,6 +429,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | blank-line separated text                          | Paragraphs (bold and italic formatting).                                                       |
 | `> who: text`                                      | Speaker line; `who` must be a character id.                                                    |
 | `{fragment id}`                                    | Insert a fragment into reader text. Multiple blocks can be inserted directly in a prose paragraph; inline-only slots accept empty or single-paragraph text. |
+| `{partial id}`                                     | On its own line in a scene, insert a partial's text and effects at that point.                  |
 | `{image("path", "alt text")}`                      | Image media in any narrative-template context; alt text is optional. Append `#decorative` only when the image is purely decorative and has no descriptive alt text. |
 | `~ effect`                                         | Effect batch applied when this line is reached.                                               |
 | `* [label] (requires expr[, shown ["reader text"]]) { effects } -> target` | Choice. `(requires…)` and `{effects}` are optional. Hidden when `requires` is false unless `shown` is present; its optional reader text replaces the label while unavailable. A skill-check expression may include `, hidden` before the optional `shown` suffix. |
@@ -481,6 +482,25 @@ A partial is like a fragment but may also apply effects, including inside block 
 You pay the toll.
 ~ var:coins -= 1
 ```
+
+Insert a partial with `{partial id}` alone on its own line in a scene, including inside a block
+condition:
+
+```tale
+=== gate
+You reach the toll gate.
+{partial shared.toll}
+-> city
+```
+
+The partial's text, conditions and effects run at that line, in order, as if written in the scene.
+Uses resolve across files and may repeat. `scene:player:visits` uses the containing scene. A partial
+may insert fragments, but neither fragments nor partials can use partials. A use inside a paragraph,
+speech or choice label is an error. Inserted lines get the same ordering and unreachable-line checks
+as the rest of the scene. A partial with no valid use anywhere in the story receives an unused warning.
+
+Partial effects settle triggers like any other effect line. If a trigger diverts, the containing scene
+stops there: the rest of the partial and the lines after the use do not run.
 
 Partials share the same namespace and metadata rules as fragments, and are never scenes. A declaration
 cannot be both a fragment and a partial. Escape `\@partial` to write it as prose.

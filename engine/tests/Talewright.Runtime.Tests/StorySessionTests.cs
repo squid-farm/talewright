@@ -514,6 +514,51 @@ public class StorySessionTests
     }
 
     [Fact]
+    public void Trigger_divert_from_a_partial_effect_stops_the_rest_of_the_partial_and_host_scene()
+    {
+        const string yaml = """
+            game: { id: partial-trigger, title: Partial trigger, start: start, randomness: off }
+            characters: { player: { first-name: Ada } }
+            vars: { alarm: 0, later: 0, host: 0 }
+            triggers:
+              - id: caught
+                when: var:alarm >= 1
+                do:
+                  divert: caught
+            """;
+        const string tale = """
+            === start
+            Sneaking.
+            {partial noise}
+            Host after.
+            ~ var:host += 1
+            -> END
+            === noise
+            @partial
+            A board creaks.
+            ~ var:alarm += 1
+            Too late.
+            ~ var:later += 1
+            === caught
+            Caught.
+            -> END
+            """;
+
+        var history = new StoryHistory(Compile(tale, yaml), 42);
+
+        Assert.Equal("caught", history.Current.Scene!.Value.Value);
+        Assert.Equal(1, history.State.GetVariable(new VarId("alarm")));
+        Assert.Equal(0, history.State.GetVariable(new VarId("later")));
+        Assert.Equal(0, history.State.GetVariable(new VarId("host")));
+        var redirect = Assert.Single(history.Events.OfType<TriggerDiverted>());
+        Assert.Equal("start", redirect.Source!.Value.Value);
+        var text = string.Join("\n", history.Transcript.Select(frame => Text(frame.Frame)).Append(Text(history.Current)));
+        Assert.Contains("A board creaks.", text);
+        Assert.DoesNotContain("Too late.", text);
+        Assert.DoesNotContain("Host after.", text);
+    }
+
+    [Fact]
     public void Combined_trigger_effect_runs_before_its_divert_and_replaces_the_choice_target()
     {
         const string yaml = """

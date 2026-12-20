@@ -35,6 +35,31 @@ internal static partial class TaleSyntaxParser
                 inner.Trim().Length - SceneVocabulary.IfPrefix.Length));
         }
 
+        private TaleLineSyntax PartialUse(TaleLineSyntax line, ReadOnlySpan<char> content)
+        {
+            var inner = content[1..^1];
+            var keywordStart = 1 + Lead(inner);
+            var index = keywordStart + SceneVocabulary.Partial.Length;
+            var end = content.Length - 1;
+            while (index < end && char.IsWhiteSpace(content[index]))
+                index++;
+            var nameStart = index;
+            while (index < end && IdentifierRules.IsPart(content[index]))
+                index++;
+            var nameLength = index - nameStart;
+            var valid = nameLength > 0 && IdentifierRules.IsValid(content[nameStart..index]);
+            while (index < end && char.IsWhiteSpace(content[index]))
+                index++;
+            valid &= index == end;
+            line = WithPart(line, new(line.Indent + keywordStart, SceneVocabulary.Partial.Length,
+                line.Indent + nameStart, nameLength));
+            if (valid)
+                return line;
+            Error(line, CompilerDiagnosticCodes.InvalidPartialUse,
+                $"'{SceneVocabulary.Partial}' expects one bare partial name.");
+            return line with { IsInvalid = true };
+        }
+
         private TaleLineSyntax Balance(TaleLineSyntax line)
         {
             switch (line.Kind)

@@ -157,6 +157,42 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Partial_declarations_and_uses_keep_their_roles_through_semantic_token_encoding()
+    {
+        const string tale = """
+            === start
+              {partial the-beach.hermit-crab}
+            Text {partial inline}
+            -> END
+            === the-beach.hermit-crab
+            @partial
+            A crab scuttles past.
+            """;
+        await using var client = new Client();
+        var initialized = await client.Initialize();
+        await client.Open("start.tale", tale, 1);
+        var response = await client.Request("textDocument/semanticTokens/full", new
+        {
+            textDocument = new { uri = client.UriOf("start.tale") }
+        });
+        var data = response.GetProperty("result").GetProperty("data")
+            .EnumerateArray().Select(value => value.GetInt32()).ToArray();
+        var legend = initialized.GetProperty("result").GetProperty("capabilities")
+            .GetProperty("semanticTokensProvider").GetProperty("legend").GetProperty("tokenTypes")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+        var tokens = Decode(data, legend, tale);
+
+        Assert.Contains(new DecodedToken(1, 2, 1, "talemarkPunctuation", 0, "{"), tokens);
+        Assert.Contains(new DecodedToken(1, 3, 7, "keyword", 0, "partial"), tokens);
+        Assert.Contains(new DecodedToken(1, 11, 21, "variable", 0, "the-beach.hermit-crab"), tokens);
+        Assert.Contains(new DecodedToken(1, 32, 1, "talemarkPunctuation", 0, "}"), tokens);
+        Assert.Contains(new DecodedToken(2, 6, 7, "keyword", 0, "partial"), tokens);
+        Assert.Contains(new DecodedToken(2, 14, 6, "variable", 0, "inline"), tokens);
+        Assert.Contains(new DecodedToken(4, 4, 21, "talemarkScene", 1, "the-beach.hermit-crab"), tokens);
+        Assert.Contains(new DecodedToken(5, 1, 7, "keyword", 0, "partial"), tokens);
+    }
+
+    [Fact]
     public async Task Full_semantic_tokens_match_classifier_ranges_in_utf16_delta_encoding()
     {
         const string tale = """

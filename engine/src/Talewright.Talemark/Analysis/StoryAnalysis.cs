@@ -470,7 +470,8 @@ public static class StoryAnalyzer
                     declaration.Kind == TaleDeclarationKind.Fragment && declaration.Location == fragment.Location)
                 .ToArray();
             collector.Fragments.AddRange(allFragments);
-            parsedScenes = FragmentExpander.Expand(parsedScenes, allFragments, diagnostics, cancellationToken,
+            // Current-file analysis resolves partial names at binding but does not expand partials across files.
+            parsedScenes = FragmentExpander.Expand(parsedScenes, allFragments, [], diagnostics, cancellationToken,
                 validateWholeStory: false);
             foreach (var scene in parsedScenes)
             {

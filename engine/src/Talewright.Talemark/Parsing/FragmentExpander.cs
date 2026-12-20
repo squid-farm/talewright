@@ -1,5 +1,6 @@
 using Talewright.Core.Identity;
 using Talewright.Narrative.Templates;
+using Talewright.Rules.Effects;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Diagnostics;
@@ -7,21 +8,28 @@ using Talewright.Talemark.Model;
 
 namespace Talewright.Talemark.Parsing;
 
+/// <summary>
+/// Expands fragment and partial uses in bound scenes before validation. Partial uses are replaced by the
+/// partial's steps, with IDs prefixed by the use step's ID; unresolved partial uses are removed.
+/// </summary>
 internal static class FragmentExpander
 {
     private const int MaximumDepth = 64;
 
     internal static List<ParsedScene> Expand(List<ParsedScene> scenes,
-        IReadOnlyList<ParsedFragment> fragments, DiagnosticBag diagnostics, CancellationToken cancellationToken,
-        bool validateWholeStory)
+        IReadOnlyList<ParsedFragment> fragments, IReadOnlyList<ParsedFragment> partials, DiagnosticBag diagnostics,
+        CancellationToken cancellationToken, bool validateWholeStory)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (fragments.Count == 0)
+        if (fragments.Count == 0 && partials.Count == 0 && !scenes.Any(scene => scene.HasPartialUse))
             return scenes;
 
         var byId = new Dictionary<SceneId, ParsedFragment>();
         foreach (var fragment in fragments)
             byId.TryAdd(fragment.Definition.Id, fragment);
+        var partialsById = new Dictionary<SceneId, ParsedFragment>();
+        foreach (var partial in partials)
+            partialsById.TryAdd(partial.Definition.Id, partial);
 
         var reportedUseErrors = new HashSet<(string Code, SourceLocation Location)>();
         if (validateWholeStory)
@@ -50,11 +58,20 @@ internal static class FragmentExpander
                 foreach (var use in EnumerateUses(fragment.Definition))
                     used.Add(use.Fragment);
             }
+            foreach (var partial in partialsById.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (var use in EnumerateUses(partial.Definition))
+                    used.Add(use.Fragment);
+            }
             foreach (var scene in scenes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 foreach (var use in EnumerateUses(scene.Definition))
                     used.Add(use.Fragment);
+                foreach (var step in SceneSteps.Walk(scene.Definition.Steps))
+                    if (step is PartialUseStep partialUse)
+                        used.Add(partialUse.Partial);
             }
             foreach (var fragment in byId.Values)
             {
@@ -62,6 +79,13 @@ internal static class FragmentExpander
                 if (!used.Contains(fragment.Definition.Id))
                     diagnostics.Warning(CompilerDiagnosticCodes.UnusedFragment,
                         $"Fragment '{fragment.Definition.Id}' is never used.", fragment.NameRange.Start);
+            }
+            foreach (var partial in partialsById.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!used.Contains(partial.Definition.Id))
+                    diagnostics.Warning(CompilerDiagnosticCodes.UnusedPartial,
+                        $"Partial '{partial.Definition.Id}' is never used.", partial.NameRange.Start);
             }
         }
 
@@ -145,6 +169,14 @@ internal static class FragmentExpander
                     continue;
                 }
 
+                if (step is PartialUseStep partialUse)
+                {
+                    // Uses of unknown partials were reported at binding; current-file analysis does not expand.
+                    if (partialsById.TryGetValue(partialUse.Partial, out var partial))
+                        result.AddRange(ExpandSteps(partial.Definition.Steps, owner, path, partialUse.Id));
+                    continue;
+                }
+
                 result.Add(step switch
                 {
                     ProseStep otherProse => otherProse with { Block = ExpandBlock(otherProse.Block, owner, path) },
@@ -155,6 +187,11 @@ internal static class FragmentExpander
                         Else = ExpandSteps(conditional.Else, owner, path, insertionPath),
                     },
                     ChoiceStep choiceStep => ExpandChoiceStep(choiceStep, owner, path),
+                    // Only inserted partials have effects bound without a scene owner.
+                    EffectStep effectStep when insertionPath is not null => effectStep with
+                    {
+                        Effects = effectStep.Effects.Select(effect => RewriteEffect(effect, owner)).ToArray(),
+                    },
                     _ => step,
                 });
             }
@@ -557,6 +594,32 @@ internal static class FragmentExpander
             },
             _ => inline,
         }).ToArray();
+
+    private static Effect RewriteEffect(Effect effect, SceneId owner) => effect switch
+    {
+        ChangeStat change => change with { Amount = RewriteExpression(change.Amount, owner) },
+        ChangeStanding change => change with { Amount = RewriteExpression(change.Amount, owner) },
+        ChangeVariable change => change with { Amount = RewriteExpression(change.Amount, owner) },
+        SetTextVariable set => set with { Value = RewriteExpression(set.Value, owner) },
+        ChangeItemProperty change => change with { Amount = RewriteExpression(change.Amount, owner) },
+        ChangeItemDefinitionProperty change => change with { Amount = RewriteExpression(change.Amount, owner) },
+        ChangeItemReferenceProperty change => change with
+        {
+            ItemVariable = RewriteExpression(change.ItemVariable, owner),
+            Amount = RewriteExpression(change.Amount, owner),
+        },
+        GiveItem give => give with
+        {
+            Item = RewriteItemOperand(give.Item, owner),
+            Quantity = RewriteExpression(give.Quantity, owner),
+        },
+        TakeItem take => take with
+        {
+            Item = RewriteItemOperand(take.Item, owner),
+            Quantity = RewriteExpression(take.Quantity, owner),
+        },
+        _ => effect,
+    };
 
     private static Expr RewriteExpression(Expr expression, SceneId owner) => expression switch
     {

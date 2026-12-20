@@ -284,6 +284,7 @@ public static class TalemarkClassifier
                 case TaleLineKind.BlockIf:
                 case TaleLineKind.BlockElse:
                 case TaleLineKind.BlockEndIf:
+                case TaleLineKind.PartialUse:
                     ClassifyBlockLine(scene, line, raw);
                     break;
                 case TaleLineKind.Speech:
@@ -379,6 +380,9 @@ public static class TalemarkClassifier
                 TalemarkClassificationKind.Keyword);
             if (line.Kind == TaleLineKind.BlockIf)
                 ClassifyExpression(syntax.Value(scene, line), At(scene, line, part.ValueStart));
+            else if (line.Kind == TaleLineKind.PartialUse && part.ValueLength > 0)
+                Add(scene.FileLine(line.Line) + 1, part.ValueStart, part.ValueLength,
+                    TalemarkClassificationKind.Identifier);
 
             var close = raw.LastIndexOf(SceneVocabulary.InlineClose);
             if (close >= 0)

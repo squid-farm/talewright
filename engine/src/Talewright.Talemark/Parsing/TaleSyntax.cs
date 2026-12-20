@@ -16,6 +16,8 @@ internal enum TaleLineKind : byte
     BlockIf,
     BlockElse,
     BlockEndIf,
+    /// <summary>An own-line <c>{partial name}</c> use.</summary>
+    PartialUse,
     Speech,
     Effects,
     Choice,

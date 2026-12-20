@@ -366,9 +366,10 @@ public sealed class FragmentInsertionTests
         {
             ["main.tale"] = "=== start\n-> END\n=== spare\n@fragment\nUnused.",
         });
-        Assert.Contains(unused.Diagnostics, diagnostic =>
+        var warning = Assert.Single(unused.Diagnostics, diagnostic =>
             diagnostic.Code == CompilerDiagnosticCodes.UnusedFragment &&
             diagnostic.Severity == DiagnosticSeverity.Warning);
+        Assert.Equal(new SourceLocation("main.tale", 3, 5), warning.Location);
     }
 
     [Theory]
