@@ -75,7 +75,7 @@ is needed.
 |---|---|---|---|---|
 | Line directive | The first characters of a trimmed line. One directive per line. | Scene bodies; metadata directly after `===`. | Story structure: a scene, metadata, choice, speech, effect batch, check block, divert or comment. | `=== camp`, `@title`, `* [Go] -> hall`, `> guide: Hi.`, `~ set flag:x`, `::: skill-check`, `-> hall`, `// note` |
 | Reader text | The default content of a text unit. | Paragraphs, speech text, choice labels, image alt text. | Formatted text shown to the reader. | `**Danger** ahead` |
-| Inline construct | `{` and its matching `}` inside reader text. | Any reader text. | Substituted text, a conditional branch, or media. | `{player:first-name}`, `{if flag:x}`, `{image("map")}` |
+| Inline construct | `{` and its matching `}` inside reader text. | Any reader text. | Substituted text, a conditional branch, media, or inserted fragment text. | `{player:first-name}`, `{if flag:x}`, `{image("map")}`, `{fragment greeting}` |
 | Expression | An expression slot. | Substitutions, `{if}`, `@requires`, `(requires ...)`, assignment values, quantities and check DCs. | A typed value: number, boolean, text or tier. Numeric postfix operations preserve the number type. Never changes state. | `player:hp > 0`, `player visited camp`, `(player:hp * 0.1)#round-up`, `0.6#round#one-many("point", "points")` |
 | Text manipulator | `#name` after a substitution's value. | The end of a substitution only, after any numeric modifiers. | Text or formatted text. Applied left to right. Never changes state. | `#capitalize`, `#bold`, `#one-many("is", "are")` |
 | Effect | A statement in a `~` line or a choice `{ ... }` block, separated by `;`. | Effect lines and choice effects. | A state change, with no value. | `set flag:x`, `give player rope 2`, `var:coins += 1` |
@@ -90,12 +90,12 @@ reader-text slots may restrict formatting, inline constructs and escapes.
 
 | Slot kind | How it is read | Delimited by | Escapes | Current slots |
 |---|---|---|---|---|
-| Name | One bare identifier using the [shared name rules](#names-and-values). | The construct's punctuation or whitespace. | None. | Scene IDs, `player visited <scene>`, effect targets, item and character IDs. |
+| Name | One bare identifier using the [shared name rules](#names-and-values). | The construct's punctuation or whitespace. | None. | Scene IDs, `{fragment id}`, `player visited <scene>`, effect targets, item and character IDs. |
 | Tag | Nonempty text without commas, trimmed. Not a story name. | Commas, or the end of the line. | None. | `@tags`, `@fragment` and `@partial` values; `@hub` tags. |
 | Integer literal | A whole number; each slot sets its own range. | End of line. | None. | `@priority` (any integer) and `@hub-limit` (positive). |
 | Expression | The [expression grammar](#value-and-expression-operators) and binding order. | The construct: braces, parentheses or end of line. | Only inside its string literals. | `{if ...}`, substitutions, `@requires`, `(requires ...)`, assignment values. |
 | Literal text | Exact text after decoding quote escapes. No substitutions or formatting. | Double quotes. | `\"` and `\\`; any other escape is an error. | Image paths. |
-| Reader text | The [reader-text grammar](#reader-text-grammar): formatting and inline constructs. | A text-unit boundary, or double quotes when inside other syntax. | Reader-text escapes, plus `\"` when quoted. | Prose, speech text, choice labels, `@choice-label`, image alt text, and the optional text in a `shown` clause. |
+| Reader text | The [reader-text grammar](#reader-text-grammar): formatting and inline constructs. | A text-unit boundary, or double quotes when inside other syntax. | Reader-text escapes, plus `\"` when quoted. | Prose, speech text, choice labels, `@choice-label`, image alt text, and the optional text in a `shown` clause. Fragments insert at compile time; plain-text expression slots do not support them. |
 | Plain-text reader text | Text with substitutions but without formatting, images or conditional blocks. | Double quotes. | `\"`, `\\`, `\{` and `\}` only. | Expression strings and `#one-many` arguments. |
 | Plain line text | The rest of the line, trimmed. No substitutions or formatting. | End of line. | None. | `@title`. |
 
@@ -144,7 +144,7 @@ New callables follow this guideline. Existing exceptions are listed below.
 | `@Name` | Expression predicate; boolean. | None. | Expressions. | Registered by a C# story project. |
 | `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, `#possessive` | Text manipulator; text. | None. | End of a substitution. | Chain left to right before any formatting manipulator. |
 | `#bold`, `#italic` | Text manipulator; formatted text with a `TextStyle`. | None. | End of a substitution. | Lowered to the same `StyledTemplate` model as prose formatting; can follow text manipulators and each other, but not be followed by text manipulators. |
-| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
+| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references, including item variables. | Only multi-argument manipulator. |
 | `image("path", "alt")` | Inline construct; media. | Literal-text path, required; reader-text alt, optional. | The whole content of a `{ }` in reader text. | Not an expression; no `#` chaining. |
 | `tag and tag [and tag…]` | Hub intersection; all listed tags. | Two or more distinct tags. | `@hub` only. | Do not mix with `or`. |
 | `tag or tag [or tag…]` | Hub union; at least one listed tag. | Two or more distinct tags. | `@hub` only. | Do not mix with `and`. |
@@ -182,6 +182,7 @@ handled as reader text, so `\* [Go] -> hall` is prose rather than a choice.
 | `>` | Starts dialogue with a character ID and `:`; consecutive `>` lines continue that speech. A bare `>` starts another paragraph; further consecutive bare `>` lines add vertical space. Not a block quote. | `> guide: Follow me.` | TW1007 malformed speech; TW1018 missing speaker separator; TW2001 unknown character. |
 | `~` | Effect batch at the start of a line; executes in source order. Triggers settle after the whole semicolon-separated batch. | `~ var:coins += 1` | TW1003 malformed effect; TW3011 after choices; name/type errors. |
 | `{` `}` | In prose, delimit a substitution or `if`/`else`/`/if`; in choices and outcomes, delimit effects. Block conditions occupy their own lines. Escape literal prose braces as `\{` and `\}`. | `{if player:hp > 0}Ready{else}Rest{/if}` | TW1004 unclosed brace; TW1005 unmatched condition; TW1011 unclosed choice effect; TW1009 unclosed outcome effect. |
+| `{fragment id}` | Insert the named fragment's empty or single-paragraph reader text. Uses resolve across files and may nest or repeat; nesting is limited to 64. Inside image alt text, inserted content cannot add images or formatting. | `You see {fragment passer-by}.` | TW1020 invalid use or incompatible fragment body; TW1021 cyclic reference; TW1022 nesting over 64; TW2009 unknown or wrong-kind name. |
 | `{image(...)}` | Construct image media in any narrative-template context, including choices and dialogue. Required quoted literal path and optional quoted alt, comma-separated. Alt uses the prose template language and cannot contain a nested image. Append `#decorative` only when the image has no descriptive alt text. Whitespace before `(` is allowed. This is a dedicated media construct, not a general function-call language or a property read. | `{image("maps/camp", "{guide:first-name} at the camp")}` or `{image("ornament.png")#decorative}` | TW1014 malformed call/escape, unsupported manipulator or nested image; TW2015 contradictory alt; TW2016 inaccessible choice label. Asset validation uses TW2010–TW2014. |
 | `:::` | Delimit a skill check executed at this line. Opening takes `skill-check [actor] skill dc number-expression`; closing line has only `:::`. Both outcomes are required; an entry outcome without a target continues at the next line. | `::: skill-check perception dc 12` (close with `:::`) | TW1012 unknown/unclosed block; TW1009 missing outcomes; TW3011 after choices. |
 | `:` in labels | Separates skill-check outcome labels from their contents: `success:`, `failure:`. Not a property read in this context. | `success: -> hall` | TW1009 misplaced/missing outcomes. |
@@ -299,9 +300,10 @@ its displayed value is `1`; every other displayed value selects the second.
 This includes inventory counts, stats, number variables and arithmetic.
 Pronoun references select from the effective
 pronoun set's `agreement` at render time; singular they uses plural agreement.
-On an item-name reference, `{item:pants#one-many("is", "are")}` selects from
-item `name-agreement` instead. Character names, text variables and other
-non-number values are not selector targets. Empty strings are allowed. Following
+On an item-name reference or item variable, `{item:pants#one-many("is", "are")}`
+or `{var:word#one-many("is", "are")}` selects from item `name-agreement` instead.
+Character names, text variables and other non-number values are not selector
+targets. Empty strings are allowed. Following
 text manipulators operate on the selected text, for example
 `#one-many("has", "have")#capitalize`.
 The selected argument can contain substitutions, for example
@@ -312,9 +314,10 @@ Other built-in manipulators take no arguments:
 `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, and the generic text `#possessive`.
 `#a` uses `some` for plural/uncountable names; `#this`/`#that` use `these`/`those`
 for plural agreement. `#the` always prefixes `the`. Original item grammar stays
-attached throughout a substitution chain; assigning the name to a variable copies
-text only. See [item-name grammar](talemark-syntax.md#item-name-grammar) for defaults
-and the complete table. There is no article inference, noun inflection or count phrasing.
+attached throughout a substitution chain and follows item variables and held
+item references. Text variables use text rules. See
+[item-name grammar](talemark-syntax.md#item-name-grammar) for defaults and the
+complete table. There is no article inference, noun inflection or count phrasing.
 Plain `pronoun` is the subject form, also accessible as `pronoun:subject`.
 See the [pronoun forms table](talemark-syntax.md#3-substitutions).
 

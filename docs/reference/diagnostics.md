@@ -41,6 +41,9 @@ page against them.
 | TW1017 | A reader-text line ends with an unpaired backslash. | Remove the trailing `\`; line breaks render as written. |
 | TW1018 | Speech for another character directly follows an open speech block. | Insert a blank line between different speakers. |
 | TW1019 | A fragment contains a choice, divert, skill check or effect, or a partial contains a choice, divert or skill check. | Keep fragment content read-only; partials may also apply effects. Put interactive content in a scene. |
+| TW1020 | A fragment use is malformed, its body is neither empty nor a single paragraph, or its output is incompatible with the insertion slot. | Use `{fragment id}` with one declared fragment. Keep the fragment empty or to one paragraph; image alt text also forbids inserted images and formatting. |
+| TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
+| TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
 
 ## TW2xxx: names and types
 
@@ -51,9 +54,10 @@ page against them.
 | TW2003 | Wrong kind of value, e.g. assigning text or an item to a number, comparing incompatible values, using a non-item variable as an item operand, or using `+=`/`-=` on a text name. | Keep each variable's declared type. Text uses `=` and text-to-text `==` / `!=`; numbers retain arithmetic. Declare text with a quoted initial value under `vars:`. In Talemark 2, initialize an item variable under `vars:` with unquoted `item:<id>`, or omit the declaration and make its first assignment `item:<id>`. Use `player:inventory:var:<id>:count` for its count, and a bare item ID on the right of an item-variable comparison. |
 | TW2004 | A flag or variable is checked but never set. | Fix the spelling, set it somewhere, or declare it under `flags:` / `vars:`. |
 | TW2005 | Unknown `@predicate`. | Named predicates come from C# extensions; check the name or register it. |
-| TW2006 | Unknown or invalid `#manipulator`, unsupported target, malformed arguments or incompatible manipulator chain. | Follow the manipulator's documented arguments and output type. `#one-many("singular", "plural")` requires exactly two quoted strings on a number-valued expression, pronoun or item-name reference, with singular first. Numbers choose the first string when the displayed value is 1. Use `\"` for a quote and `\\` for a backslash inside either string; Talemark 2 arguments also accept `\{` and `\}` for literal braces. It does not work on character names, text variables or other non-number values. `#a`, `#the`, `#this`, `#that`, `#bold` and `#italic` take no arguments. Apply text manipulators before `#bold` or `#italic`; formatting manipulators are not allowed in plain-text fields such as image alt text and `#one-many` arguments. |
+| TW2006 | Unknown or invalid `#manipulator`, unsupported target, malformed arguments or incompatible manipulator chain. | Follow the manipulator's documented arguments and output type. `#one-many("singular", "plural")` requires exactly two quoted strings on a number-valued expression, pronoun, item-name reference or Talemark 2 item variable, with singular first. Numbers choose the first string when the displayed value is 1. Use `\"` for a quote and `\\` for a backslash inside either string; Talemark 2 arguments also accept `\{` and `\}` for literal braces. It does not work on character names, text variables or other non-number values. `#a`, `#the`, `#this`, `#that`, `#bold` and `#italic` take no arguments. Apply text manipulators before `#bold` or `#italic`; formatting manipulators are not allowed in plain-text fields such as image alt text and `#one-many` arguments. |
 | TW2007 | A variable's number or text type cannot be inferred, e.g. a circular assignment chain without a known type. | Declare an initial value under `vars:` in the manifest, or fix the unresolved expression. Types are fixed; discovery never executes assignments. |
 | TW2008 | An item-variable property is addressed through inventory. | Use `var:<id>:<property>` directly instead. |
+| TW2009 | A `{fragment id}` use names no declaration or names a scene instead of a fragment. | Fix the name or declare it with `@fragment`. |
 | TW2010 | Unsafe image path. | Use a relative path inside `images/`, with `/` separators and no parent traversal, absolute path, web address, query string or fragment. |
 | TW2011 | Unsupported image format. | Use PNG (`.png`), JPEG (`.jpg` or `.jpeg`), or WebP (`.webp`). |
 | TW2012 | Image file not found. | Put the file in the story's `images/` folder and match its path's case exactly. |
@@ -110,6 +114,7 @@ Giving a character a value does not declare the stat. See the complete
 | TW3011 | A non-choice step follows the scene's first choice, including inside another condition branch. | Move prose, images, effects, diverts and checks before the final choice block. |
 | ⚠ TW3012 | A line cannot run because an earlier step always leaves its block. | Move the line before the exit, make the exit conditional, or remove the unreachable line. |
 | TW3014 | A scene ID matches a character ID. | Rename either the scene or the character; these IDs must be distinct. |
+| ⚠ TW3015 | A fragment has no valid reference anywhere in the story. | Insert it with `{fragment id}`, or remove the unused declaration. |
 
 Validation does not predict which choice requirements or hub offers will be available during play.
 If play reaches a scene where none is, the reader sees a "The story cannot continue" note and the

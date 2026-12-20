@@ -124,7 +124,7 @@ internal static class ExpressionCompletion
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
                     }
-                    if (IsAgreementReference(tokens, symbols))
+                    if (IsAgreementReference(tokens, symbols, itemVariables))
                     {
                         keywords = [.. keywords, OneManyTextModifier.ModifierName];
                         details = PronounFormDetails;
@@ -546,11 +546,12 @@ internal static class ExpressionCompletion
 
     private static string SpanText(TokenBuffer tokens, ExpressionSpan span) =>
         tokens.Source[span.Start..span.End];
-    private static bool IsAgreementReference(TokenBuffer tokens, IReadOnlyList<AuthoringSymbol> symbols)
+    private static bool IsAgreementReference(TokenBuffer tokens, IReadOnlyList<AuthoringSymbol> symbols,
+        IReadOnlySet<string> itemVariables)
     {
         var hash = tokens.FindHash();
         if (hash < 0) return false;
-        Span<int> reference = stackalloc int[7];
+        Span<int> reference = stackalloc int[9];
         var count = 0;
         for (var index = 0; index < hash; index++)
         {
@@ -564,17 +565,30 @@ internal static class ExpressionCompletion
             return false;
         var owner = tokens[reference[0]];
         var member = tokens[reference[2]];
+        if (owner.Is(Var) && itemVariables.Contains(member.Value))
+        {
+            return count == 3 || count == 5 && tokens[reference[3]].Kind == TokenKind.Colon &&
+                tokens[reference[4]] is { Kind: TokenKind.Identifier, Text: Name };
+        }
         if (member.Is(Inventory) &&
             symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Character && owner.Is(symbol.Name)) &&
             count >= 5 && tokens[reference[3]].Kind == TokenKind.Colon &&
             tokens[reference[4]].Kind == TokenKind.Identifier)
         {
             var item = tokens[reference[4]];
-            if (symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Item && item.Is(symbol.Name)))
+            if (symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Item && item.Is(symbol.Name)) &&
+                (count == 5 || count == 7 && tokens[reference[5]].Kind == TokenKind.Colon &&
+                    tokens[reference[6]] is { Kind: TokenKind.Identifier, Text: Name }))
             {
-                if (count == 5) return true;
-                return count == 7 && tokens[reference[5]].Kind == TokenKind.Colon &&
-                    tokens[reference[6]].Kind == TokenKind.Identifier && tokens[reference[6]].Is(Name);
+                return true;
+            }
+            if (item.Is(Var) && count >= 7 &&
+                tokens[reference[5]].Kind == TokenKind.Colon &&
+                tokens[reference[6]].Kind == TokenKind.Identifier &&
+                itemVariables.Contains(tokens[reference[6]].Value))
+            {
+                return count == 7 || count == 9 && tokens[reference[7]].Kind == TokenKind.Colon &&
+                    tokens[reference[8]] is { Kind: TokenKind.Identifier, Text: Name };
             }
         }
         if (owner.Is(Item) && count == 3)
