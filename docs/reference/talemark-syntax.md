@@ -471,7 +471,8 @@ one single-line paragraph of plain text and substitutions, including nested frag
 
 Fragment and scene IDs share one namespace. A fragment may be empty and cannot have other metadata.
 Its read-only text may use substitutions and conditions. Insertion does not enter a scene;
-`scene:player:visits` uses the containing scene. Uses can repeat or nest up to 64 fragments deep.
+`scene:player:visits` uses the containing scene. Uses can repeat or nest up to 64 fragments deep,
+counting prose and expression-string uses in the same chain together.
 Cycles are errors even in unused fragments. A fragment with no valid reference anywhere in the story
 receives an unused warning.
 To write literal prose beginning with `@fragment`, escape the marker as `\@fragment`.

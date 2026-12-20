@@ -23,6 +23,11 @@ internal sealed class FragmentSyntaxIndex
     /// <summary>Fragments inserted by quoted slots, for the unused-fragment check.</summary>
     public HashSet<SceneId> Used { get; } = [];
 
+    // Each fragment declaration's own quoted uses. Binding flattens them into the body, so whole-story validation
+    // follows these with prose uses to count cycles and depth along one path.
+    private readonly Dictionary<SceneId, List<FragmentUseTemplate>> _quotedUses = [];
+    private SceneId? _declaration;
+
     // The scene that owns the outermost quoted slot, so 'scene' in an inserted body keeps naming it even when the
     // slot sits in a modifier argument whose binding does not carry the owner.
     private SceneId? _owner;
@@ -36,6 +41,23 @@ internal sealed class FragmentSyntaxIndex
         if (scene.DeclarationKind == TaleDeclarationKind.Fragment)
             _sources.TryAdd(new SceneId(scene.Id), (file, syntax, scene));
     }
+
+    /// <summary>Starts binding a fragment declaration, whose quoted slots must not insert the fragment itself.</summary>
+    internal void BeginDeclaration(SceneId id)
+    {
+        _declaration = id;
+        Path.Add(id);
+    }
+
+    internal void EndDeclaration()
+    {
+        _declaration = null;
+        Path.Clear();
+    }
+
+    /// <summary>The quoted uses written directly in a fragment declaration's body.</summary>
+    internal IReadOnlyList<FragmentUseTemplate> QuotedUsesOf(SceneId fragment) =>
+        _quotedUses.TryGetValue(fragment, out var uses) ? uses : [];
 
     internal SceneId? EnterOwner(SceneId? owner)
     {
@@ -74,7 +96,15 @@ internal sealed class FragmentSyntaxIndex
 
         var id = new SceneId(source.Text.Substring(use.NameStart, use.NameLength));
         var nameRange = new SourceRange(source.Locate(use.NameStart), source.Locate(use.NameStart + use.NameLength));
-        if (!InlineParser.ResolveFragmentName(symbols, diagnostics, id, nameRange) || !CanEnter(id, nameRange, diagnostics))
+        if (!InlineParser.ResolveFragmentName(symbols, diagnostics, id, nameRange))
+            return null;
+        if (_declaration is { } declaration && Path is [_])
+        {
+            if (!_quotedUses.TryGetValue(declaration, out var uses))
+                _quotedUses.Add(declaration, uses = []);
+            uses.Add(new FragmentUseTemplate(id, range, nameRange));
+        }
+        if (!CanEnter(id, nameRange, diagnostics))
             return null;
 
         Used.Add(id);

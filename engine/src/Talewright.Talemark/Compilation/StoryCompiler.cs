@@ -197,7 +197,7 @@ public static class StoryCompiler
         if (analysis is not null)
             analysis.Fragments.AddRange(fragments);
         parsed = FragmentExpander.Expand(parsed, fragments, partials, diagnostics, cancellationToken,
-            validateWholeStory: true, fragmentSyntax.Used);
+            validateWholeStory: true, fragmentSyntax);
         if (analysis is not null)
             analysis.Scenes.AddRange(parsed.Select(scene =>
                 new AuthoredScene(scene.Definition, scene.HasExplicitPriority)));

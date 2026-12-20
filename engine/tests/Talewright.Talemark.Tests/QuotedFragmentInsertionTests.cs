@@ -248,6 +248,22 @@ public sealed class QuotedFragmentInsertionTests
         Assert.Equal(new SourceLocation("main.tale", 195, 32), error.Location);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Prose_and_quoted_uses_share_one_depth_limit(bool proseFirst)
+    {
+        bool IsQuoted(int index) => index >= 0 && (index < 32) != proseFirst;
+
+        var atLimit = Compile(new Dictionary<string, string> { ["main.tale"] = FragmentChain(64, IsQuoted) });
+        Assert.True(atLimit.Success, string.Join("\n", atLimit.Diagnostics));
+
+        var overLimit = Compile(new Dictionary<string, string> { ["main.tale"] = FragmentChain(65, IsQuoted) });
+        var error = Assert.Single(overLimit.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.FragmentDepthExceeded, error.Code);
+        Assert.Equal(new SourceLocation("main.tale", 195, IsQuoted(63) ? 32 : 11), error.Location);
+    }
+
     [Fact]
     public void Quoted_uses_count_for_the_unused_fragment_check()
     {
@@ -357,16 +373,22 @@ public sealed class QuotedFragmentInsertionTests
     private static string Render(StoryDefinition story, GameState state) =>
         Renderer(story).Render(CompilerTests.Templates(story.GetScene(new("start"))), state).ToPlainText();
 
-    private static string QuotedChain(int fragmentCount)
+    private static string QuotedChain(int fragmentCount) => FragmentChain(fragmentCount, _ => true);
+
+    // isQuoted(index) chooses how fragment-index uses the next fragment; index -1 is the start scene's use.
+    private static string FragmentChain(int fragmentCount, Func<int, bool> isQuoted)
     {
-        var lines = new List<string> { "=== start", "~ var:label = \"{fragment fragment-0}\"", "-> END" };
+        var lines = new List<string>
+        {
+            "=== start", isQuoted(-1) ? "~ var:label = \"{fragment fragment-0}\"" : "{fragment fragment-0}", "-> END",
+        };
         for (var index = 0; index < fragmentCount; index++)
         {
             lines.Add($"=== fragment-{index}");
             lines.Add("@fragment");
-            lines.Add(index + 1 == fragmentCount
-                ? "deep"
-                : $"{{var:count#one-many(\"{{fragment fragment-{index + 1}}}\", \"x\")}}");
+            lines.Add(index + 1 == fragmentCount ? "deep"
+                : isQuoted(index) ? $"{{var:count#one-many(\"{{fragment fragment-{index + 1}}}\", \"x\")}}"
+                : $"{{fragment fragment-{index + 1}}}");
         }
 
         return string.Join('\n', lines);

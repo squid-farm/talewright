@@ -18,7 +18,7 @@ internal static class FragmentExpander
 
     internal static List<ParsedScene> Expand(List<ParsedScene> scenes,
         IReadOnlyList<ParsedFragment> fragments, IReadOnlyList<ParsedFragment> partials, DiagnosticBag diagnostics,
-        CancellationToken cancellationToken, bool validateWholeStory, IReadOnlySet<SceneId>? quotedUses = null)
+        CancellationToken cancellationToken, bool validateWholeStory, FragmentSyntaxIndex? quotedUses = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (fragments.Count == 0 && partials.Count == 0 && !scenes.Any(scene => scene.HasPartialUse))
@@ -41,7 +41,7 @@ internal static class FragmentExpander
             }
         }
 
-        var used = quotedUses is null ? new HashSet<SceneId>() : new HashSet<SceneId>(quotedUses);
+        var used = quotedUses is null ? new HashSet<SceneId>() : new HashSet<SceneId>(quotedUses.Used);
         var expanded = new List<ParsedScene>(scenes.Count);
         foreach (var scene in scenes)
         {
@@ -94,7 +94,9 @@ internal static class FragmentExpander
         void ValidateGraph(ParsedFragment fragment, int depth, List<SceneId> path)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (var use in EnumerateUses(fragment.Definition))
+            // Quoted uses were flattened at binding; follow them here too so mixed chains share one depth.
+            var quoted = quotedUses?.QuotedUsesOf(fragment.Definition.Id) ?? [];
+            foreach (var use in EnumerateUses(fragment.Definition).Concat(quoted))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!byId.TryGetValue(use.Fragment, out var target))
@@ -122,8 +124,10 @@ internal static class FragmentExpander
 
         void ReportUseError(string code, string message, SourceRange range)
         {
+            // Quoted-slot binding may already have reported the same use.
             if (validateWholeStory && reportedUseErrors.Add((code, range.Start)))
-                diagnostics.Error(code, message, range.Start, range.End);
+                diagnostics.AddOnce(new Diagnostic(DiagnosticSeverity.Error, code, message, range.Start)
+                    { EndLocation = range.End });
         }
 
         SceneDefinition ExpandScene(SceneDefinition scene, SceneId owner, List<SceneId> path)
