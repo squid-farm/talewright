@@ -203,7 +203,10 @@ public sealed partial class ServerTests
         Assert.Empty(await client.Diagnostics("start.tale", 2));
         await client.Change("start.tale",
             "=== start\n~ var:word = item:rope\n{var:word#one-many(\"is\", \"are\")}\n-> END", 3);
-        var error = Assert.Single(await client.Diagnostics("start.tale", 3));
+        Assert.Empty(await client.Diagnostics("start.tale", 3));
+        await client.Change("start.tale",
+            "=== start\n~ var:word = \"rope\"\n{var:word#one-many(\"is\", \"are\")}\n-> END", 4);
+        var error = Assert.Single(await client.Diagnostics("start.tale", 4));
         Assert.Equal("TW2006", error.GetProperty("code").GetString());
         Assert.Contains("pronoun or item-name references only", error.GetProperty("message").GetString());
     }

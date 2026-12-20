@@ -144,7 +144,7 @@ New callables follow this guideline. Existing exceptions are listed below.
 | `@Name` | Expression predicate; boolean. | None. | Expressions. | Registered by a C# story project. |
 | `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, `#possessive` | Text manipulator; text. | None. | End of a substitution. | Chain left to right before any formatting manipulator. |
 | `#bold`, `#italic` | Text manipulator; formatted text with a `TextStyle`. | None. | End of a substitution. | Lowered to the same `StyledTemplate` model as prose formatting; can follow text manipulators and each other, but not be followed by text manipulators. |
-| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references. | Only multi-argument manipulator. |
+| `#one-many("singular", "plural")` | Text manipulator; text. | Two quoted arguments, both required; arguments accept plain-text substitutions. | Number-valued expressions, pronoun and item-name references, including item variables. | Only multi-argument manipulator. |
 | `image("path", "alt")` | Inline construct; media. | Literal-text path, required; reader-text alt, optional. | The whole content of a `{ }` in reader text. | Not an expression; no `#` chaining. |
 | `tag and tag [and tag…]` | Hub intersection; all listed tags. | Two or more distinct tags. | `@hub` only. | Do not mix with `or`. |
 | `tag or tag [or tag…]` | Hub union; at least one listed tag. | Two or more distinct tags. | `@hub` only. | Do not mix with `and`. |
@@ -300,9 +300,10 @@ its displayed value is `1`; every other displayed value selects the second.
 This includes inventory counts, stats, number variables and arithmetic.
 Pronoun references select from the effective
 pronoun set's `agreement` at render time; singular they uses plural agreement.
-On an item-name reference, `{item:pants#one-many("is", "are")}` selects from
-item `name-agreement` instead. Character names, text variables and other
-non-number values are not selector targets. Empty strings are allowed. Following
+On an item-name reference or item variable, `{item:pants#one-many("is", "are")}`
+or `{var:word#one-many("is", "are")}` selects from item `name-agreement` instead.
+Character names, text variables and other non-number values are not selector
+targets. Empty strings are allowed. Following
 text manipulators operate on the selected text, for example
 `#one-many("has", "have")#capitalize`.
 The selected argument can contain substitutions, for example
@@ -313,9 +314,10 @@ Other built-in manipulators take no arguments:
 `#capitalize`, `#upper`, `#lower`, `#a`, `#the`, `#this`, `#that`, and the generic text `#possessive`.
 `#a` uses `some` for plural/uncountable names; `#this`/`#that` use `these`/`those`
 for plural agreement. `#the` always prefixes `the`. Original item grammar stays
-attached throughout a substitution chain; assigning the name to a variable copies
-text only. See [item-name grammar](talemark-syntax.md#item-name-grammar) for defaults
-and the complete table. There is no article inference, noun inflection or count phrasing.
+attached throughout a substitution chain and follows item variables and held
+item references. Text variables use text rules. See
+[item-name grammar](talemark-syntax.md#item-name-grammar) for defaults and the
+complete table. There is no article inference, noun inflection or count phrasing.
 Plain `pronoun` is the subject form, also accessible as `pronoun:subject`.
 See the [pronoun forms table](talemark-syntax.md#3-substitutions).
 

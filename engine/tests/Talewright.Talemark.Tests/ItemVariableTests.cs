@@ -309,13 +309,13 @@ public sealed class ItemVariableTests
         var log = new EventLog(story.World, 1);
         EffectExecutor.Execute(story.Scenes[0].Steps.OfType<EffectStep>().Single().Effects.Single(),
             log, story.Predicates);
-        Assert.Equal("pants. that pants. PANTS.", new TemplateRenderer()
+        Assert.Equal("pants. those pants. PANTS.", new TemplateRenderer()
             .Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
         Assert.Equal("pants", log.State.GetTextVariable(new VarId("word")));
     }
 
     [Fact]
-    public void Explicit_item_variable_name_keeps_text_modifier_behavior()
+    public void Item_variable_name_uses_item_grammar()
     {
         var story = Compile("""
             === start
@@ -326,8 +326,108 @@ public sealed class ItemVariableTests
         var log = new EventLog(story.World, 1);
         EffectExecutor.Execute(story.Scenes[0].Steps.OfType<EffectStep>().Single().Effects.Single(),
             log, story.Predicates);
-        Assert.Equal("that pants. that pants.", new TemplateRenderer()
+        Assert.Equal("those pants. those pants.", new TemplateRenderer()
             .Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
+    [Fact]
+    public void Item_variables_use_definition_agreement_and_uncountability()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest + "\n  armor: {name: armor, uncountable: true}\n",
+            ["main.tale"] = """
+                === start
+                ~ var:word = item:pants
+                ~ var:single = item:steel
+                ~ var:mass = item:armor
+                ~ var:label = "{var:word#that} / {var:mass#a} / {var:word#one-many("is", "are")}"
+                {var:word#that} / {var:word:name#that} / {player:inventory:var:word:name#that} / {var:mass#a} / {var:word#one-many("is", "are")} / {var:single#one-many("is", "are")} / {player:inventory:var:word:name#one-many("is", "are")}
+                {var:label}
+                -> END
+                """,
+        });
+        var result = StoryCompiler.Compile(source);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var log = new EventLog(story.World, 1);
+        var renderer = new TemplateRenderer();
+        foreach (var step in story.Scenes[0].Steps.OfType<EffectStep>())
+            EffectExecutor.ExecuteAll(step.Effects, log, story.Predicates,
+                resolveSkillCheck: null, observeExpression: null, renderPlainText: renderer.RenderPlainText);
+        Assert.Equal("those pants / those pants / those pants / some armor / are / is / are\nthose pants / some armor / are",
+            renderer.Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
+    [Fact]
+    public void Renamed_held_item_variable_keeps_definition_grammar()
+    {
+        var story = Compile("""
+            === start
+            ~ var:word = item:pants
+            {var:word#that} / {player:inventory:var:word:name#that}
+            -> END
+            """);
+        var pants = new ItemId("pants");
+        var log = new EventLog(story.World, 1);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, pants, 1));
+        log.AppendRange(StateChanges.SetItemName(log.State, EntityId.Player, pants, "Lucky Trousers"));
+        var reference = ItemReference.ForGroup(EntityId.Player, pants, log.State.GetItemGroups(EntityId.Player, pants)[0]);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, new VarId("word"), reference.Encode()));
+        Assert.Equal("those Lucky Trousers / those Lucky Trousers",
+            new TemplateRenderer().Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
+    [Fact]
+    public void Missing_held_item_variable_uses_singular_agreement()
+    {
+        var story = Compile("""
+            === start
+            ~ var:word = item:pants
+            {var:word#one-many("is", "are")} / {player:inventory:var:word:name#one-many("is", "are")}
+            -> END
+            """);
+        var pants = new ItemId("pants");
+        var log = new EventLog(story.World, 1);
+        var renderer = new TemplateRenderer();
+        Assert.Equal("is / is", renderer.Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, pants, 1));
+        var reference = ItemReference.ForGroup(EntityId.Player, pants, log.State.GetItemGroups(EntityId.Player, pants)[0]);
+        log.AppendRange(StateChanges.SetTextVariable(log.State, new VarId("word"), reference.Encode()));
+        log.AppendRange(StateChanges.TakeItem(log.State, EntityId.Player, pants, 1));
+        Assert.Empty(log.State.GetItemGroups(EntityId.Player, pants));
+        Assert.Equal("is / is",
+            renderer.Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
+    [Fact]
+    public void Text_variable_copy_of_item_name_keeps_text_grammar()
+    {
+        var story = Compile("""
+            === start
+            ~ var:word = "label"
+            ~ var:word = item:pants
+            {var:word#that}
+            -> END
+            """);
+        var log = new EventLog(story.World, 1);
+        foreach (var effect in story.Scenes[0].Steps.OfType<EffectStep>().SelectMany(step => step.Effects))
+            EffectExecutor.Execute(effect, log, story.Predicates);
+        Assert.Equal("that pants",
+            new TemplateRenderer().Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
+    }
+
+    [Fact]
+    public void Fixed_held_item_name_accepts_agreement_selector()
+    {
+        var story = Compile("""
+            === start
+            {player:inventory:pants#one-many("is", "are")} / {player:inventory:pants:name#one-many("is", "are")}
+            -> END
+            """);
+        var log = new EventLog(story.World, 1);
+        Assert.Equal("are / are",
+            new TemplateRenderer().Render(CompilerTests.Templates(story.Scenes[0]), log.State).ToPlainText());
     }
 
     [Fact]
