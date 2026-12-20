@@ -22,6 +22,9 @@ public static class CompilerDiagnosticCodes
     public const string TrailingReaderTextBackslash = "TW1017";
     public const string MissingSpeechSeparator = "TW1018";
     public const string InvalidReusableDeclarationContent = "TW1019";
+    public const string InvalidFragmentUse = "TW1020";
+    public const string FragmentCycle = "TW1021";
+    public const string FragmentDepthExceeded = "TW1022";
 
     public const string UnknownNameOrProperty = "TW2001";
     public const string UnknownScene = "TW2002";
@@ -31,6 +34,7 @@ public static class CompilerDiagnosticCodes
     public const string InvalidModifier = "TW2006";
     public const string UnresolvedVariableType = "TW2007";
     public const string UnsupportedHeldItemPropertyAccess = "TW2008";
+    public const string InvalidFragmentReference = "TW2009";
     public const string UnsafeImagePath = "TW2010";
     public const string UnsupportedImageFormat = "TW2011";
     public const string MissingImage = "TW2012";
@@ -50,6 +54,7 @@ public static class CompilerDiagnosticCodes
     public const string StepAfterChoice = "TW3011";
     public const string UnreachableStep = "TW3012";
     public const string SceneCharacterIdCollision = "TW3014";
+    public const string UnusedFragment = "TW3015";
 
     public const string InvalidYaml = "TW4001";
     public const string MissingRequiredConfiguration = "TW4002";
