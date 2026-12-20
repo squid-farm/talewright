@@ -250,7 +250,8 @@ public sealed class SceneVisitSyntaxTests
 
     [Theory]
     [InlineData("guide first-visit camp", CompilerDiagnosticCodes.UnknownNameOrProperty, "'player first-visit <scene>'", 11)]
-    [InlineData("player first-visit missing", CompilerDiagnosticCodes.UnknownScene, "Unknown scene 'missing'.", 30)]
+    [InlineData("player first-visit missing", CompilerDiagnosticCodes.UnknownScene,
+        "Unknown scene 'missing'. 'player first-visit' needs a scene id.", 30)]
     [InlineData("player first-visit", CompilerDiagnosticCodes.InvalidExpression, "a scene id after 'first-visit'", 29)]
     public void First_visit_reports_the_same_diagnostics_as_visited(string expression, string code, string message,
         int column)

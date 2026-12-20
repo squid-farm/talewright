@@ -323,7 +323,10 @@ internal sealed class ExpressionBinder
         var scene = new SceneId(name);
         if (!_symbols.Scenes.Contains(scene))
         {
-            Fail(CompilerDiagnosticCodes.UnknownScene, _symbols.NotSceneMessage(name), visited.Scene.Start);
+            var message = _symbols.NotSceneMessage(name);
+            if (visited.FirstVisit)
+                message += $" '{ExpressionVocabulary.Player} {ExpressionVocabulary.FirstVisit}' needs a scene id.";
+            Fail(CompilerDiagnosticCodes.UnknownScene, message, visited.Scene.Start);
         }
 
         // Sugar: lowers to exactly the bound form of '<scene>:player:visits == 1'.
