@@ -8,6 +8,7 @@ The browser and Linux Photino UI workflows run in a prebuilt public image,
 The image includes:
 
 - Playwright .NET browsers and their Linux dependencies (Chromium, Firefox, WebKit)
+- The .NET SDKs declared by the image metadata; revision r3 includes both .NET 10 and .NET 11
 - Native Linux UI dependencies used by `player/tests/run_e2e.py linux` (WebKitGTK, AT-SPI, Xvfb, D-Bus, Xfwm4)
 - Node 22/npm for Nx orchestration compatibility
 - Python 3 with `python3-gi` and `python3-pyatspi`
@@ -19,7 +20,7 @@ It is a dependency environment only. The repository checkout is still built and 
 `python3 .github/docker/ui-tests/verify.py` is run inside containerized UI jobs and fails fast when:
 
 - the checked-out `Microsoft.Playwright` package version differs from image metadata,
-- the checked-out `global.json` SDK request differs from image metadata,
+- the checked-out `global.json` SDK request is not supported by the image metadata,
 - the job is running as root, or
 - Python GI/AT-SPI bindings are unavailable.
 
