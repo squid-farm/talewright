@@ -172,6 +172,56 @@ public sealed class ChoiceReplayIdentityTests
         Assert.NotEqual(fullIdentity.ToArray(), ChoiceReplayIdentity.ForDivert(hub, second).ToArray());
     }
 
+    [Fact]
+    public void Effectful_hub_offer_has_a_distinct_identity_and_escalates_with_its_scene()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: hub-replay, title: Hub replay, start: hub }
+                characters:
+                  player: { first-name: Ada }
+                """,
+            ["main.tale"] = """
+                === hub
+                @hub room
+                * [Leave] -> END
+                === witness
+                @tags room
+                @choice-effect set flag:questioned
+                -> END
+                === other
+                @tags room
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var hub = story.GetScene(new SceneId("hub"));
+        var witness = story.GetScene(new SceneId("witness"));
+        var other = story.GetScene(new SceneId("other"));
+        var offerIdentity = ChoiceReplayIdentity.ForHubOffer(hub, witness);
+        var divertIdentity = ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(witness.Id));
+
+        Assert.Equal(ChoiceReplayIdentity.CompactLength, offerIdentity.Length);
+        Assert.NotEqual(divertIdentity.ToArray(), offerIdentity.ToArray());
+        Assert.Equal(ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(other.Id)).ToArray(),
+            ChoiceReplayIdentity.ForHubOffer(hub, other).ToArray());
+
+        ChoiceReplayIdentity.Assign(story.Scenes, description =>
+        {
+            var value = SHA256.HashData(description);
+            "collisio"u8.CopyTo(value);
+            return value;
+        });
+
+        offerIdentity = ChoiceReplayIdentity.ForHubOffer(hub, witness);
+        divertIdentity = ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(witness.Id));
+        Assert.Equal(ChoiceReplayIdentity.FullLength, offerIdentity.Length);
+        Assert.Equal(ChoiceReplayIdentity.FullLength, divertIdentity.Length);
+        Assert.NotEqual(divertIdentity.ToArray(), offerIdentity.ToArray());
+    }
+
     private static void AssertSharedIdentityMemory(ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second)
     {
         Assert.True(MemoryMarshal.TryGetArray(first, out var firstSegment));

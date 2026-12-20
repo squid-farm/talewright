@@ -69,6 +69,22 @@ public sealed class TaleDeclarationsTests
     }
 
     [Fact]
+    public void Choice_effect_metadata_declares_its_flags_and_variables()
+    {
+        var syntax = TaleSyntaxParser.Parse("""
+            === offered
+            @choice-effect var:leads += var:later; set flag:questioned
+            -> END
+            """);
+        var effects = new List<(string, SourceLocation)>();
+
+        TaleDeclarations.Collect("main.tale", syntax, _ => { }, (text, at) => effects.Add((text, at)));
+
+        Assert.Equal([("var:leads += var:later; set flag:questioned",
+            new SourceLocation("main.tale", 2, 16))], effects);
+    }
+
+    [Fact]
     public void Collection_exposes_each_header_syntax_including_duplicate_names()
     {
         var syntax = TaleSyntaxParser.Parse("""

@@ -117,7 +117,7 @@ public static class ScenePreview
             ChoiceAvailability.ShownLabelSource(storylet.Shown, label,
                 text => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), state)),
             static _ => { },
-            story.ReplayIdentities.ForHubOffer(scene.Id, storylet.Id));
+            story.ReplayIdentities.ForHubOffer(scene.Id, storylet));
     }
 }
 

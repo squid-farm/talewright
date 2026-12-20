@@ -121,6 +121,25 @@ internal static partial class TaleSyntaxParser
                 seen = true;
             }
 
+            if (key == SceneMetadataKey.ChoiceEffect)
+            {
+                if (_hasChoiceEffect)
+                {
+                    Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
+                        $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.ChoiceEffect}' directive.");
+                    return line with { IsInvalid = true };
+                }
+
+                _hasChoiceEffect = true;
+                if (value.Trim().IsEmpty)
+                {
+                    Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
+                        $"'{SceneVocabulary.MetadataMarker}{SceneVocabulary.ChoiceEffect}' needs one or more effects " +
+                        "separated by semicolons.");
+                    return line with { IsInvalid = true };
+                }
+            }
+
             if (key == SceneMetadataKey.Title)
             {
                 _hasTitle = true;

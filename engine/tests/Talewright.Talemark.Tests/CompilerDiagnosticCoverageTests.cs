@@ -102,6 +102,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW1004", Scene("A {unclosed\n-> END")),
         Error("TW1005", Scene("{if true}\nx\n-> END")),
         Error("TW1006", Scene("@hub-limit 0\n-> END")),
+        Error("TW1006", Scene("@choice-effect set flag:first\n@choice-effect set flag:second\n* [End] -> END"),
+            new(MainFile, 3, 1), Scene("@choice-effect set flag:first\n* [End] -> END")),
         Error("TW1007", Scene("> player without a colon\n-> END"), new(MainFile, 2, 1),
             Scene("> player: Hello.\n-> END")),
         Error("TW1018", Scene("> player: Hello.\n> guide: Hi.\n-> END", SpeechYaml), new(MainFile, 3, 1),

@@ -407,7 +407,7 @@ public sealed class StorySession : IStorySession
                 .OrderByDescending(entry => entry.candidate.Priority)
                 .ThenBy(entry => entry.index))
             {
-                var identity = _replayIdentities.ForHubOffer(scene.Id, storylet.Id);
+                var identity = _replayIdentities.ForHubOffer(scene.Id, storylet);
                 if (!identity.Span.SequenceEqual(replayIdentity))
                 {
                     continue;
@@ -546,7 +546,7 @@ public sealed class StorySession : IStorySession
                 ? ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render)
                 : ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render, storylet.Id.Value),
             notes => ChooseHubOffer(scene, storylet, notes),
-            _replayIdentities.ForHubOffer(scene.Id, storylet.Id), new HubOfferExecution(scene, storylet));
+            _replayIdentities.ForHubOffer(scene.Id, storylet), new HubOfferExecution(scene, storylet));
     }
 
     private Func<IReadOnlyList<RenderedInline>> HubLabelSource(SceneDefinition storylet)
@@ -586,8 +586,8 @@ public sealed class StorySession : IStorySession
             notes);
 
     private void ChooseHubOffer(SceneDefinition scene, SceneDefinition storylet, List<RenderedBlock> notes) =>
-        ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, [], storylet.Id.Value, check: null,
-            new DivertTarget(storylet.Id), notes);
+        ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, storylet.ChoiceEffects, storylet.Id.Value,
+            check: null, new DivertTarget(storylet.Id), notes);
 
     /// <summary>
     /// The one execution path for every player choice (authored choices and hub offers, including replay and

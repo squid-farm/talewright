@@ -13,6 +13,7 @@ internal enum SceneMetadataKey
     Once,
     Hub,
     HubLimit,
+    ChoiceEffect,
     Fragment,
     Partial,
 }
@@ -57,6 +58,7 @@ public static class SceneVocabulary
     internal const string Once = "once";
     internal const string Hub = "hub";
     internal const string HubLimit = "hub-limit";
+    internal const string ChoiceEffect = "choice-effect";
     internal const string Fragment = "fragment";
     internal const string Partial = "partial";
     internal const string LegacyHubAllPrefix = "all(";
@@ -79,7 +81,8 @@ public static class SceneVocabulary
     internal const char LegacyImageQuote = '"';
     internal const char EmphasisMarker = '_';
 
-    internal static readonly string[] MetadataSpellings = [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, Fragment, Partial];
+    internal static readonly string[] MetadataSpellings =
+        [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, ChoiceEffect, Fragment, Partial];
 
     internal static bool TryGetMetadataKey(ReadOnlySpan<char> text, out SceneMetadataKey key)
     {
@@ -111,6 +114,9 @@ public static class SceneVocabulary
                 return true;
             case HubLimit:
                 key = SceneMetadataKey.HubLimit;
+                return true;
+            case ChoiceEffect:
+                key = SceneMetadataKey.ChoiceEffect;
                 return true;
             case Fragment:
                 key = SceneMetadataKey.Fragment;
@@ -172,6 +178,7 @@ public static class SceneVocabulary
         SceneMetadataKey.Once => Once,
         SceneMetadataKey.Hub => Hub,
         SceneMetadataKey.HubLimit => HubLimit,
+        SceneMetadataKey.ChoiceEffect => ChoiceEffect,
         SceneMetadataKey.Fragment => Fragment,
         SceneMetadataKey.Partial => Partial,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),

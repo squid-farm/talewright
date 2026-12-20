@@ -1,5 +1,6 @@
 using Talewright.Core.Events;
 using Talewright.Core.Identity;
+using Talewright.Narrative.Rendering;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Model;
 using Talewright.Rules.Expressions;
@@ -155,6 +156,149 @@ public sealed class RicherHubTests
         }
     }
 
+    [Fact]
+    public void Generated_hub_choice_runs_its_effect_batch_before_trigger_redirect_and_only_on_selection()
+    {
+        const string yaml = """
+            game: { id: hub-choice-effect, title: Hub choice effect, start: hub }
+            characters: { player: { first-name: Ada } }
+            triggers:
+              - id: settle-batch
+                when: flag:ready
+                do:
+                  effect: var:count += 10
+                  divert: redirected
+                once: true
+            """;
+        const string tale = """
+            === hub
+            @hub room
+            * [Authored choice] { var:count += 2 } -> witness
+            * [Direct divert] -> direct
+            * [Leave] -> END
+            === witness
+            @tags room
+            @choice-effect set flag:ready; var:count = 1
+            Offered scene.
+            * [Done] -> END
+            === direct
+            -> witness
+            === redirected
+            Count: {var:count}.
+            * [Done] -> END
+            """;
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = yaml,
+            ["main.tale"] = tale,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var story = result.Story!;
+        var history = new StoryHistory(story, 42);
+        _ = history.Current.Choices.ToArray();
+        _ = history.Current.Choices.ToArray();
+        Assert.Equal(0, history.State.GetVariable(new VarId("count")));
+        Assert.False(history.State.GetFlag(new FlagId("ready")));
+
+        history.Choose("storylet:witness");
+
+        Assert.Equal(11, history.State.GetVariable(new VarId("count")));
+        Assert.True(history.State.GetFlag(new FlagId("ready")));
+        Assert.Equal(new SceneId("redirected"), history.Current.Scene);
+        Assert.Contains("Count: 11.", history.Current.Document.ToPlainText());
+
+        var restored = StoryHistory.Restore(story, history.Save());
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(11, restored.State.GetVariable(new VarId("count")));
+        restored.Back();
+        Assert.Equal(0, restored.State.GetVariable(new VarId("count")));
+        restored.Forward();
+        Assert.Equal(11, restored.State.GetVariable(new VarId("count")));
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(history.Events, restored.ForkAuthor().Events);
+
+        var authored = new StoryHistory(story, 42);
+        authored.Choose("c0");
+        Assert.Equal(2, authored.State.GetVariable(new VarId("count")));
+        Assert.False(authored.State.GetFlag(new FlagId("ready")));
+
+        var direct = new StoryHistory(story, 42);
+        direct.Choose("c1");
+        Assert.Equal(new SceneId("witness"), direct.Current.Scene);
+        Assert.Equal(0, direct.State.GetVariable(new VarId("count")));
+        Assert.False(direct.State.GetFlag(new FlagId("ready")));
+    }
+
+    [Fact]
+    public void Effectful_hub_choice_replays_when_its_offer_is_no_longer_eligible()
+    {
+        static StoryDefinition Compile(string tags)
+        {
+            var manifest = new ManifestFaker("hub-choice-replay", "Hub choice replay", "hub");
+            manifest.Character("player", "Tester");
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = manifest.Build(),
+                ["main.tale"] = string.Join('\n',
+                    SceneFaker.Header("hub"),
+                    SceneFaker.Hub("room"),
+                    ChoiceFaker.Create("END", "Exit"),
+                    SceneFaker.Header("witness"),
+                    SceneFaker.Tags(tags),
+                    "@choice-effect var:questions += 1",
+                    DivertFaker.To("END")),
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+
+        var original = new StoryHistory(Compile("room"), 42);
+        original.Choose("storylet:witness");
+        var updated = StoryHistory.Restore(Compile("elsewhere"), original.Save());
+
+        Assert.True(updated.Current.IsEnded);
+        Assert.Equal(1, updated.State.GetVariable(new VarId("questions")));
+        Assert.Equal(original.Events, updated.Events);
+    }
+
+    [Fact]
+    public void Changed_hub_choice_effect_continues_from_checkpoint_without_reapplying_it()
+    {
+        static StoryDefinition Compile(int amount)
+        {
+            var manifest = new ManifestFaker("hub-choice-update", "Hub choice update", "hub");
+            manifest.Character("player", "Tester");
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = manifest.Build(),
+                ["main.tale"] = string.Join('\n',
+                    SceneFaker.Header("hub"),
+                    SceneFaker.Hub("room"),
+                    ChoiceFaker.Create("END", "Exit"),
+                    SceneFaker.Header("witness"),
+                    SceneFaker.Tags("room"),
+                    $"@choice-effect var:questions += {amount}",
+                    ChoiceFaker.Create("END", "Done")),
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+
+        var original = new StoryHistory(Compile(1), 42);
+        original.Choose("storylet:witness");
+
+        var restored = StoryHistory.Restore(Compile(2), original.Save());
+
+        Assert.NotNull(restored.Continuation);
+        Assert.False(restored.CanBack);
+        Assert.False(restored.CanForward);
+        Assert.Equal(1, restored.State.GetVariable(new VarId("questions")));
+        Assert.Equal(
+            original.Transcript.Select(frame => frame.Frame.Document.ToPlainText()),
+            restored.Transcript.Select(frame => frame.Frame.Document.ToPlainText()));
+    }
+
     [Theory]
     [InlineData("storylet-tags", false)]
     [InlineData("storylet-tags", true)]
@@ -297,5 +441,57 @@ public sealed class RicherHubTests
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));
             return result.Story!;
         }
+    }
+
+    [Fact]
+    public void Effectful_hub_offer_and_automatic_continue_to_the_same_scene_replay_separately()
+    {
+        static StoryDefinition Compile(string rush)
+        {
+            var manifest = new ManifestFaker("hub-effect-continue", "Hub effect continue", "start");
+            manifest.Character("player", "Tester");
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = manifest.Build(),
+                ["main.tale"] = string.Join('\n',
+                    SceneFaker.Header("start"),
+                    ChoiceFaker.Create("office", "Walk in"),
+                    ChoiceFaker.Create("office", "Rush in", effect: EffectFaker.Set(new TaleFlagRef("rush"))),
+                    SceneFaker.Header("office"),
+                    SceneFaker.Hub("investigation"),
+                    "{if " + rush + "}",
+                    DivertFaker.To("witness"),
+                    "{/if}",
+                    ChoiceFaker.Create("END", "Close the case"),
+                    SceneFaker.Header("witness"),
+                    SceneFaker.Tags("investigation"),
+                    "@choice-effect var:questions += 1",
+                    ChoiceFaker.Create("END", "Return")),
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+
+        var offerStory = Compile("false");
+        var offerHistory = new StoryHistory(offerStory, 42);
+        offerHistory.Choose("c0");
+        var offeredChoice = offerHistory.Current.Choices.Single(choice => choice.Key == "storylet:witness");
+
+        var divertHistory = new StoryHistory(Compile("true"), 42);
+        divertHistory.Choose("c1");
+        var automaticChoice = divertHistory.Transcript[^2].Frame.Choices.Single();
+
+        Assert.Equal(StorySession.ContinueKey, automaticChoice.Key);
+        Assert.NotEqual(offeredChoice.ReplayIdentity!.Value.ToArray(),
+            automaticChoice.ReplayIdentity!.Value.ToArray());
+
+        var automaticUpdated = StoryHistory.Restore(Compile("false"), divertHistory.Save());
+        Assert.NotNull(automaticUpdated.Continuation);
+        Assert.Equal(0, automaticUpdated.State.GetVariable(new VarId("questions")));
+
+        offerHistory.Choose("storylet:witness");
+        var offerUpdated = StoryHistory.Restore(Compile("true"), offerHistory.Save());
+        Assert.NotNull(offerUpdated.Continuation);
+        Assert.Equal(1, offerUpdated.State.GetVariable(new VarId("questions")));
     }
 }

@@ -209,6 +209,9 @@ public sealed class TaleSyntaxTests
     [Theory]
     [InlineData("@hub tag\n@hub other", CompilerDiagnosticCodes.InvalidSceneMetadata, 2, 0)]
     [InlineData("@hub-limit 2\n@hub-limit 3", CompilerDiagnosticCodes.InvalidSceneMetadata, 2, 0)]
+    [InlineData("@choice-effect", CompilerDiagnosticCodes.InvalidSceneMetadata, 1, 0)]
+    [InlineData("@choice-effect set flag:first\n@choice-effect set flag:second",
+        CompilerDiagnosticCodes.InvalidSceneMetadata, 2, 0)]
     [InlineData("@priority  high", CompilerDiagnosticCodes.NumberTooLarge, 1, 10)]
     [InlineData("@priority", CompilerDiagnosticCodes.NumberTooLarge, 1, 0)]
     [InlineData("@hub a and a", CompilerDiagnosticCodes.InvalidSceneMetadata, 1, 0)]
