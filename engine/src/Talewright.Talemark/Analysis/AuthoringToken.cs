@@ -75,6 +75,7 @@ public enum AuthoringTokenKind
     Independent,
     OneMany,
     Fragment,
+    Partial,
 }
 
 /// <summary>A parsed syntax token or manifest property, without editor-specific presentation.</summary>

@@ -81,6 +81,7 @@
   {"owner":"scene","member":"Hub","spelling":"hub","line":"@hub camp","reference":"@hub tag"},
   {"owner":"scene","member":"HubLimit","spelling":"hub-limit","line":"@hub-limit 2","reference":"@hub-limit N"},
   {"owner":"scene","member":"Fragment","spelling":"fragment","line":"@fragment prose, shared","reference":"@fragment [a, b]"},
+  {"owner":"scene","member":"Partial","spelling":"partial","line":"@partial prose, shared","reference":"@partial [a, b]"},
   {"owner":"scene","member":"ChoiceRequires","spelling":"(requires","line":"* [Go] (requires true) -> END","reference":"(requires "},
   {"owner":"scene","member":"MetadataMarker","spelling":"@","line":"@requires true","reference":"@requires expr"},
   {"owner":"scene","member":"SpeechMarker","spelling":">","line":"> player: Hello","reference":"> who: text"},

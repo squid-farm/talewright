@@ -17,7 +17,7 @@
       "captures": {"1": {"name": "keyword.control.metadata.tale"}}
     },
     {
-      "match": "^\\s*(@fragment)(?=\\s|$)",
+      "match": "^\\s*(@(?:fragment|partial))(?=\\s|$)",
       "captures": {"1": {"name": "keyword.control.metadata.tale"}}
     },
     {

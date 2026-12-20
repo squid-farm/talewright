@@ -8,6 +8,7 @@ using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Parsing;
+using Talewright.Talemark.Vocabulary;
 using Talewright.Testing;
 
 namespace Talewright.Talemark.Tests;
@@ -266,6 +267,11 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("@tags shared\n@fragment", 4)]
     [InlineData("@fragment\n@fragment", 5)]
     [InlineData("@fragment\n@unknown value", 5)]
+    [InlineData("@hub shared\n@partial", 4)]
+    [InlineData("@partial\n@hub shared", 5)]
+    [InlineData("@partial\n@partial", 5)]
+    [InlineData("@fragment\n@partial", 5)]
+    [InlineData("@partial\n@fragment", 5)]
     public void Fragments_reject_other_or_duplicate_metadata(string metadata, int line)
     {
         var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== reusable\n{metadata}\n"));
@@ -279,9 +285,12 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("-> END")]
     [InlineData("::: skill-check athletics dc 1")]
     [InlineData("~ set flag:hidden")]
-    public void Fragments_reject_disallowed_lines(string body)
+    [InlineData("* [Forbidden] -> END", "partial")]
+    [InlineData("-> END", "partial")]
+    [InlineData("::: skill-check athletics dc 1", "partial")]
+    public void Fragments_reject_disallowed_lines(string body, string kind = "fragment")
     {
-        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@fragment\n{body}"));
+        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@{kind}\n{body}"));
         Assert.Contains(result.Diagnostics, diagnostic =>
             diagnostic.Code == CompilerDiagnosticCodes.InvalidReusableDeclarationContent);
     }
@@ -289,10 +298,14 @@ public sealed class CompilerDiagnosticCoverageTests
     [Theory]
     [InlineData("{if skill-check athletics dc 1}Text{/if}")]
     [InlineData("{if skill-check athletics dc 1}\nText\n{/if}")]
-    public void Fragments_reject_skill_checks_inside_conditions(string body)
+    [InlineData("{if skill-check athletics dc 1}Text{/if}", "partial")]
+    [InlineData("{if skill-check athletics dc 1}\nText\n{/if}", "partial")]
+    [InlineData("~ var:roll = skill-check athletics dc 1", "partial")]
+    public void Fragments_reject_skill_checks_inside_conditions(string body, string kind = "fragment")
     {
-        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@fragment\n{body}"));
-        Assert.NotEmpty(result.Errors);
+        var result = StoryCompiler.Compile(Story($"=== start\n-> END\n=== shared\n@{kind}\n{body}"));
+        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidExpression &&
+            diagnostic.Message == $"'{SceneVocabulary.SkillCheck}' is not allowed in this expression.");
     }
 
     [Fact]
@@ -366,6 +379,8 @@ public sealed class CompilerDiagnosticCoverageTests
     [Theory]
     [InlineData("=== shared\n@fragment", "=== shared\n-> END")]
     [InlineData("=== shared\n-> END", "=== shared\n@fragment")]
+    [InlineData("=== shared\n@fragment", "=== shared\n@partial")]
+    [InlineData("=== shared\n@partial", "=== shared\n-> END")]
     public void Scene_and_fragment_names_share_a_cross_file_namespace(string first, string second)
     {
         var source = new StorySource(new Dictionary<string, string>
@@ -386,22 +401,29 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("{if player visited shared.reading}Text{/if}\n-> END", 20)]
     [InlineData("{shared.reading:player:visits}\n-> END", 2)]
     [InlineData("{shared.reading:unknown}\n-> END", 2)]
-    public void Scene_references_to_fragments_report_the_wrong_kind(string body, int column)
+    [InlineData("-> shared.reading", 4, "partial")]
+    [InlineData("* [Go] -> shared.reading", 11, "partial")]
+    [InlineData("{if player visited shared.reading}Text{/if}\n-> END", 20, "partial")]
+    [InlineData("{shared.reading:player:visits}\n-> END", 2, "partial")]
+    [InlineData("{shared.reading:unknown}\n-> END", 2, "partial")]
+    public void Scene_references_to_fragments_report_the_wrong_kind(string body, int column, string kind = "fragment")
     {
-        var result = StoryCompiler.Compile(Story($"=== start\n{body}\n=== shared.reading\n@fragment"));
+        var result = StoryCompiler.Compile(Story($"=== start\n{body}\n=== shared.reading\n@{kind}"));
         var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
-        Assert.Equal("'shared.reading' is a fragment, not a scene.", diagnostic.Message);
+        Assert.Equal($"'shared.reading' is a {kind}, not a scene.", diagnostic.Message);
         Assert.Equal(new SourceLocation(MainFile, 2, column), diagnostic.Location);
     }
 
-    [Fact]
-    public void Start_and_trigger_diverts_report_fragment_names_as_wrong_kind()
+    [Theory]
+    [InlineData("fragment")]
+    [InlineData("partial")]
+    public void Start_and_trigger_diverts_report_fragment_names_as_wrong_kind(string kind)
     {
-        const string text = "=== start\n-> END\n=== shared.reading\n@fragment";
+        var text = $"=== start\n-> END\n=== shared.reading\n@{kind}";
         var startYaml = MinimalYaml.Replace("start: start", "start: shared.reading", StringComparison.Ordinal);
         var start = StoryCompiler.Compile(Story(text, startYaml));
         var startDiagnostic = Assert.Single(start.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
-        Assert.Equal("'shared.reading' is a fragment, not a scene.", startDiagnostic.Message);
+        Assert.Equal($"'shared.reading' is a {kind}, not a scene.", startDiagnostic.Message);
         Assert.Equal(new SourceLocation(StorySource.ManifestFileName, 1,
             startYaml.IndexOf("shared.reading", StringComparison.Ordinal) + 1), startDiagnostic.Location);
         var triggerYaml = MinimalYaml + """
@@ -414,11 +436,57 @@ public sealed class CompilerDiagnosticCoverageTests
             """;
         var trigger = StoryCompiler.Compile(Story(text, triggerYaml));
         var triggerDiagnostic = Assert.Single(trigger.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnknownScene);
-        Assert.Equal("'shared.reading' is a fragment, not a scene.", triggerDiagnostic.Message);
+        Assert.Equal($"'shared.reading' is a {kind}, not a scene.", triggerDiagnostic.Message);
         var lines = triggerYaml.Split('\n');
         var line = Array.FindIndex(lines, value => value.Contains("divert: shared.reading", StringComparison.Ordinal));
         Assert.Equal(new SourceLocation(StorySource.ManifestFileName, line + 1,
             lines[line].IndexOf("shared.reading", StringComparison.Ordinal) + 1), triggerDiagnostic.Location);
+    }
+
+    [Fact]
+    public void Partials_keep_tags_and_conditional_effects_without_becoming_scenes()
+    {
+        const string text = """
+            === start
+            @hub shared
+            -> END
+            === shared.effects
+            @partial shared, city
+            {if scene:player:visits > 0}
+            ~ set flag:from-partial
+            ~ var:score = 2
+            {/if}
+            === empty
+            @partial
+            """;
+        var syntax = TaleSyntaxParser.Parse(text);
+        Assert.Equal(TaleDeclarationKind.Partial, syntax.Scenes[1].DeclarationKind);
+        Assert.Equal(["shared", "city"], syntax.Scenes[1].Tags);
+        Assert.Equal(TaleDeclarationKind.Partial, syntax.Scenes[2].DeclarationKind);
+        Assert.Empty(syntax.Scenes[2].Tags);
+        var result = StoryCompiler.Compile(Story(text));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        Assert.Contains(new FlagId("from-partial"), result.Story!.World.Flags);
+        Assert.Contains(new VarId("score"), result.Story.World.Variables.Keys);
+        Assert.Equal(["start"], result.Story.Scenes.Select(scene => scene.Id.Value));
+        Assert.Equal(["start"], result.SourceMap!.Scenes.Keys.Select(scene => scene.Value));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.EmptyHub);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic =>
+            diagnostic.Code is CompilerDiagnosticCodes.DeadEndScene or CompilerDiagnosticCodes.UnreachableScene);
+    }
+
+    [Fact]
+    public void Partial_discovery_skips_effects_on_forbidden_choices()
+    {
+        var syntax = TaleSyntaxParser.Parse("""
+            === shared
+            @partial
+            ~ set flag:allowed
+            * [Forbidden] { set flag:choice } -> END
+            """);
+        var effects = new List<string>();
+        TaleDeclarations.Collect(MainFile, syntax, _ => { }, (effect, _) => effects.Add(effect.Trim()));
+        Assert.Equal(["set flag:allowed"], effects);
     }
 
     private static IReadOnlyList<string> CheckContract(

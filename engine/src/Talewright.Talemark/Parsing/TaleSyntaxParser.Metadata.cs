@@ -172,14 +172,20 @@ internal static partial class TaleSyntaxParser
             switch (key)
             {
                 case SceneMetadataKey.Fragment:
+                case SceneMetadataKey.Partial:
+                {
+                    var kind = key == SceneMetadataKey.Fragment ? TaleDeclarationKind.Fragment : TaleDeclarationKind.Partial;
                     if (_reusable is not null)
                     {
-                        Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
-                            $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Fragment}' declaration marker.");
+                        Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata, _reusable.Kind == kind
+                            ? $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Spelling(key)}' declaration marker."
+                            : $"A declaration cannot be both '{SceneVocabulary.MetadataMarker}{SceneVocabulary.KindSpelling(_reusable.Kind)}' " +
+                              $"and '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Spelling(key)}'.");
                         return line with { IsInvalid = true };
                     }
-                    _reusable = new(TaleDeclarationKind.Fragment, ReadTags(value.ToString()));
+                    _reusable = new(kind, ReadTags(value.ToString()));
                     goto case SceneMetadataKey.Tags;
+                }
                 case SceneMetadataKey.Tags:
                 {
                     var tagText = value.ToString();

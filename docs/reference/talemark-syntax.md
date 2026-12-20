@@ -413,6 +413,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `=== id`                                           | Starts a scene. IDs use the shared identifier rules; dots may group words, as in `camp.arrival`. |
 | `@fragment [a, b]`                                | Declares a reusable, read-only passage instead of a scene. Optional tags use the same comma-separated form as `@tags`; fragments do not provide hub offers. Fragments cannot contain effects, choices, diverts or skill checks. Insertion is not yet supported. |
+| `@partial [a, b]`                                 | Declares a reusable passage that may apply effects, instead of a scene. Tags work as for `@fragment`. Partials cannot contain choices, diverts or skill checks. Insertion is not yet supported. |
 | `@title text`                                      | Scene heading; fallback text for hub choices without `@choice-label`.                           |
 | `@choice-label text`                               | Reader text for hub choices and bare `* -> scene` choices targeting this scene. Does not add a heading; otherwise hub choices fall back to `@title`, then the scene ID, and bare choices show **Continue**. |
 | `@continues`                                       | Add this scene's text to the previous passage, without a heading or section break.              |
@@ -451,6 +452,18 @@ Fragment and scene IDs share one namespace. A fragment may be empty and cannot h
 read-only text may use substitutions and conditions, including `scene:player:visits`; insertion into a
 containing scene is planned in [#918](https://github.com/squid-farm/talewright/issues/918).
 To write literal prose beginning with `@fragment`, escape the marker as `\@fragment`.
+
+A partial is like a fragment but may also apply effects, including inside block `{if}` conditions:
+
+```tale
+=== shared.toll
+@partial city
+You pay the toll.
+~ var:coins -= 1
+```
+
+Partials share the same namespace and metadata rules as fragments, and are never scenes. A declaration
+cannot be both a fragment and a partial. Escape `\@partial` to write it as prose.
 
 **Branching conversations.** Mark reply scenes with `@continues` to keep a branching exchange together.
 The selected choice still appears as the player's line, and every visited scene remains a separate history

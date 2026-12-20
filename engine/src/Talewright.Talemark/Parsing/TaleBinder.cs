@@ -192,20 +192,21 @@ internal sealed partial class TaleBinder
         if (syntax.IsSuppressed || syntax.IsAttached)
             return;
 
-        if (IsFragment)
+        if (IsReusable)
         {
+            var kind = _sceneSyntax!.DeclarationKind;
             var prohibited = syntax.Kind switch
             {
                 TaleLineKind.Choice => "choices",
                 TaleLineKind.Divert => "diverts",
                 TaleLineKind.SkillCheckBlock => "skill checks",
-                TaleLineKind.Effects => "effects",
+                TaleLineKind.Effects when kind == TaleDeclarationKind.Fragment => "effects",
                 _ => null,
             };
             if (prohibited is not null)
             {
                 _diagnostics.Error(CompilerDiagnosticCodes.InvalidReusableDeclarationContent,
-                    $"A {SceneVocabulary.Fragment} cannot contain {prohibited}.", At(syntax.Indent));
+                    $"A {SceneVocabulary.KindSpelling(kind)} cannot contain {prohibited}.", At(syntax.Indent));
                 return;
             }
         }
@@ -252,7 +253,7 @@ internal sealed partial class TaleBinder
                     { Kind = AuthoringTokenKind.Effects });
                 FlushParagraph();
                 var effects = ExpressionParser.ParseEffects(Value(syntax), At(Part(syntax).ValueStart), _symbols,
-                    _diagnostics, CreateSkillCheckIdentity, _scene!.Id);
+                    _diagnostics, SkillCheckIdentityFactory, SceneOwner);
                 if (effects is not null)
                 {
                     var effectStart = At(indent);
@@ -396,7 +397,7 @@ internal sealed partial class TaleBinder
     {
         _symbols.Analysis?.Reference(Head(syntax), At(Part(syntax).HeadStart), AuthoringSymbolKind.Directive,
             SceneVocabulary.MetadataSpellings);
-        if (IsFragment)
+        if (IsReusable)
             return true;
 
         if (syntax.MetadataKey is not { } key)
@@ -492,7 +493,7 @@ internal sealed partial class TaleBinder
 
         var condition = ExpressionParser.ParseCondition(Value(syntax),
             At(syntax.Indent + 1 + SceneVocabulary.IfPrefix.Length), _symbols, _diagnostics,
-            At(Part(syntax).ValueStart), allowSkillChecks: !IsFragment,
+            At(Part(syntax).ValueStart), allowSkillChecks: !IsReusable,
             createSkillCheckIdentity: SkillCheckIdentityFactory, sceneOwner: SceneOwner)
             ?? new BoolLiteral(false);
         scene.Frames.Push(new Frame(condition, At(syntax.Indent)));
@@ -1081,12 +1082,12 @@ internal sealed partial class TaleBinder
         _symbols.World.Characters.ContainsKey(
             new EntityId(_text[(_lineStart + word.Start)..(_lineStart + word.End)]));
 
-    private bool IsFragment => _sceneSyntax?.DeclarationKind == TaleDeclarationKind.Fragment;
+    private bool IsReusable => _sceneSyntax is { DeclarationKind: not TaleDeclarationKind.Scene };
 
-    private SceneId? SceneOwner => IsFragment ? null : _scene?.Id;
+    private SceneId? SceneOwner => IsReusable ? null : _scene?.Id;
 
     private Func<EntityId, StatId, SkillCheckIdentity>? SkillCheckIdentityFactory =>
-        IsFragment ? null : CreateSkillCheckIdentity;
+        IsReusable ? null : CreateSkillCheckIdentity;
 
     private SkillCheckIdentity CreateSkillCheckIdentity(EntityId actor, StatId skill)
     {
