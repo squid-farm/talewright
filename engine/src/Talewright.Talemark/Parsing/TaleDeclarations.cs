@@ -50,7 +50,9 @@ internal static class TaleDeclarations
                     continue;
                 }
 
-                if (line.Kind is not (TaleLineKind.Choice or TaleLineKind.SuccessOutcome or TaleLineKind.FailureOutcome))
+                // Partials cannot contain choices or skill checks, so their clauses declare nothing.
+                if (sceneSyntax.DeclarationKind == TaleDeclarationKind.Partial ||
+                    line.Kind is not (TaleLineKind.Choice or TaleLineKind.SuccessOutcome or TaleLineKind.FailureOutcome))
                     continue;
                 foreach (var clause in sceneSyntax.Clauses(line))
                 {

@@ -37,7 +37,7 @@ internal sealed class StorySymbols
     public bool UsesCustomInterpolatedModifiers { get; set; }
 
     public string NotSceneMessage(string id) =>
-        Declarations.TryGetValue(new SceneId(id), out var declaration) && declaration.Kind == TaleDeclarationKind.Fragment
-            ? $"'{id}' is a {SceneVocabulary.Fragment}, not a scene."
+        Declarations.TryGetValue(new SceneId(id), out var declaration) && declaration.Kind != TaleDeclarationKind.Scene
+            ? $"'{id}' is a {SceneVocabulary.KindSpelling(declaration.Kind)}, not a scene."
             : $"Unknown scene '{id}'.";
 }

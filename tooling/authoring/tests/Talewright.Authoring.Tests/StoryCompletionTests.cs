@@ -32,11 +32,13 @@ public sealed class StoryCompletionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Fragment_tags_are_not_offered_to_hubs(bool currentFile)
+    [InlineData(false, "partial")]
+    [InlineData(true, "partial")]
+    public void Fragment_tags_are_not_offered_to_hubs(bool currentFile, string kind = "fragment")
     {
         const string prefix = "=== first\n@hub |";
         var caret = prefix.IndexOf('|');
-        var text = prefix.Remove(caret, 1) + "\n-> END\n=== prose\n@fragment hidden\nText";
+        var text = prefix.Remove(caret, 1) + $"\n-> END\n=== prose\n@{kind} hidden\nText";
         var source = new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = Manifest,

@@ -1,3 +1,5 @@
+using Talewright.Talemark.Parsing;
+
 namespace Talewright.Talemark.Vocabulary;
 
 internal enum SceneMetadataKey
@@ -12,6 +14,7 @@ internal enum SceneMetadataKey
     Hub,
     HubLimit,
     Fragment,
+    Partial,
 }
 
 internal enum SceneHubMode
@@ -55,6 +58,7 @@ public static class SceneVocabulary
     internal const string Hub = "hub";
     internal const string HubLimit = "hub-limit";
     internal const string Fragment = "fragment";
+    internal const string Partial = "partial";
     internal const string LegacyHubAllPrefix = "all(";
     internal const string LegacyHubAnyPrefix = "any(";
     internal const string ChoiceRequires = "(" + Requires;
@@ -75,7 +79,7 @@ public static class SceneVocabulary
     internal const char LegacyImageQuote = '"';
     internal const char EmphasisMarker = '_';
 
-    internal static readonly string[] MetadataSpellings = [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, Fragment];
+    internal static readonly string[] MetadataSpellings = [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, Fragment, Partial];
 
     internal static bool TryGetMetadataKey(ReadOnlySpan<char> text, out SceneMetadataKey key)
     {
@@ -111,6 +115,9 @@ public static class SceneVocabulary
             case Fragment:
                 key = SceneMetadataKey.Fragment;
                 return true;
+            case Partial:
+                key = SceneMetadataKey.Partial;
+                return true;
             default:
                 key = default;
                 return false;
@@ -142,6 +149,13 @@ public static class SceneVocabulary
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
     };
 
+    internal static string KindSpelling(TaleDeclarationKind kind) => kind switch
+    {
+        TaleDeclarationKind.Fragment => Fragment,
+        TaleDeclarationKind.Partial => Partial,
+        _ => ManifestVocabulary.SymbolScene,
+    };
+
     internal static string Spelling(SceneMetadataKey key) => key switch
     {
         SceneMetadataKey.Title => Title,
@@ -154,6 +168,7 @@ public static class SceneVocabulary
         SceneMetadataKey.Hub => Hub,
         SceneMetadataKey.HubLimit => HubLimit,
         SceneMetadataKey.Fragment => Fragment,
+        SceneMetadataKey.Partial => Partial,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 

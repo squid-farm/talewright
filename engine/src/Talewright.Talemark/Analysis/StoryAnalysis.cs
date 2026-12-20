@@ -20,7 +20,7 @@ public sealed record SourceRange(SourceLocation Start, SourceLocation End);
 /// Kinds of authoring names. <see cref="Tag"/> and <see cref="Trigger"/> identify authored names that appear only in
 /// <see cref="StoryAnalysis.Names"/>, not in <see cref="StoryAnalysis.Symbols"/>.
 /// </summary>
-public enum AuthoringSymbolKind { Scene, Character, Stat, Item, Faction, Flag, Variable, Predicate, Modifier, Ruleset, Story, Directive, Image, Tag, Trigger, Fragment }
+public enum AuthoringSymbolKind { Scene, Character, Stat, Item, Faction, Flag, Variable, Predicate, Modifier, Ruleset, Story, Directive, Image, Tag, Trigger, Fragment, Partial }
 
 /// <summary>A declaration, including unresolved declarations retained during incomplete edits.</summary>
 public sealed record AuthoringSymbol(string Name, AuthoringSymbolKind Kind, string Type, SourceRange? Declaration);
@@ -349,9 +349,9 @@ public static class StoryAnalyzer
             var storyDeclarations = new Dictionary<SceneId, TaleDeclarationInfo>();
             var allDeclarations = previousSymbols
                 .Where(symbol => symbol.Declaration is not null && symbol.Declaration.Start.File != file &&
-                    symbol.Kind is AuthoringSymbolKind.Scene or AuthoringSymbolKind.Fragment)
+                    AnalysisCollector.DeclarationKind(symbol.Kind) is not null)
                 .Select(symbol => (Id: new SceneId(symbol.Name),
-                    Kind: symbol.Kind == AuthoringSymbolKind.Scene ? TaleDeclarationKind.Scene : TaleDeclarationKind.Fragment,
+                    Kind: AnalysisCollector.DeclarationKind(symbol.Kind)!.Value,
                     Location: symbol.Declaration!.Start))
                 .Concat(currentDeclarations.Select(declaration =>
                     (Id: declaration.Id, Kind: declaration.Syntax.DeclarationKind, Location: declaration.Location)))
@@ -367,9 +367,8 @@ public static class StoryAnalyzer
                 !previousFileSymbols.Any(symbol => symbol.Kind is AuthoringSymbolKind.Flag or AuthoringSymbolKind.Variable) &&
                 localFlags.Count == 0 && localVariables.Count == 0 &&
                 currentIdentities.SetEquals(previousFileSymbols
-                    .Where(symbol => symbol.Kind is AuthoringSymbolKind.Scene or AuthoringSymbolKind.Fragment)
-                    .Select(symbol => (symbol.Name, symbol.Kind == AuthoringSymbolKind.Scene
-                        ? TaleDeclarationKind.Scene : TaleDeclarationKind.Fragment)));
+                    .Where(symbol => AnalysisCollector.DeclarationKind(symbol.Kind) is not null)
+                    .Select(symbol => (symbol.Name, AnalysisCollector.DeclarationKind(symbol.Kind)!.Value)));
 
             WorldDefinition world;
             IReadOnlySet<FlagId> flags;
@@ -1017,12 +1016,27 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
         var start = line.IndexOf(SceneVocabulary.SceneHeader, StringComparison.Ordinal)
             + SceneVocabulary.SceneHeader.Length;
         while (start < line.Length && char.IsWhiteSpace(line[start])) start++;
-        var kind = declaration.Syntax.DeclarationKind == TaleDeclarationKind.Scene
-            ? AuthoringSymbolKind.Scene : AuthoringSymbolKind.Fragment;
-        var type = kind == AuthoringSymbolKind.Scene ? ManifestVocabulary.SymbolScene : SceneVocabulary.Fragment;
+        var declarationKind = declaration.Syntax.DeclarationKind;
+        var kind = declarationKind switch
+        {
+            TaleDeclarationKind.Fragment => AuthoringSymbolKind.Fragment,
+            TaleDeclarationKind.Partial => AuthoringSymbolKind.Partial,
+            _ => AuthoringSymbolKind.Scene,
+        };
+        var type = kind == AuthoringSymbolKind.Scene
+            ? ManifestVocabulary.SymbolScene
+            : SceneVocabulary.KindSpelling(declarationKind);
         Symbols.Add(new(id.Value, kind, type,
             Range(location with { Column = start + 1 }, id.Value)));
     }
+
+    internal static TaleDeclarationKind? DeclarationKind(AuthoringSymbolKind kind) => kind switch
+    {
+        AuthoringSymbolKind.Scene => TaleDeclarationKind.Scene,
+        AuthoringSymbolKind.Fragment => TaleDeclarationKind.Fragment,
+        AuthoringSymbolKind.Partial => TaleDeclarationKind.Partial,
+        _ => null,
+    };
 
     internal void BaseRuleset(Talewright.Core.Rulesets.Ruleset ruleset)
     {

@@ -216,6 +216,7 @@ internal enum TaleDeclarationKind
 {
     Scene,
     Fragment,
+    Partial,
 }
 
 /// <summary>Kind and optional tags of a reusable, non-scene declaration.</summary>

@@ -27,7 +27,7 @@ page against them.
 | TW1003 | Malformed effect. | Stats and variables use `=`, `+=` or `-=`. Flags use `set flag:x` / `clear flag:x`. |
 | TW1004 | A `{` substitution or inline construct is never closed. | Close it. In Talemark 2 expression strings and `#one-many` arguments, write `\{` for a literal opening brace; write `\}` for a literal closing brace. |
 | TW1005 | Unbalanced `{if}` / `{else}` / `{/if}`. | Inline conditions must open and close in the same paragraph. Block conditions need their own lines. |
-| TW1006 | Bad scene metadata (`@title`, `@hub`, `@hub-limit`, ...), including an invalid `shown` requirement clause or scene metadata on a fragment. | Put metadata directly after the `===` line, once each. Fragments take only one `@fragment` marker, with optional comma-separated tags. `@hub-limit` needs `@hub`. After the full requirement expression, use `shown` with optional double-quoted reader text. A skill-check's own `, hidden` modifier belongs inside the expression and comes before `, shown`. Empty `shown ""` text is allowed but warns that the scene will have no text. |
+| TW1006 | Bad scene metadata (`@title`, `@hub`, `@hub-limit`, ...), including an invalid `shown` requirement clause, or scene metadata or a second kind marker on a fragment or partial. | Put metadata directly after the `===` line, once each. Fragments and partials take only one `@fragment` or `@partial` marker, with optional comma-separated tags. `@hub-limit` needs `@hub`. After the full requirement expression, use `shown` with optional double-quoted reader text. A skill-check's own `, hidden` modifier belongs inside the expression and comes before `, shown`. Empty `shown ""` text is allowed but warns that the scene will have no text. |
 | TW1007 | Malformed dialogue line outside a speech block. | Start with `> who: text`, where `who` is a character id. |
 | TW1008 | Invalid scene id. | Use the shared ASCII identifier form: start with a letter or `_`, then use letters, digits, `_`, and single `.` or `-` separators, e.g. `temple.entrance`. |
 | TW1009 | Skill check outcomes are missing or misplaced, or an outcome effect block is unclosed. | Put both `success:` and `failure:` lines directly below the check and close each outcome's `{ effects }`. |
@@ -40,7 +40,7 @@ page against them.
 | TW1016 | An expression (including one inside an interpolated string), condition or formatting construct exceeds the safe parsing limit. | Reduce nesting. Expressions allow 256 levels; block and inline conditions and formatting spans allow 64. |
 | TW1017 | A reader-text line ends with an unpaired backslash. | Remove the trailing `\`; line breaks render as written. |
 | TW1018 | Speech for another character directly follows an open speech block. | Insert a blank line between different speakers. |
-| TW1019 | A fragment contains a choice, divert, skill check or effect. | Keep fragment content read-only and put interactive or state-changing content in a scene. |
+| TW1019 | A fragment contains a choice, divert, skill check or effect, or a partial contains a choice, divert or skill check. | Keep fragment content read-only; partials may also apply effects. Put interactive content in a scene. |
 | TW1020 | A fragment use is malformed, its body is neither empty nor a single paragraph, or its output is incompatible with the insertion slot. | Use `{fragment id}` with one declared fragment. Keep the fragment empty or to one paragraph; image alt text also forbids inserted images and formatting. |
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
@@ -110,7 +110,7 @@ Giving a character a value does not declare the stat. See the complete
 | TW3007 | The `start` scene doesn't exist. | Fix `game.start:` in `story.talewright.yaml`. |
 | ⚠ TW3008 | A hub has no scenes with its tags. | Tag some scenes, or fix the hub's tag. |
 | ⚠ TW3009 | A scene can never be reached. | Link to it, or remove it. Only shown once there are no errors. |
-| TW3010 | Two scenes or fragments have the same id. | Rename one. The message says where the first declaration is. |
+| TW3010 | Two scenes, fragments or partials have the same id. | Rename one. The message says where the first declaration is. |
 | TW3011 | A non-choice step follows the scene's first choice, including inside another condition branch. | Move prose, images, effects, diverts and checks before the final choice block. |
 | ⚠ TW3012 | A line cannot run because an earlier step always leaves its block. | Move the line before the exit, make the exit conditional, or remove the unreachable line. |
 | TW3014 | A scene ID matches a character ID. | Rename either the scene or the character; these IDs must be distinct. |
