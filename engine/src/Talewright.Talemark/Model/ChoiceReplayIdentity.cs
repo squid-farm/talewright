@@ -712,4 +712,11 @@ internal sealed class ReplayIdentityTable
 
         throw ChoiceReplayIdentity.NotPrecomputed(source, target);
     }
+
+    /// <summary>
+    /// The identity of the hub offer from <paramref name="hub"/> to <paramref name="storylet"/>. It currently
+    /// equals the synthetic divert identity between the same scenes.
+    /// </summary>
+    internal ReadOnlyMemory<byte> ForHubOffer(SceneId hub, SceneId storylet) =>
+        ForDivert(hub, new DivertTarget(storylet));
 }

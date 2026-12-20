@@ -1,3 +1,5 @@
+using Talewright.Core.Events;
+using Talewright.Core.Identity;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Model;
 using Talewright.Rules.Expressions;
@@ -236,6 +238,61 @@ public sealed class RicherHubTests
                     SceneFaker.Header("second"),
                     SceneFaker.Tags("room", "other"),
                     DivertFaker.To("END")),
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+    }
+
+    // Characterizes the current collision between a hub offer and an automatic Continue with the same
+    // source and target. The @choice-effect slice of #910 deliberately separates these for effectful offers.
+    [Fact]
+    public void Hub_offer_and_automatic_continue_between_the_same_scenes_share_identity_and_replay_target()
+    {
+        var witness = new SceneId("witness");
+        var story = Compile("flag:rush");
+        var offered = new StoryHistory(story, 42);
+        offered.Choose("c0");
+        var offer = offered.Current.Choices.Single(choice => choice.Key == "storylet:witness");
+        var automatic = new StoryHistory(story, 42);
+        automatic.Choose("c1");
+        var continued = automatic.Transcript[^2];
+
+        Assert.Equal(witness, automatic.Current.Scene);
+        Assert.True(continued.ChosenAutomatically);
+        Assert.Equal(StorySession.ContinueKey, continued.Frame.Choices.Single().Key);
+        Assert.Equal(offer.ReplayIdentity!.Value.ToArray(),
+            continued.Frame.Choices.Single().ReplayIdentity!.Value.ToArray());
+
+        // A recorded automatic Continue replays as the hub offer when the story now offers it instead.
+        var replayedContinue = StoryHistory.Restore(Compile("false"), automatic.Save());
+        Assert.Equal(witness, replayedContinue.Current.Scene);
+        Assert.Null(replayedContinue.Continuation);
+        Assert.Contains(replayedContinue.Events, e => e is ChoiceMade { ChoiceKey: "storylet:witness" });
+
+        static StoryDefinition Compile(string rush)
+        {
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = """
+                    game: { id: hub-continue, title: Hub continue, start: start }
+                    characters:
+                      player: { first-name: Ada }
+                    """,
+                ["main.tale"] = string.Join('\n',
+                    "=== start",
+                    "* [Walk in] -> office",
+                    "* [Rush in] { set flag:rush } -> office",
+                    "=== office",
+                    "@hub investigation",
+                    "{if " + rush + "}",
+                    "-> witness",
+                    "{/if}",
+                    "* [Close the case] -> END",
+                    "=== witness",
+                    "@tags investigation",
+                    "The witness remembers a voice.",
+                    "* [Return] -> END"),
             }));
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));
             return result.Story!;

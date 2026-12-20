@@ -109,7 +109,6 @@ public static class ScenePreview
         IGameStateView state)
     {
         var key = StorySession.StoryletKeyPrefix + storylet.Id.Value;
-        var target = new DivertTarget(storylet.Id);
         Func<IReadOnlyList<RenderedInline>> label = storylet.ChoiceLabel is { } choiceLabel
             ? () => renderer.RenderInlines(SkillCheckPreview.Sanitize(choiceLabel), state)
             : () => [new RenderedText(storylet.Title ?? storylet.Id.Value, TextStyle.None)];
@@ -118,7 +117,7 @@ public static class ScenePreview
             ChoiceAvailability.ShownLabelSource(storylet.Shown, label,
                 text => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), state)),
             static _ => { },
-            story.ReplayIdentities.ForDivert(scene.Id, target));
+            story.ReplayIdentities.ForHubOffer(scene.Id, storylet.Id));
     }
 }
 

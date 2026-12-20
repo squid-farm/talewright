@@ -7,6 +7,7 @@ using Talewright.Narrative.Grammar;
 using Talewright.Narrative.Rendering;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Diagnostics;
+using Talewright.Rules.Effects;
 using Talewright.Rules.Expressions;
 using Talewright.Rules.Triggers;
 using Talewright.Talemark.Model;
@@ -273,6 +274,7 @@ public sealed class StorySession : IStorySession
     private Action<List<RenderedBlock>> Bind(ChoiceExecution execution) => execution switch
     {
         ChoiceStepExecution choice => notes => MakeChoice(choice.Scene, choice.Step, notes),
+        HubOfferExecution offer => notes => ChooseHubOffer(offer.Scene, offer.Storylet, notes),
         DivertExecution divert => notes =>
         {
             _log.Append(new ChoiceMade(divert.Scene.Id, divert.Key));
@@ -405,8 +407,7 @@ public sealed class StorySession : IStorySession
                 .OrderByDescending(entry => entry.candidate.Priority)
                 .ThenBy(entry => entry.index))
             {
-                var target = new DivertTarget(storylet.Id);
-                var identity = _replayIdentities.ForDivert(scene.Id, target);
+                var identity = _replayIdentities.ForHubOffer(scene.Id, storylet.Id);
                 if (!identity.Span.SequenceEqual(replayIdentity))
                 {
                     continue;
@@ -421,8 +422,7 @@ public sealed class StorySession : IStorySession
                 else
                 {
                     selected = ChoiceAvailability.CreateView(key, HubLabelSource(storylet), identity);
-                    _log.Append(new ChoiceMade(scene.Id, key));
-                    Enter(target, []);
+                    ChooseHubOffer(scene, storylet, []);
                 }
                 return true;
             }
@@ -540,18 +540,13 @@ public sealed class StorySession : IStorySession
     private ChoiceCandidate CreateHubCandidate(SceneDefinition scene, SceneDefinition storylet)
     {
         var key = StoryletKeyPrefix + storylet.Id.Value;
-        var target = new DivertTarget(storylet.Id);
         var label = HubLabelSource(storylet);
         return new ChoiceCandidate(key, storylet.Requires, label,
             _observer is null
                 ? ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render)
                 : ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render, storylet.Id.Value),
-            notes =>
-            {
-                _log.Append(new ChoiceMade(scene.Id, key));
-                Enter(target, notes);
-            },
-            _replayIdentities.ForDivert(scene.Id, target), new DivertExecution(scene, key, target));
+            notes => ChooseHubOffer(scene, storylet, notes),
+            _replayIdentities.ForHubOffer(scene.Id, storylet.Id), new HubOfferExecution(scene, storylet));
     }
 
     private Func<IReadOnlyList<RenderedInline>> HubLabelSource(SceneDefinition storylet)
@@ -586,18 +581,31 @@ public sealed class StorySession : IStorySession
 
     // ---- choosing --------------------------------------------------------------------------------------------------
 
-    private void MakeChoice(SceneDefinition scene, ChoiceStep step, List<RenderedBlock> notes)
+    private void MakeChoice(SceneDefinition scene, ChoiceStep step, List<RenderedBlock> notes) =>
+        ExecuteChoice(scene, step.Choice.Key, step.Choice.Effects, step.Id, step.Choice.Check, step.Choice.Divert,
+            notes);
+
+    private void ChooseHubOffer(SceneDefinition scene, SceneDefinition storylet, List<RenderedBlock> notes) =>
+        ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, [], storylet.Id.Value, check: null,
+            new DivertTarget(storylet.Id), notes);
+
+    /// <summary>
+    /// The one execution path for every player choice (authored choices and hub offers, including replay and
+    /// forks): record <see cref="ChoiceMade"/>, apply the choice's effect batch and settle triggers, then follow a
+    /// trigger divert if one fired, otherwise resolve the choice's check or enter its target.
+    /// </summary>
+    private void ExecuteChoice(SceneDefinition scene, string key, IReadOnlyList<Effect> effects, string subject,
+        CheckBranch? check, DivertTarget? divert, List<RenderedBlock> notes)
     {
-        var choice = step.Choice;
         var mark = _log.Events.Count;
-        _log.Append(new ChoiceMade(scene.Id, choice.Key));
-        var triggerDivert = _executor.ApplyBatch(choice.Effects, step.Id);
+        _log.Append(new ChoiceMade(scene.Id, key));
+        var triggerDivert = _executor.ApplyBatch(effects, subject);
         var target = triggerDivert
-            ?? (choice.Check is { } check ? _executor.ResolveCheck(check, step.Id).Target : choice.Divert);
+            ?? (check is not null ? _executor.ResolveCheck(check, subject).Target : divert);
         notes.AddRange(NotesSince(mark));
         if (target is null)
         {
-            throw new InvalidOperationException($"Choice '{choice.Key}' in '{scene.Id}' has no explicit target.");
+            throw new InvalidOperationException($"Choice '{key}' in '{scene.Id}' has no explicit target.");
         }
 
         Enter(target, notes);
