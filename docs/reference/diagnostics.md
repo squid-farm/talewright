@@ -40,10 +40,11 @@ page against them.
 | TW1016 | An expression (including one inside an interpolated string), condition or formatting construct exceeds the safe parsing limit. | Reduce nesting. Expressions allow 256 levels; block and inline conditions and formatting spans allow 64. |
 | TW1017 | A reader-text line ends with an unpaired backslash. | Remove the trailing `\`; line breaks render as written. |
 | TW1018 | Speech for another character directly follows an open speech block. | Insert a blank line between different speakers. |
-| TW1019 | A fragment contains a choice, divert, skill check or effect, or a partial contains a choice, divert or skill check. | Keep fragment content read-only; partials may also apply effects. Put interactive content in a scene. |
+| TW1019 | A fragment contains a choice, divert, skill check or effect, or a partial contains a choice, divert or skill check. Neither kind may contain a `{partial id}` use, even inside a block condition. | Keep fragment content read-only; partials may also apply effects. Put interactive content and partial uses in a scene. |
 | TW1020 | A fragment use is malformed or its output is incompatible with the insertion slot. | Use `{fragment id}` with one declared fragment. Insert multiple blocks directly in a prose paragraph, not in an inline-only slot. Image alt text also forbids inserted images and formatting. |
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
+| TW1023 | A `{partial id}` use is malformed or is not on its own line, such as inside a paragraph, speech or a choice label. | Put `{partial id}` alone on its own line in a scene, with one partial name. |
 
 ## TW2xxx: names and types
 
@@ -58,6 +59,7 @@ page against them.
 | TW2007 | A variable's number or text type cannot be inferred, e.g. a circular assignment chain without a known type. | Declare an initial value under `vars:` in the manifest, or fix the unresolved expression. Types are fixed; discovery never executes assignments. |
 | TW2008 | An item-variable property is addressed through inventory. | Use `var:<id>:<property>` directly instead. |
 | TW2009 | A `{fragment id}` use names no declaration or names a scene instead of a fragment. | Fix the name or declare it with `@fragment`. |
+| TW2017 | A `{partial id}` use names no declaration or names a scene or fragment instead of a partial. | Fix the name or declare it with `@partial`. |
 | TW2010 | Unsafe image path. | Use a relative path inside `images/`, with `/` separators and no parent traversal, absolute path, web address, query string or fragment. |
 | TW2011 | Unsupported image format. | Use PNG (`.png`), JPEG (`.jpg` or `.jpeg`), or WebP (`.webp`). |
 | TW2012 | Image file not found. | Put the file in the story's `images/` folder and match its path's case exactly. |
@@ -115,6 +117,7 @@ Giving a character a value does not declare the stat. See the complete
 | ⚠ TW3012 | A line cannot run because an earlier step always leaves its block. | Move the line before the exit, make the exit conditional, or remove the unreachable line. |
 | TW3014 | A scene ID matches a character ID. | Rename either the scene or the character; these IDs must be distinct. |
 | ⚠ TW3015 | A fragment has no valid reference anywhere in the story. | Insert it with `{fragment id}`, or remove the unused declaration. |
+| ⚠ TW3016 | A partial has no valid use anywhere in the story. | Insert it with `{partial id}` on its own line, or remove the unused declaration. |
 
 Validation does not predict which choice requirements or hub offers will be available during play.
 If play reaches a scene where none is, the reader sees a "The story cannot continue" note and the

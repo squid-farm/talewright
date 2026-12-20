@@ -17,6 +17,8 @@ internal sealed record ParsedScene(SceneDefinition Definition, SourceLocation Lo
     public required int EndLine { get; init; }
     public bool HasExplicitPriority { get; init; }
     public bool DroppedMalformedChoice { get; init; }
+    /// <summary>The steps contain <see cref="PartialUseStep"/> markers that expansion must replace.</summary>
+    public bool HasPartialUse { get; init; }
 }
 
 internal sealed record ParsedFragment(SceneDefinition Definition, SourceLocation Location, SourceRange NameRange);
@@ -182,11 +184,12 @@ internal sealed partial class TaleBinder
                 EndLine = _sceneSyntax.Line + _sceneSyntax.LineCount,
                 HasExplicitPriority = _scene.HasExplicitPriority,
                 DroppedMalformedChoice = _scene.DroppedMalformedChoice,
+                HasPartialUse = _scene.HasPartialUse,
             });
         }
         else if (_fragment is not null)
         {
-            var nameStart = At(_sceneSyntax.HeaderIdColumn);
+            var nameStart = _scene.Location with { Column = _sceneSyntax.HeaderIdColumn + 1 };
             _fragment(new ParsedFragment(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location,
                 new(nameStart, nameStart.Offset(_sceneSyntax.Id.Length))));
         }
@@ -211,6 +214,7 @@ internal sealed partial class TaleBinder
                 TaleLineKind.Choice => "choices",
                 TaleLineKind.Divert => "diverts",
                 TaleLineKind.SkillCheckBlock => "skill checks",
+                TaleLineKind.PartialUse => "partial uses",
                 TaleLineKind.Effects when kind == TaleDeclarationKind.Fragment => "effects",
                 _ => null,
             };
@@ -246,6 +250,13 @@ internal sealed partial class TaleBinder
         {
             FlushParagraph();
             ParseBlockDirective(syntax);
+            return;
+        }
+
+        if (syntax.Kind == TaleLineKind.PartialUse)
+        {
+            FlushParagraph();
+            ParsePartialUse(syntax);
             return;
         }
 
@@ -327,7 +338,7 @@ internal sealed partial class TaleBinder
                     case ProseStep { Block: BlankLineTemplate } blank:
                         if (hasContent) followed.Add(blank.Id);
                         break;
-                    case ProseStep:
+                    case ProseStep or PartialUseStep:
                         hasContent = true;
                         break;
                     case ConditionalStep branch:
@@ -353,7 +364,7 @@ internal sealed partial class TaleBinder
                     case ProseStep { Block: BlankLineTemplate } blank:
                         if (hasContent && followed.Contains(blank.Id)) kept.Add(blank.Id);
                         break;
-                    case ProseStep:
+                    case ProseStep or PartialUseStep:
                         hasContent = true;
                         break;
                     case ConditionalStep branch:
@@ -516,6 +527,41 @@ internal sealed partial class TaleBinder
         var frame = scene.Frames.Pop();
         scene.CurrentSteps.Add(new ConditionalStep(StepId(frame.Location), SpanFrom(frame.Location),
             frame.Condition, frame.Then, frame.Else));
+    }
+
+    // ---- partial uses ----------------------------------------------------------------------------------------------
+
+    private void ParsePartialUse(TaleLineSyntax syntax)
+    {
+        var part = Part(syntax);
+        _symbols.Analysis?.Tokens.Add(new(SceneVocabulary.Partial,
+            AnalysisCollector.Range(At(part.HeadStart), SceneVocabulary.Partial))
+            { Kind = AuthoringTokenKind.Partial });
+        if (syntax.IsInvalid)
+            return;
+
+        var name = Value(syntax);
+        var nameStart = At(part.ValueStart);
+        var nameEnd = nameStart.Offset(name.Length);
+        var id = new SceneId(name);
+        if (!_symbols.Declarations.TryGetValue(id, out var declaration))
+        {
+            _diagnostics.Error(CompilerDiagnosticCodes.InvalidPartialReference,
+                $"Unknown partial '{name}'.", nameStart, nameEnd);
+            return;
+        }
+
+        if (declaration.Kind != TaleDeclarationKind.Partial)
+        {
+            _diagnostics.Error(CompilerDiagnosticCodes.InvalidPartialReference,
+                $"'{name}' is a {SceneVocabulary.KindSpelling(declaration.Kind)}, not a " +
+                $"{SceneVocabulary.Partial}.", nameStart, nameEnd);
+            return;
+        }
+
+        var start = At(syntax.Indent);
+        _scene!.CurrentSteps.Add(new PartialUseStep(StepId(start), SpanFrom(start), id, new(nameStart, nameEnd)));
+        _scene.HasPartialUse = true;
     }
 
     // ---- prose -----------------------------------------------------------------------------------------------------
@@ -1265,6 +1311,7 @@ internal sealed partial class TaleBinder
         public List<SceneStep> Steps { get; } = [];
         public int ChoiceCount { get; set; }
         public bool DroppedMalformedChoice { get; set; }
+        public bool HasPartialUse { get; set; }
         public bool HasBlankLines { get; set; }
         public int ConsecutiveBlankLines { get; set; }
         public Stack<Frame> Frames { get; } = new();

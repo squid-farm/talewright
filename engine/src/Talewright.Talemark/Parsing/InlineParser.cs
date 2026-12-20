@@ -138,7 +138,11 @@ internal static class InlineParser
 
     private sealed record EndIfPiece(SourceLocation Location) : Piece;
 
-    private readonly record struct FragmentUseSyntax(int KeywordStart, int NameStart, int NameLength, bool IsValid);
+    private readonly record struct ReusableUseSyntax(string Keyword, int KeywordStart, int NameStart, int NameLength,
+        bool IsValid)
+    {
+        public bool IsPartial => ReferenceEquals(Keyword, SceneVocabulary.Partial);
+    }
 
     private sealed class Context(
         SourceText source,
@@ -447,9 +451,9 @@ internal static class InlineParser
         var inner = text.AsSpan(innerStart, innerEnd - innerStart);
         var leading = inner.Length - inner.TrimStart().Length;
         var trimmed = inner.Trim();
-        if (TryReadFragmentUse(inner, out var fragmentUse))
+        if (TryReadReusableUse(inner, out var reusableUse))
         {
-            AddFragmentUseClassification(context, innerStart, fragmentUse);
+            AddReusableUseClassification(context, innerStart, reusableUse);
             return;
         }
 
@@ -493,7 +497,7 @@ internal static class InlineParser
     {
         var end = close < 0 ? text.Length : close;
         var inner = text.AsSpan(open + 1, end - open - 1).Trim();
-        if (TryReadFragmentUse(inner, out _))
+        if (TryReadReusableUse(inner, out _))
         {
             token.IsInlinePiece = true;
             return;
@@ -520,9 +524,9 @@ internal static class InlineParser
     private static void ParseUnclosedConstruct(Context context, string text, int open)
     {
         var start = open + 1;
-        if (TryReadFragmentUse(text.AsSpan(start), out var fragmentUse))
+        if (TryReadReusableUse(text.AsSpan(start), out var reusableUse))
         {
-            AddFragmentUseSyntaxTokens(context, start, fragmentUse);
+            AddReusableUseSyntaxTokens(context, start, reusableUse);
             context.Diagnostics.Error(CompilerDiagnosticCodes.UnclosedInlineConstruct,
                 $"Unclosed '{SceneVocabulary.InlineOpen}'. Use " +
                 $"'{TextVocabulary.EscapeMark}{SceneVocabulary.InlineOpen}' for a literal brace.",
@@ -600,8 +604,16 @@ internal static class InlineParser
         var sourceOffset = open + 1;
         var inner = text[sourceOffset..close];
         var location = context.Source.Locate(sourceOffset);
-        if (TryReadFragmentUse(inner, out var fragmentUse))
-            return ParseFragmentUse(context, inner, sourceOffset, open, close, fragmentUse);
+        if (TryReadReusableUse(inner, out var reusableUse))
+        {
+            if (!reusableUse.IsPartial)
+                return ParseFragmentUse(context, inner, sourceOffset, open, close, reusableUse);
+            AddReusableUseSyntaxTokens(context, sourceOffset, reusableUse);
+            context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidPartialUse,
+                $"A {SceneVocabulary.Partial} use must be on its own line.",
+                context.Source.Locate(open), context.Source.Locate(close + 1));
+            return null;
+        }
 
         if (ImageSyntax.IsCall(inner))
         {
@@ -648,9 +660,9 @@ internal static class InlineParser
     }
 
     private static Piece? ParseFragmentUse(Context context, ReadOnlySpan<char> inner, int sourceOffset,
-        int open, int close, FragmentUseSyntax fragmentUse)
+        int open, int close, ReusableUseSyntax fragmentUse)
     {
-        AddFragmentUseSyntaxTokens(context, sourceOffset, fragmentUse);
+        AddReusableUseSyntaxTokens(context, sourceOffset, fragmentUse);
         if (!fragmentUse.IsValid)
         {
             context.Diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentUse,
@@ -688,19 +700,20 @@ internal static class InlineParser
             new(nameLocation, nameEnd)));
     }
 
-    private static bool TryReadFragmentUse(ReadOnlySpan<char> text, out FragmentUseSyntax syntax)
+    private static bool TryReadReusableUse(ReadOnlySpan<char> text, out ReusableUseSyntax syntax)
     {
         var leading = text.Length - text.TrimStart().Length;
         var trimmed = text[leading..].TrimEnd();
-        if (!trimmed.StartsWith(SceneVocabulary.Fragment, StringComparison.Ordinal) ||
-            trimmed.Length > SceneVocabulary.Fragment.Length &&
-            !char.IsWhiteSpace(trimmed[SceneVocabulary.Fragment.Length]))
+        var keyword = SceneVocabulary.StartsWithKeyword(trimmed, SceneVocabulary.Fragment) ? SceneVocabulary.Fragment
+            : SceneVocabulary.StartsWithKeyword(trimmed, SceneVocabulary.Partial) ? SceneVocabulary.Partial
+            : null;
+        if (keyword is null)
         {
             syntax = default;
             return false;
         }
 
-        var index = leading + SceneVocabulary.Fragment.Length;
+        var index = leading + keyword.Length;
         var nameStart = index;
         while (index < text.Length && char.IsWhiteSpace(text[index]))
             index++;
@@ -714,27 +727,27 @@ internal static class InlineParser
         while (index < text.Length && char.IsWhiteSpace(text[index]))
             index++;
         valid &= index == text.Length;
-        syntax = new(leading, nameStart, nameLength, valid);
+        syntax = new(keyword, leading, nameStart, nameLength, valid);
         return true;
     }
 
-    private static void AddFragmentUseClassification(Context context, int sourceOffset,
-        FragmentUseSyntax fragmentUse)
+    private static void AddReusableUseClassification(Context context, int sourceOffset,
+        ReusableUseSyntax fragmentUse)
     {
-        AddClassification(context, sourceOffset + fragmentUse.KeywordStart, SceneVocabulary.Fragment.Length,
+        AddClassification(context, sourceOffset + fragmentUse.KeywordStart, fragmentUse.Keyword.Length,
             TalemarkClassificationKind.Keyword);
         if (fragmentUse.NameLength > 0)
             AddClassification(context, sourceOffset + fragmentUse.NameStart, fragmentUse.NameLength,
                 TalemarkClassificationKind.Identifier);
     }
 
-    private static void AddFragmentUseSyntaxTokens(Context context, int sourceOffset,
-        FragmentUseSyntax fragmentUse)
+    private static void AddReusableUseSyntaxTokens(Context context, int sourceOffset,
+        ReusableUseSyntax fragmentUse)
     {
         var keywordLocation = context.Source.Locate(sourceOffset + fragmentUse.KeywordStart);
-        context.Symbols?.Analysis?.Tokens.Add(new(SceneVocabulary.Fragment,
-            new(keywordLocation, keywordLocation.Offset(SceneVocabulary.Fragment.Length)))
-            { Kind = AuthoringTokenKind.Fragment });
+        context.Symbols?.Analysis?.Tokens.Add(new(fragmentUse.Keyword,
+            new(keywordLocation, keywordLocation.Offset(fragmentUse.Keyword.Length)))
+            { Kind = fragmentUse.IsPartial ? AuthoringTokenKind.Partial : AuthoringTokenKind.Fragment });
     }
 
     private static Piece? ParseFragment(string inner, SourceLocation location, Context context, int sourceOffset)

@@ -82,6 +82,8 @@ internal static partial class TaleSyntaxParser
                     return Metadata(line, content);
                 case TaleLineKind.BlockIf or TaleLineKind.BlockElse or TaleLineKind.BlockEndIf:
                     return Block(line, content);
+                case TaleLineKind.PartialUse:
+                    return PartialUse(line, content);
                 case TaleLineKind.Speech:
                     return Speech(line, content);
                 case TaleLineKind.Effects:

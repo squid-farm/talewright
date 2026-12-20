@@ -79,6 +79,16 @@ test('fallback highlights named fragment uses, including incomplete uses', () =>
     token.scopes.includes('keyword.control.fragment.tale')));
 });
 
+test('fallback highlights named partial uses, including incomplete uses', () => {
+  for (const line of ['{partial the-beach.partials.hermit-crab}', '{partial the-beach.partials.hermit-crab']) {
+    hasScope(line, 'partial', 'keyword.control.partial.tale');
+    hasScope(line, 'the-beach.partials.hermit-crab', 'entity.name.section.target.tale');
+  }
+  const escaped = String.raw`\{partial hermit-crab\}`;
+  assert.ok(!tokens(escaped).tokens.some(token =>
+    token.scopes.includes('keyword.control.partial.tale')));
+});
+
 test('fallback highlights skill-check expressions and their modifier', () => {
   const line = '{if skill-check perception dc 12, hidden}You notice it.{/if}';
   hasScope(line, 'skill-check', 'keyword.control.skill-check.tale');

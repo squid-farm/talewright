@@ -156,6 +156,11 @@ public static class SceneVocabulary
         _ => ManifestVocabulary.SymbolScene,
     };
 
+    /// <summary>Whether trimmed construct text is the keyword alone or the keyword followed by whitespace.</summary>
+    internal static bool StartsWithKeyword(ReadOnlySpan<char> text, string keyword) =>
+        text.StartsWith(keyword, StringComparison.Ordinal) &&
+        (text.Length == keyword.Length || char.IsWhiteSpace(text[keyword.Length]));
+
     internal static string Spelling(SceneMetadataKey key) => key switch
     {
         SceneMetadataKey.Title => Title,

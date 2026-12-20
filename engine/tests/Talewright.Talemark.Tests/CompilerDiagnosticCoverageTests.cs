@@ -113,6 +113,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW1021", Story("=== start\n-> END\n=== loop\n@fragment\n{fragment loop}"),
             new(MainFile, 5, 11), Story("=== start\n-> END\n=== loop\n@fragment\nBody.")),
         Error("TW1022", FragmentChain(65), new(MainFile, 195, 11), FragmentChain(64)),
+        Error("TW1023", Story("=== start\nBefore {partial shared} after.\n-> END\n=== shared\n@partial\nShared."),
+            new(MainFile, 2, 8), Story("=== start\nBefore\n{partial shared}\n-> END\n=== shared\n@partial\nShared.")),
         Error("TW1008", Scene("-> bad..id")),
         Error("TW1009", Scene("success: -> END\n-> END"), new(MainFile, 2, 1), ValidCheck),
         Error("TW1010", Scene("* ->")),
@@ -136,6 +138,9 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW2009", Story("=== start\n{fragment ordinary}\n-> END\n=== ordinary\n-> END"),
             new(MainFile, 2, 11),
             Story("=== start\n{fragment ordinary}\n-> END\n=== ordinary\n@fragment\nBody.")),
+        Error("TW2017", Story("=== start\n{partial ordinary}\n-> END\n=== ordinary\n-> END"),
+            new(MainFile, 2, 10),
+            Story("=== start\n{partial ordinary}\n-> END\n=== ordinary\n@partial\nBody.")),
         Error("TW2010", Scene("{image(\"../map.png\", \"Map\")}\n-> END")),
         Error("TW2011", Scene("{image(\"map.bmp\", \"Map\")}\n-> END", imagePaths: ["images/map.bmp"])),
         Error("TW2012", Scene("{image(\"missing.png\", \"Map\")}\n-> END")),
@@ -163,6 +168,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Warning("TW3009", Story("=== start\n-> END\n=== orphan\n-> END")),
         new("TW3015", Story("=== start\n-> END\n=== spare\n@fragment\nUnused."),
             DiagnosticSeverity.Warning, Valid: Story("=== start\n{fragment used}\n-> END\n=== used\n@fragment\nUsed.")),
+        new("TW3016", Story("=== start\n-> END\n=== spare\n@partial\nUnused."),
+            DiagnosticSeverity.Warning, Valid: Story("=== start\n{partial used}\n-> END\n=== used\n@partial\nUsed.")),
         Error("TW3010", Story("=== start\n-> END\n=== start\n-> END")),
         Error("TW3011", Scene("* [Leave] -> END\nProse.")),
         Warning("TW3012", Scene("-> END\nAfter.")),
@@ -235,6 +242,8 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("TW1021")]
     [InlineData("TW1022")]
     [InlineData("TW2009")]
+    [InlineData("TW1023")]
+    [InlineData("TW2017")]
     [InlineData("TW3001")]
     [InlineData("TW3014")]
     public void Previously_uncovered_codes_have_a_location_and_a_valid_counterpart(string code)

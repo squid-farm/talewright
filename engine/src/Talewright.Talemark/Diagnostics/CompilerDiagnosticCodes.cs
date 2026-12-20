@@ -25,6 +25,7 @@ public static class CompilerDiagnosticCodes
     public const string InvalidFragmentUse = "TW1020";
     public const string FragmentCycle = "TW1021";
     public const string FragmentDepthExceeded = "TW1022";
+    public const string InvalidPartialUse = "TW1023";
 
     public const string UnknownNameOrProperty = "TW2001";
     public const string UnknownScene = "TW2002";
@@ -42,6 +43,7 @@ public static class CompilerDiagnosticCodes
     public const string MissingImageAlt = "TW2014";
     public const string DecorativeImageHasAlt = "TW2015";
     public const string MissingAccessibleChoiceLabel = "TW2016";
+    public const string InvalidPartialReference = "TW2017";
 
     public const string TextOutsideSceneOrNoFiles = "TW3001";
     public const string DeadEndScene = "TW3002";
@@ -55,6 +57,7 @@ public static class CompilerDiagnosticCodes
     public const string UnreachableStep = "TW3012";
     public const string SceneCharacterIdCollision = "TW3014";
     public const string UnusedFragment = "TW3015";
+    public const string UnusedPartial = "TW3016";
 
     public const string InvalidYaml = "TW4001";
     public const string MissingRequiredConfiguration = "TW4002";
