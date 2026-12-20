@@ -176,6 +176,7 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.Else, SceneVocabulary.Else, $"Alternative text for the preceding {inlineOpen}{SceneVocabulary.If} condition{inlineClose}.", ExpressionToken: true),
             new(AuthoringTokenKind.EndIf, SceneVocabulary.EndIf, "Closes the current conditional text block."),
             new(AuthoringTokenKind.Visited, ExpressionVocabulary.Visited, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.Visited} scene: true when the player has visited the scene.", ExpressionToken: true),
+            new(AuthoringTokenKind.FirstVisit, ExpressionVocabulary.FirstVisit, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.FirstVisit} scene: true during the player's first visit to the scene; the same as scene{ExpressionVocabulary.Separator}{ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Visits} {ExpressionVocabulary.EqualTo} 1."),
             new(AuthoringTokenKind.SceneContext, ExpressionVocabulary.Scene, $"{ExpressionVocabulary.ScenePrefix}{ExpressionVocabulary.Player}:{ExpressionVocabulary.Visits}: the current scene's visit count.", ExpressionToken: true),
             new(AuthoringTokenKind.Visits, ExpressionVocabulary.Visits, $"{ExpressionVocabulary.Visits}: number of times the player has entered a scene.", ExpressionToken: true),
             new(AuthoringTokenKind.Flag, ExpressionVocabulary.Flag, $"{flag}: a declared boolean story flag.", ExpressionToken: true),

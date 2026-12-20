@@ -28,6 +28,7 @@ internal static class ExpressionVocabulary
     internal const string True = "true";
     internal const string False = "false";
     internal const string Visited = "visited";
+    internal const string FirstVisit = "first-visit";
     internal const string Scene = "scene";
     internal const string Player = "player";
     internal const string Visits = "visits";

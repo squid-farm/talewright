@@ -289,12 +289,13 @@ internal static class ExpressionCompletion
                 }
             }
             else if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Substitution &&
-                     before is [.., { Kind: TokenKind.Identifier } visitedSubject, { Text: ExpressionVocabulary.Visited }] &&
+                     before is [.., { Kind: TokenKind.Identifier } visitedSubject,
+                         { Text: ExpressionVocabulary.Visited or ExpressionVocabulary.FirstVisit }] &&
                      visitedSubject.Is(Player))
                 kinds = [AuthoringSymbolKind.Scene];
             else if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Substitution &&
                      before is [.., { Kind: TokenKind.Identifier } playerSubject] && playerSubject.Is(Player))
-                keywords = [ExpressionVocabulary.Visited];
+                keywords = [ExpressionVocabulary.Visited, ExpressionVocabulary.FirstVisit];
             else if (before is [.., { Text: Has }])
                 kinds = kind is ExpressionContextKind.Condition or ExpressionContextKind.Effects ? [AuthoringSymbolKind.Item] : [];
             else if (before is [.., { Text: Has }, { Kind: TokenKind.Identifier }] ||

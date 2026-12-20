@@ -298,6 +298,33 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void First_visit_is_a_keyword_only_in_its_predicate_position()
+    {
+        const string tale = """
+            === start
+            @requires not player first-visit camp or flag:first-visit
+            {if (player first-visit camp) and player visited first-visit}New.{/if}
+            * [Go] (requires player first-visit first-visit) -> first-visit
+            ~ give player first-visit
+            """;
+
+        var classifications = TalemarkClassifier.Classify("main.tale", tale);
+
+        TalemarkClassificationKind KindAt(int line, int column) =>
+            Assert.Single(classifications, classification =>
+                classification.Range.Start.Line == line && classification.Range.Start.Column == column &&
+                TextOf(tale, classification) == "first-visit").Kind;
+
+        Assert.Equal(TalemarkClassificationKind.Keyword, KindAt(2, 22));
+        Assert.Equal(TalemarkClassificationKind.Identifier, KindAt(2, 47));
+        Assert.Equal(TalemarkClassificationKind.Keyword, KindAt(3, 13));
+        Assert.Equal(TalemarkClassificationKind.Identifier, KindAt(3, 50));
+        Assert.Equal(TalemarkClassificationKind.Keyword, KindAt(4, 25));
+        Assert.Equal(TalemarkClassificationKind.Identifier, KindAt(4, 37));
+        Assert.Equal(TalemarkClassificationKind.Identifier, KindAt(5, 15));
+    }
+
+    [Fact]
     public void Version_two_decimal_classifications_preserve_authored_ranges()
     {
         const string tale = "=== start\n@requires .25 == 0.25 and player:hp - 3 > 0\n";

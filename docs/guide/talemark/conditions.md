@@ -51,6 +51,7 @@ finding the letter again on later visits; use a separate discovery flag if reque
 | Holds an item | `player has key` |
 | Has at least two items | `player has coin 2` |
 | Entered a scene / visit count | `player visited hall` / `hall:player:visits > 1` |
+| First visit to a scene | `player first-visit hall` (same as `hall:player:visits == 1`) |
 | Owning scene visit count | `scene:player:visits == 1` |
 | Text / number variable | `var:weather == "rain"` / `var:clues >= 3` |
 | Stat / faction | `player:hp > 0` / `faction:guild:tier >= friendly` |

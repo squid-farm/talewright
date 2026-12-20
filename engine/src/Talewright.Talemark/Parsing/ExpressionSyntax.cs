@@ -28,8 +28,9 @@ internal sealed record NameExpressionNode(ExpressionSpan Name, ExpressionSpan Sp
 
 internal sealed record NamedPredicateExpressionNode(ExpressionSpan Name, ExpressionSpan Span) : ExpressionNode(Span);
 
+/// <summary><c>player visited scene</c>, or <c>player first-visit scene</c> when <paramref name="FirstVisit"/> is set.</summary>
 internal sealed record PlayerVisitedExpressionNode(ExpressionSpan Character, ExpressionSpan Scene,
-    ExpressionSpan Span) : ExpressionNode(Span);
+    ExpressionSpan Span, bool FirstVisit = false) : ExpressionNode(Span);
 
 internal sealed record ParenthesizedExpressionNode(ExpressionNode Inner, ExpressionSpan Span) : ExpressionNode(Span);
 
