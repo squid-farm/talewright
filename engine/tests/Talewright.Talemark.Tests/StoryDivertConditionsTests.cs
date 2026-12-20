@@ -220,6 +220,34 @@ public sealed class StoryDivertConditionsTests
             Assert.Single(destinationOffers[0].Condition.Reads, read => read.IsOpaque).Kind);
     }
 
+    [Theory]
+    [InlineData(
+        "\"{var:first} {var:second}\" == \"1 2\"",
+        new[] { "var:first", "var:second" })]
+    [InlineData(
+        "\"{var:first} {var:second#one-many(\"{var:third} {var:fourth}\", \"{var:fifth#one-many(\"{var:sixth}\", \"{var:seventh}\")} {var:first}\")} {var:eighth}\" == \"{var:ninth} {var:second}\"",
+        new[] { "var:first", "var:second", "var:third", "var:fourth", "var:fifth", "var:sixth", "var:seventh", "var:eighth", "var:ninth" })]
+    public void Interpolated_condition_reads_are_distinct_and_in_source_order(string requirement, string[] expected)
+    {
+        const string manifest = """
+            game: { id: conditions, title: Conditions, start: start, talemark: 2 }
+            characters: { player: { first-name: Ada } }
+            vars: { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 }
+            """;
+        var story = Compile($$"""
+            === start
+            @hub offer
+            * -> END
+            === destination
+            @tags offer
+            @requires {{requirement}}
+            -> END
+            """, manifest).Story!;
+
+        var condition = Assert.Single(StoryDiverts.From(story).HubOffers).Condition;
+        Assert.Equal(expected, condition.Reads.Select(read => read.Reference));
+    }
+
     [Fact]
     public void Every_expression_read_kind_is_reported_once_in_first_occurrence_order()
     {
