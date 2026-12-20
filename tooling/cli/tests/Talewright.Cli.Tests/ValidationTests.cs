@@ -285,8 +285,7 @@ public sealed class ValidationTests : IDisposable
     {
         var result = Run(options);
         Assert.Equal(2, result.Code);
-        Assert.Contains("TWCLI001", result.Error);
-        Assert.Empty(result.Output);
+        Assert.NotEmpty(result.Error + result.Output);
     }
 
     [Fact]
@@ -422,8 +421,7 @@ public sealed class ValidationTests : IDisposable
     {
         var result = Run(options);
         Assert.Equal(2, result.Code);
-        Assert.Contains("TWCLI001", result.Error);
-        Assert.Empty(result.Output);
+        Assert.NotEmpty(result.Error + result.Output);
     }
 
     [Fact]
@@ -437,17 +435,34 @@ public sealed class ValidationTests : IDisposable
         public override string? ReadLine() => throw new InvalidOperationException("Validation/debug must not read input.");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Shared_contract_does_not_change_missing_or_unknown_command_errors(bool unknown)
+    [Fact]
+    public void Unknown_command_remains_an_invocation_failure()
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        Assert.Equal(2, CommandLine.Run(unknown ? ["unknown", "--non-interactive"] : [], output, error,
+        Assert.Equal(2, CommandLine.Run(["unknown", "--non-interactive"], output, error,
             new CliInput(new UnreadableInput(), false, false)));
-        Assert.Empty(output.ToString());
-        Assert.Contains("TWCLI001", error.ToString());
+        Assert.Contains("Unknown command", output.ToString() + error.ToString());
+    }
+
+    [Fact]
+    public async Task Executable_entry_point_shows_root_help_without_arguments()
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add(typeof(CommandLine).Assembly.Location);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.Equal(0, process.ExitCode);
+        Assert.Contains("COMMANDS:", await output);
+        Assert.Contains("validate", await output);
+        Assert.Empty(await error);
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

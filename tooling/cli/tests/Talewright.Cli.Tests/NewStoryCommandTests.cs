@@ -151,7 +151,7 @@ public sealed class NewStoryCommandTests : IDisposable
     public void Invalid_explicit_ids_fail_without_creating_the_folder(string id)
     {
         var story = Path.Combine(_root, $"story-{Guid.NewGuid():N}");
-        var result = Invoke(["new", story, "--id", id]);
+        var result = Invoke(["new", story, $"--id={id}"]);
 
         Assert.Equal(2, result.Code);
         Assert.Contains("TWCLI001", result.Error);

@@ -11,12 +11,15 @@ namespace Talewright.Cli;
 public sealed class NewStorySettings : CliSettings
 {
     [CommandArgument(0, "[folder]")]
+    [System.ComponentModel.Description("Story folder to create. Defaults to the current directory.")]
     public string Folder { get; set; } = ".";
 
     [CommandOption("--title <TITLE>")]
+    [System.ComponentModel.Description("Story title; defaults to a title-cased version of the folder name.")]
     public string? Title { get; set; }
 
     [CommandOption("--id <ID>")]
+    [System.ComponentModel.Description("Story ID in lowercase kebab-case; defaults to one derived from the folder name.")]
     public string? Id { get; set; }
 }
 

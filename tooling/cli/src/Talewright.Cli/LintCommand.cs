@@ -9,16 +9,20 @@ namespace Talewright.Cli;
 public sealed class LintSettings : CliSettings
 {
     [CommandArgument(0, "<story-root>")]
+    [System.ComponentModel.Description("Story folder containing story.talewright.yaml.")]
     public string Root { get; set; } = "";
 
     [CommandOption("--format <FORMAT>")]
     [System.ComponentModel.DefaultValue("human")]
+    [System.ComponentModel.Description("Output human-readable diagnostics or JSON. Default: human.")]
     public string Format { get; set; } = "human";
 
     [CommandOption("--warnings-as-errors")]
+    [System.ComponentModel.Description("Fail when any compiler or lint warning is reported; warnings pass by default.")]
     public bool WarningsAsErrors { get; set; }
 
     [CommandOption("--rule <ID=SEVERITY>")]
+    [System.ComponentModel.Description("Override a lint rule severity; repeat as needed. Defaults come from lint config (naming rules are off unless enabled).")]
     public string[] RuleOverrides { get; set; } = [];
 }
 
