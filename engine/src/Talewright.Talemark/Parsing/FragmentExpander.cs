@@ -1,0 +1,547 @@
+using Talewright.Core.Identity;
+using Talewright.Narrative.Templates;
+using Talewright.Rules.Expressions;
+using Talewright.Talemark.Analysis;
+using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Model;
+
+namespace Talewright.Talemark.Parsing;
+
+internal static class FragmentExpander
+{
+    private const int MaximumDepth = 64;
+
+    internal static List<ParsedScene> Expand(List<ParsedScene> scenes,
+        IReadOnlyList<ParsedFragment> fragments, DiagnosticBag diagnostics, CancellationToken cancellationToken,
+        bool validateWholeStory)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (fragments.Count == 0)
+            return scenes;
+
+        var byId = new Dictionary<SceneId, ParsedFragment>();
+        foreach (var fragment in fragments)
+            byId.TryAdd(fragment.Definition.Id, fragment);
+
+        var reportedGraphErrors = new HashSet<(string Code, SourceLocation Location)>();
+        if (validateWholeStory)
+        {
+            foreach (var fragment in byId.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ValidateGraph(fragment, 1, [fragment.Definition.Id]);
+            }
+        }
+
+        var used = new HashSet<SceneId>();
+        var expanded = new List<ParsedScene>(scenes.Count);
+        foreach (var scene in scenes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var definition = ExpandScene(scene.Definition, scene.Definition.Id, [], 0);
+            expanded.Add(scene with { Definition = definition });
+        }
+
+        if (validateWholeStory)
+        {
+            foreach (var fragment in byId.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (var use in EnumerateUses(fragment.Definition))
+                    used.Add(use.Fragment);
+            }
+            foreach (var scene in scenes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (var use in EnumerateUses(scene.Definition))
+                    used.Add(use.Fragment);
+            }
+            foreach (var fragment in byId.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!used.Contains(fragment.Definition.Id))
+                    diagnostics.Warning(CompilerDiagnosticCodes.UnusedFragment,
+                        $"Fragment '{fragment.Definition.Id}' is never used.", fragment.NameRange.Start);
+            }
+        }
+
+        return expanded;
+
+        void ValidateGraph(ParsedFragment fragment, int depth, List<SceneId> path)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var use in EnumerateUses(fragment.Definition))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!byId.TryGetValue(use.Fragment, out var target))
+                    continue;
+
+                if (path.Contains(use.Fragment))
+                {
+                    ReportGraphError(CompilerDiagnosticCodes.FragmentCycle,
+                        $"Fragment reference '{use.Fragment}' creates a cycle.", use.NameRange);
+                    continue;
+                }
+
+                if (depth + 1 > MaximumDepth)
+                {
+                    ReportGraphError(CompilerDiagnosticCodes.FragmentDepthExceeded,
+                        $"Fragment nesting exceeds the maximum depth of {MaximumDepth}.", use.NameRange);
+                    continue;
+                }
+
+                path.Add(use.Fragment);
+                ValidateGraph(target, depth + 1, path);
+                path.RemoveAt(path.Count - 1);
+            }
+        }
+
+        void ReportGraphError(string code, string message, SourceRange range)
+        {
+            if (reportedGraphErrors.Add((code, range.Start)))
+                diagnostics.Error(code, message, range.Start, range.End);
+        }
+
+        SceneDefinition ExpandScene(SceneDefinition scene, SceneId owner, List<SceneId> path, int depth)
+        {
+            var choiceLabel = ExpandInlines(scene.ChoiceLabel, owner, path, depth, allowImages: true,
+                allowFormattedOutput: true);
+            var shown = scene.Shown is null ? null : scene.Shown with
+            {
+                Text = ExpandInlines(scene.Shown.Text, owner, path, depth, allowImages: true,
+                    allowFormattedOutput: true),
+            };
+            return new SceneDefinition
+            {
+                Id = scene.Id,
+                TalemarkVersion = scene.TalemarkVersion,
+                Title = scene.Title,
+                ChoiceLabel = choiceLabel,
+                ContinuesPrevious = scene.ContinuesPrevious,
+                ClearsPrevious = scene.ClearsPrevious,
+                Requires = scene.Requires is null ? null : RewriteExpression(scene.Requires, owner),
+                Shown = shown,
+                Tags = scene.Tags,
+                Priority = scene.Priority,
+                Once = scene.Once,
+                Hub = scene.Hub,
+                HubLimit = scene.HubLimit,
+                Steps = ExpandSteps(scene.Steps, owner, path, depth),
+                ReplayIdentityCache = scene.ReplayIdentityCache,
+            };
+        }
+
+        IReadOnlyList<SceneStep> ExpandSteps(IReadOnlyList<SceneStep> steps, SceneId owner,
+            List<SceneId> path, int depth)
+        {
+            var result = new SceneStep[steps.Count];
+            for (var index = 0; index < steps.Count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                result[index] = steps[index] switch
+                {
+                    ProseStep prose => prose with { Block = ExpandBlock(prose.Block, owner, path, depth) },
+                    ConditionalStep conditional => conditional with
+                    {
+                        Condition = RewriteExpression(conditional.Condition, owner),
+                        Then = ExpandSteps(conditional.Then, owner, path, depth),
+                        Else = ExpandSteps(conditional.Else, owner, path, depth),
+                    },
+                    ChoiceStep choiceStep => ExpandChoiceStep(choiceStep, owner, path, depth),
+                    _ => steps[index],
+                };
+            }
+
+            return Array.AsReadOnly(result);
+        }
+
+        ChoiceStep ExpandChoiceStep(ChoiceStep step, SceneId owner, List<SceneId> path, int depth)
+        {
+            var choice = step.Choice;
+            var label = ExpandInlines(choice.Label, owner, path, depth, allowImages: true,
+                allowFormattedOutput: true);
+            if (validateWholeStory && label is not null && ContainsDecorativeMedia(label) &&
+                IsCertainlyNameless(label) && FindFragmentUse(choice.Label) is { } fragmentUse)
+            {
+                diagnostics.Error(CompilerDiagnosticCodes.MissingAccessibleChoiceLabel,
+                    "A choice label with only decorative images has no accessible name. Add label text or use a descriptive image.",
+                    fragmentUse.Range.Start);
+            }
+
+            var shown = choice.Shown is null ? null : choice.Shown with
+            {
+                Text = ExpandInlines(choice.Shown.Text, owner, path, depth, allowImages: true,
+                    allowFormattedOutput: true),
+            };
+            return step with
+            {
+                Choice = new ChoiceDefinition
+                {
+                    Key = choice.Key,
+                    Label = label,
+                    Requires = choice.Requires is null ? null : RewriteExpression(choice.Requires, owner),
+                    Shown = shown,
+                    Effects = choice.Effects,
+                    Check = choice.Check,
+                    Divert = choice.Divert,
+                },
+            };
+        }
+
+        TemplateBlock ExpandBlock(TemplateBlock block, SceneId owner, List<SceneId> path, int depth) =>
+            block switch
+            {
+                ParagraphTemplate paragraph => paragraph with
+                {
+                    Inlines = ExpandInlines(paragraph.Inlines, owner, path, depth, true, true)!,
+                },
+                SpeechTemplate speech => speech with
+                {
+                    Paragraphs = speech.Paragraphs.Select(paragraph =>
+                        ExpandInlines(paragraph, owner, path, depth, true, true)!).ToArray(),
+                },
+                ConditionalBlockTemplate conditional => conditional with
+                {
+                    Condition = RewriteExpression(conditional.Condition, owner),
+                    Then = conditional.Then.Select(child => ExpandBlock(child, owner, path, depth)).ToArray(),
+                    Else = conditional.Else.Select(child => ExpandBlock(child, owner, path, depth)).ToArray(),
+                },
+                _ => block,
+            };
+
+        IReadOnlyList<TemplateInline>? ExpandInlines(IReadOnlyList<TemplateInline>? inlines, SceneId owner,
+            List<SceneId> path, int depth, bool allowImages, bool allowFormattedOutput)
+        {
+            if (inlines is null)
+                return null;
+            var result = new List<TemplateInline>(inlines.Count);
+            foreach (var inline in inlines)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                switch (inline)
+                {
+                    case FragmentUseTemplate use:
+                        result.AddRange(ExpandUse(use, owner, path, depth, allowImages, allowFormattedOutput));
+                        break;
+                    case StyledTemplate styled:
+                        result.Add(styled with
+                        {
+                            Children = ExpandInlines(styled.Children, owner, path, depth, allowImages,
+                                allowFormattedOutput)!,
+                        });
+                        break;
+                    case ConditionalInlineTemplate conditional:
+                        result.Add(conditional with
+                        {
+                            Condition = RewriteExpression(conditional.Condition, owner),
+                            Then = ExpandInlines(conditional.Then, owner, path, depth, allowImages,
+                                allowFormattedOutput)!,
+                            Else = ExpandInlines(conditional.Else, owner, path, depth, allowImages,
+                                allowFormattedOutput)!,
+                        });
+                        break;
+                    case MediaTemplate media:
+                        result.Add(media with
+                        {
+                            AltTemplate = ExpandInlines(media.AltTemplate, owner, path, depth,
+                                allowImages: false, allowFormattedOutput: false),
+                        });
+                        break;
+                    case SubstitutionTemplate substitution:
+                        result.Add(substitution with
+                        {
+                            Value = RewriteExpression(substitution.Value, owner),
+                            Modifiers = RewriteModifiers(substitution.Modifiers, owner),
+                        });
+                        break;
+                    default:
+                        result.Add(inline);
+                        break;
+                }
+            }
+
+            return Array.AsReadOnly(result.ToArray());
+        }
+
+        IReadOnlyList<TemplateInline> ExpandUse(FragmentUseTemplate use, SceneId owner, List<SceneId> path,
+            int depth, bool allowImages, bool allowFormattedOutput)
+        {
+            if (!byId.TryGetValue(use.Fragment, out var fragment))
+                return [];
+
+            if (path.Contains(use.Fragment))
+            {
+                if (validateWholeStory)
+                    ReportGraphError(CompilerDiagnosticCodes.FragmentCycle,
+                        $"Fragment reference '{use.Fragment}' creates a cycle.", use.NameRange);
+                return [];
+            }
+            if (depth + 1 > MaximumDepth)
+            {
+                if (validateWholeStory)
+                    ReportGraphError(CompilerDiagnosticCodes.FragmentDepthExceeded,
+                        $"Fragment nesting exceeds the maximum depth of {MaximumDepth}.", use.NameRange);
+                return [];
+            }
+
+            var body = FragmentBody(fragment);
+            if (body is null || HasIncompatibleOutput(body, allowImages, allowFormattedOutput))
+            {
+                if (validateWholeStory)
+                    diagnostics.Error(CompilerDiagnosticCodes.InvalidFragmentUse,
+                        $"Fragment '{use.Fragment}' must be empty or a single paragraph here.",
+                        use.Range.Start, use.Range.End);
+                return [];
+            }
+
+            path.Add(use.Fragment);
+            var expandedBody = ExpandInlines(body, owner, path, depth + 1, allowImages, allowFormattedOutput)!;
+            path.RemoveAt(path.Count - 1);
+            return expandedBody;
+        }
+    }
+
+    private static IReadOnlyList<TemplateInline>? FragmentBody(ParsedFragment fragment)
+    {
+        var blocks = fragment.Definition.Steps
+            .OfType<ProseStep>()
+            .Where(step => step.Block is not BlankLineTemplate)
+            .ToArray();
+        if (blocks.Length == 0 && fragment.Definition.Steps.All(step =>
+                step is ProseStep { Block: BlankLineTemplate }))
+            return [];
+        return fragment.Definition.Steps.Count == 1 &&
+               fragment.Definition.Steps[0] is ProseStep { Block: ParagraphTemplate paragraph }
+            ? paragraph.Inlines
+            : null;
+    }
+
+    private static bool HasIncompatibleOutput(IReadOnlyList<TemplateInline> inlines, bool allowImages,
+        bool allowFormattedOutput)
+    {
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case MediaTemplate when !allowImages:
+                    return true;
+                case StyledTemplate styled:
+                    if (!allowFormattedOutput && styled.Style != TextStyle.None ||
+                        HasIncompatibleOutput(styled.Children, allowImages, allowFormattedOutput))
+                        return true;
+                    break;
+                case SubstitutionTemplate substitution:
+                    if (!allowFormattedOutput && substitution.Modifiers.Any(modifier =>
+                            modifier.OutputKind == TextModifierValueKind.FormattedText))
+                        return true;
+                    break;
+                case ConditionalInlineTemplate conditional:
+                    if (HasIncompatibleOutput(conditional.Then, allowImages, allowFormattedOutput) ||
+                        HasIncompatibleOutput(conditional.Else, allowImages, allowFormattedOutput))
+                        return true;
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    private static FragmentUseTemplate? FindFragmentUse(IReadOnlyList<TemplateInline>? inlines)
+    {
+        if (inlines is null)
+            return null;
+
+        foreach (var inline in inlines)
+        {
+            var use = inline switch
+            {
+                FragmentUseTemplate fragmentUse => fragmentUse,
+                StyledTemplate styled => FindFragmentUse(styled.Children),
+                ConditionalInlineTemplate conditional =>
+                    FindFragmentUse(conditional.Then) ?? FindFragmentUse(conditional.Else),
+                MediaTemplate media => FindFragmentUse(media.AltTemplate),
+                _ => null,
+            };
+            if (use is not null)
+                return use;
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<FragmentUseTemplate> EnumerateUses(SceneDefinition scene)
+    {
+        foreach (var use in EnumerateUses(scene.ChoiceLabel))
+            yield return use;
+        if (scene.Shown?.Text is { } shown)
+            foreach (var use in EnumerateUses(shown))
+                yield return use;
+        foreach (var step in SceneSteps.Walk(scene.Steps))
+        {
+            switch (step)
+            {
+                case ProseStep prose:
+                    foreach (var use in EnumerateUses(prose.Block))
+                        yield return use;
+                    break;
+                case ChoiceStep choice:
+                    foreach (var use in EnumerateUses(choice.Choice.Label))
+                        yield return use;
+                    if (choice.Choice.Shown?.Text is { } choiceShown)
+                        foreach (var use in EnumerateUses(choiceShown))
+                            yield return use;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<FragmentUseTemplate> EnumerateUses(TemplateBlock block)
+    {
+        switch (block)
+        {
+            case ParagraphTemplate paragraph:
+                foreach (var use in EnumerateUses(paragraph.Inlines))
+                    yield return use;
+                break;
+            case SpeechTemplate speech:
+                foreach (var paragraph in speech.Paragraphs)
+                    foreach (var use in EnumerateUses(paragraph))
+                        yield return use;
+                break;
+            case ConditionalBlockTemplate conditional:
+                foreach (var child in conditional.Then.Concat(conditional.Else))
+                    foreach (var use in EnumerateUses(child))
+                        yield return use;
+                break;
+        }
+    }
+
+    private static IEnumerable<FragmentUseTemplate> EnumerateUses(IReadOnlyList<TemplateInline>? inlines)
+    {
+        if (inlines is null)
+            yield break;
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case FragmentUseTemplate use:
+                    yield return use;
+                    break;
+                case StyledTemplate styled:
+                    foreach (var use in EnumerateUses(styled.Children))
+                        yield return use;
+                    break;
+                case ConditionalInlineTemplate conditional:
+                    foreach (var use in EnumerateUses(conditional.Then.Concat(conditional.Else).ToArray()))
+                        yield return use;
+                    break;
+                case MediaTemplate { AltTemplate: { } alt }:
+                    foreach (var use in EnumerateUses(alt))
+                        yield return use;
+                    break;
+            }
+        }
+    }
+
+    private static bool ContainsDecorativeMedia(IReadOnlyList<TemplateInline> inlines) =>
+        inlines.Any(inline => inline switch
+        {
+            MediaTemplate { Accessibility: MediaAccessibility.Decorative } => true,
+            StyledTemplate styled => ContainsDecorativeMedia(styled.Children),
+            ConditionalInlineTemplate conditional =>
+                ContainsDecorativeMedia(conditional.Then) || ContainsDecorativeMedia(conditional.Else),
+            _ => false,
+        });
+
+    private static bool IsCertainlyNameless(IReadOnlyList<TemplateInline> inlines) =>
+        inlines.All(inline => inline switch
+        {
+            TextTemplate text => string.IsNullOrWhiteSpace(text.Text),
+            LineBreakTemplate => true,
+            MediaTemplate media => media.Accessibility == MediaAccessibility.Decorative,
+            StyledTemplate styled => IsCertainlyNameless(styled.Children),
+            ConditionalInlineTemplate conditional =>
+                IsCertainlyNameless(conditional.Then) && IsCertainlyNameless(conditional.Else),
+            _ => false,
+        });
+
+    private static IReadOnlyList<ITextModifier> RewriteModifiers(IReadOnlyList<ITextModifier> modifiers,
+        SceneId owner) =>
+        modifiers.Select(modifier => modifier is OneManyTextModifier
+            {
+                SingularTemplate: { } singular,
+                PluralTemplate: { } plural,
+            } oneMany
+                ? oneMany with
+                {
+                    SingularTemplate = RewriteExpressions(singular, owner),
+                    PluralTemplate = RewriteExpressions(plural, owner),
+                }
+                : modifier).ToArray();
+
+    private static IReadOnlyList<TemplateInline> RewriteExpressions(IReadOnlyList<TemplateInline> inlines,
+        SceneId owner) =>
+        inlines.Select(inline => inline switch
+        {
+            SubstitutionTemplate substitution => substitution with
+            {
+                Value = RewriteExpression(substitution.Value, owner),
+                Modifiers = RewriteModifiers(substitution.Modifiers, owner),
+            },
+            StyledTemplate styled => styled with { Children = RewriteExpressions(styled.Children, owner) },
+            ConditionalInlineTemplate conditional => conditional with
+            {
+                Condition = RewriteExpression(conditional.Condition, owner),
+                Then = RewriteExpressions(conditional.Then, owner),
+                Else = RewriteExpressions(conditional.Else, owner),
+            },
+            _ => inline,
+        }).ToArray();
+
+    private static Expr RewriteExpression(Expr expression, SceneId owner) => expression switch
+    {
+        SceneVisitCountRef { IsSceneAlias: true } visits => visits with { Scene = owner },
+        InterpolatedTextExpr text => text with { Template = RewriteExpressionTemplate(text.Template, owner) },
+        HasItem hasItem => hasItem with
+        {
+            Item = RewriteItemOperand(hasItem.Item, owner),
+            Quantity = hasItem.Quantity is null ? null : RewriteExpression(hasItem.Quantity, owner),
+        },
+        ItemNameRef itemName => itemName with { Item = RewriteItemOperand(itemName.Item, owner) },
+        ItemComparison comparison => comparison with { Item = RewriteItemOperand(comparison.Item, owner) },
+        ItemReferencePropertyRef property => property with { Item = RewriteItemOperand(property.Item, owner) },
+        InventoryCountRef count => count with { Item = RewriteItemOperand(count.Item, owner) },
+        InventoryItemNameRef itemName => itemName with { Item = RewriteItemOperand(itemName.Item, owner) },
+        SkillCheckExpr check => check with
+        {
+            Difficulty = check.Difficulty is null ? null : RewriteExpression(check.Difficulty, owner),
+        },
+        UnaryExpr unary => unary with { Operand = RewriteExpression(unary.Operand, owner) },
+        BinaryExpr binary => binary with
+        {
+            Left = RewriteExpression(binary.Left, owner),
+            Right = RewriteExpression(binary.Right, owner),
+        },
+        _ => expression,
+    };
+
+    private static PlainTextTemplate RewriteExpressionTemplate(PlainTextTemplate template, SceneId owner) =>
+        new(template.Parts.Select(part => part is PlainTextSubstitutionPart substitution
+            ? substitution with
+            {
+                Value = RewriteExpression(substitution.Value, owner),
+                Modifiers = substitution.Modifiers.Select(modifier => modifier with
+                {
+                    Singular = modifier.Singular is null
+                        ? null : RewriteExpressionTemplate(modifier.Singular, owner),
+                    Plural = modifier.Plural is null
+                        ? null : RewriteExpressionTemplate(modifier.Plural, owner),
+                }).ToArray(),
+            }
+            : part).ToArray());
+
+    private static ItemOperand RewriteItemOperand(ItemOperand item, SceneId owner) =>
+        item is ResolvedItemOperand resolved
+            ? resolved with { Expression = RewriteExpression(resolved.Expression, owner) }
+            : item;
+}
