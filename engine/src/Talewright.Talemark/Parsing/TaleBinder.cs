@@ -583,7 +583,7 @@ internal sealed partial class TaleBinder
 
         var inlines = InlineParser.Parse(scene.Paragraph, _symbols, _diagnostics,
             cancellationToken: _cancellationToken, createSkillCheckIdentity: SkillCheckIdentityFactory,
-            sceneOwner: SceneOwner);
+            sceneOwner: SceneOwner, isSceneBodyParagraph: true);
         if (inlines.Count > 0)
         {
             var start = scene.Paragraph.Locate(0);

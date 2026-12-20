@@ -92,6 +92,10 @@ public sealed class StoryCompletionTests
 
     [Theory]
     [InlineData("=== start\nText {partial reuse|}")]
+    [InlineData("=== start\n@choice-label {partial reuse|")]
+    [InlineData("=== start\n> guide: {partial reuse|")]
+    [InlineData("=== start\n> guide: Hello\n> {partial reuse|")]
+    [InlineData("=== start\n* [{partial reuse|] -> END")]
     [InlineData("=== start\n-> END\n=== fragment-body\n@fragment\n{partial reuse|}")]
     [InlineData("=== start\n-> END\n=== partial-body\n@partial\n{partial reuse|}")]
     public void Partial_completion_is_limited_to_scene_level_own_line_uses(string tale)
@@ -114,6 +118,17 @@ public sealed class StoryCompletionTests
         });
         var position = Position("main.tale", tale[..caret]);
         Assert.Empty(StoryCompletion.Complete(StoryAnalyzer.Analyze(source), position));
+    }
+
+    [Theory]
+    [InlineData("  {partial reu|", "reuse-partial")]
+    [InlineData("Text\n  {partial reu|", "reuse-partial")]
+    [InlineData("@choice-label {fragment reu|", "reuse-fragment")]
+    [InlineData("> guide: {fragment reu|", "reuse-fragment")]
+    public void Reusable_completion_preserves_valid_receiving_slots(string marked, string expected)
+    {
+        var (analysis, position, _) = AnalyzeReusable(marked);
+        Assert.Equal(expected, Assert.Single(StoryCompletion.Complete(analysis, position)).Label);
     }
 
     [Fact]

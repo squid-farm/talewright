@@ -226,6 +226,11 @@ public sealed partial class ServerTests
         const string emptyPartial = "=== start\n{partial   |";
         await client.Change("start.tale", emptyPartial.Replace("|", "", StringComparison.Ordinal), 5);
         Assert.Contains(Items(await Completion(client, "start.tale", emptyPartial)), HasLabel("reuse-partial"));
+
+        const string choiceLabelPartial = "=== start\n@choice-label {partial reu|";
+        await client.Change("start.tale", choiceLabelPartial.Replace("|", "", StringComparison.Ordinal), 6);
+        Assert.DoesNotContain(Items(await Completion(client, "start.tale", choiceLabelPartial)),
+            HasLabel("reuse-partial"));
     }
 
     [Fact]

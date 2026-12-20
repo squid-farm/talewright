@@ -153,7 +153,7 @@ internal static class InlineParser
         CancellationToken cancellationToken,
         List<TalemarkClassification>? classifications = null,
         Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null,
-        SceneId? sceneOwner = null, int talemarkVersion = 2)
+        SceneId? sceneOwner = null, int talemarkVersion = 2, bool isSceneBodyParagraph = false)
     {
         private int _remaining = CancellationInterval;
 
@@ -168,6 +168,7 @@ internal static class InlineParser
             createSkillCheckIdentity;
         public SceneId? SceneOwner { get; } = sceneOwner;
         public int TalemarkVersion { get; } = symbols?.World.TalemarkVersion ?? talemarkVersion;
+        public bool IsSceneBodyParagraph { get; } = isSceneBodyParagraph;
         public int WorkUnits { get; set; }
 
         public void Check()
@@ -196,17 +197,20 @@ internal static class InlineParser
 
     internal static IReadOnlyList<TemplateInline> Parse(SourceText source, StorySymbols symbols, DiagnosticBag diagnostics,
         bool allowImages = true, CancellationToken cancellationToken = default, bool allowFormattedOutput = true,
-        Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null, SceneId? sceneOwner = null) =>
+        Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null, SceneId? sceneOwner = null,
+        bool isSceneBodyParagraph = false) =>
         ParseWithWork(source, symbols, diagnostics, allowImages, cancellationToken, allowFormattedOutput,
-            createSkillCheckIdentity, sceneOwner).Inlines;
+            createSkillCheckIdentity, sceneOwner, isSceneBodyParagraph).Inlines;
 
     internal static InlineParseResult ParseWithWork(SourceText source, StorySymbols symbols, DiagnosticBag diagnostics,
         bool allowImages = true, CancellationToken cancellationToken = default, bool allowFormattedOutput = true,
-        Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null, SceneId? sceneOwner = null)
+        Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null, SceneId? sceneOwner = null,
+        bool isSceneBodyParagraph = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var context = new Context(source, symbols, diagnostics, allowImages, allowFormattedOutput, cancellationToken,
-            createSkillCheckIdentity: createSkillCheckIdentity, sceneOwner: sceneOwner);
+            createSkillCheckIdentity: createSkillCheckIdentity, sceneOwner: sceneOwner,
+            isSceneBodyParagraph: isSceneBodyParagraph);
         var text = source.Text;
         var scan = DelimiterScanner.Scan(text, DelimiterScanMode.ReaderText, cancellationToken: cancellationToken,
             talemarkVersion: context.TalemarkVersion);
@@ -757,7 +761,7 @@ internal static class InlineParser
 
     private static bool IsPartialUseCompletionSlot(Context context, string text, int open)
     {
-        if (context.SceneOwner is not { } owner ||
+        if (!context.IsSceneBodyParagraph || context.SceneOwner is not { } owner ||
             context.Symbols?.Declarations.TryGetValue(owner, out var declaration) != true ||
             declaration.Kind != TaleDeclarationKind.Scene)
             return false;
