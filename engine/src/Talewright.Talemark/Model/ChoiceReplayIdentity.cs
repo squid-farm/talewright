@@ -35,6 +35,7 @@ internal static class ChoiceReplayIdentity
         IReadOnlyList<TriggerDefinition>? triggers, Func<byte[], byte[]>? hash, bool attach)
     {
         var allScenes = scenes.ToArray();
+        var scenesById = allScenes.ToDictionary(scene => scene.Id);
         var triggerTargets = triggers?
             .Select(trigger => trigger.Divert?.Scene)
             .OfType<SceneId>()
@@ -56,12 +57,14 @@ internal static class ChoiceReplayIdentity
         using var writer = new Utf8JsonWriter(buffer);
         var descriptions = new Dictionary<ulong, (int Start, int Length)>();
         var choices = new List<(ChoiceDefinition Choice, byte[] Identity)>();
+        var hubOffers = new List<((SceneId Hub, SceneId Storylet) Key, byte[] Identity)>();
         var compactCollisions = false;
         foreach (var scene in allScenes)
         {
             buffer.Clear();
             descriptions.Clear();
             choices.Clear();
+            hubOffers.Clear();
             if (attach)
             {
                 scene.ReplayIdentityCache = table;
@@ -71,7 +74,23 @@ internal static class ChoiceReplayIdentity
             {
                 if (step is ChoiceStep choice)
                 {
-                    Add(scene, choice.Choice.Divert?.Scene, choice.Choice.Effects, choice.Choice.Check, choice.Choice);
+                    var effects = choice.Choice.Effects;
+                    var check = choice.Choice.Check;
+                    if (check is null && choice.Choice.Divert?.Scene is { } target)
+                    {
+                        if (scenesById.TryGetValue(target, out var destination))
+                            effects = AppendDestinationEffects(effects, destination.ChoiceEffects);
+                    }
+                    else if (check is not null)
+                    {
+                        check = check with
+                        {
+                            Success = AddDestinationEffectsToOutcome(check.Success, scenesById),
+                            Failure = AddDestinationEffectsToOutcome(check.Failure, scenesById),
+                        };
+                    }
+
+                    Add(scene, choice.Choice.Divert?.Scene, effects, check, choice.Choice);
                 }
             }
             foreach (var target in SyntheticTargets(scene, allScenes, triggerTargets))
@@ -79,6 +98,17 @@ internal static class ChoiceReplayIdentity
                 if (!table.Offsets.ContainsKey((scene.Id, target)))
                 {
                     Add(scene, target, effects: [], check: null, choice: null);
+                }
+            }
+            if (scene.Hub is not null)
+            {
+                foreach (var storylet in allScenes)
+                {
+                    if (storylet.Id != scene.Id && storylet.ChoiceEffects.Count > 0)
+                    {
+                        Add(scene, storylet.Id, storylet.ChoiceEffects, check: null, choice: null,
+                            hubOffer: (scene.Id, storylet.Id));
+                    }
                 }
             }
             if (compactCollisions)
@@ -112,12 +142,30 @@ internal static class ChoiceReplayIdentity
             {
                 table.Set(choice, compactCollisions ? identity : identity[..CompactLength]);
             }
+            foreach (var (key, identity) in hubOffers)
+            {
+                table.SetHubOffer(key.Hub, key.Storylet,
+                    compactCollisions ? identity : identity[..CompactLength]);
+            }
         }
         table.Data = replayIdentityData.WrittenMemory;
         return table;
 
+        static IReadOnlyList<Effect> AppendDestinationEffects(IReadOnlyList<Effect> effects,
+            IReadOnlyList<Effect> destinationEffects) =>
+            destinationEffects.Count == 0 ? effects : effects.Concat(destinationEffects).ToArray();
+
+        static CheckOutcome AddDestinationEffectsToOutcome(CheckOutcome outcome,
+            IReadOnlyDictionary<SceneId, SceneDefinition> scenesById) =>
+            outcome.Divert?.Scene is { } target && scenesById.TryGetValue(target, out var destination)
+                ? outcome with
+                {
+                    Effects = AppendDestinationEffects(outcome.Effects, destination.ChoiceEffects),
+                }
+                : outcome;
+
         void Add(SceneDefinition scene, SceneId? divert, IReadOnlyList<Effect> effects, CheckBranch? check,
-            ChoiceDefinition? choice)
+            ChoiceDefinition? choice, (SceneId Hub, SceneId Storylet)? hubOffer = null)
         {
             var start = buffer.WrittenCount;
             writer.Reset(buffer);
@@ -149,6 +197,10 @@ internal static class ChoiceReplayIdentity
             {
                 choices.Add((choice, digest.ToArray()));
             }
+            else if (hubOffer is { } offer)
+            {
+                hubOffers.Add((offer, digest.ToArray()));
+            }
             else if (divert is { } target)
             {
                 var key = (scene.Id, target);
@@ -164,6 +216,12 @@ internal static class ChoiceReplayIdentity
         source.ReplayIdentityCache is { } table
             ? table.ForDivert(source.Id, target)
             : throw NotPrecomputed(source.Id, target);
+
+    internal static ReadOnlyMemory<byte> ForHubOffer(SceneDefinition source, SceneDefinition storylet) =>
+        source.ReplayIdentityCache is { } table
+            ? table.ForHubOffer(source.Id, storylet)
+            : throw new InvalidOperationException(
+                $"Replay identity for hub offer from '{source.Id}' to '{storylet.Id}' was not precomputed.");
 
     internal static InvalidOperationException NotPrecomputed(SceneId source, DivertTarget target) =>
         new($"Replay identity for divert from '{source}' to '{target}' was not precomputed.");
@@ -657,6 +715,7 @@ internal static class ChoiceReplayIdentity
 internal sealed class ReplayIdentityTable
 {
     private readonly Dictionary<ChoiceDefinition, byte[]>? _choices;
+    private readonly Dictionary<(SceneId Hub, SceneId Storylet), byte[]> _hubOffers = [];
 
     internal ReplayIdentityTable(int capacity, int sceneCount, bool attached)
     {
@@ -683,6 +742,9 @@ internal sealed class ReplayIdentityTable
             _choices[choice] = identity;
         }
     }
+
+    internal void SetHubOffer(SceneId hub, SceneId storylet, byte[] identity) =>
+        _hubOffers.Add((hub, storylet), identity);
 
     internal byte[] For(ChoiceDefinition choice)
     {
@@ -713,10 +775,14 @@ internal sealed class ReplayIdentityTable
         throw ChoiceReplayIdentity.NotPrecomputed(source, target);
     }
 
-    /// <summary>
-    /// The identity of the hub offer from <paramref name="hub"/> to <paramref name="storylet"/>. It currently
-    /// equals the synthetic divert identity between the same scenes.
-    /// </summary>
-    internal ReadOnlyMemory<byte> ForHubOffer(SceneId hub, SceneId storylet) =>
-        ForDivert(hub, new DivertTarget(storylet));
+    /// <summary>The identity of a generated offer, including its offered scene's choice effects.</summary>
+    internal ReadOnlyMemory<byte> ForHubOffer(SceneId hub, SceneDefinition storylet)
+    {
+        if (storylet.ChoiceEffects.Count == 0)
+            return ForDivert(hub, new DivertTarget(storylet.Id));
+        return _hubOffers.TryGetValue((hub, storylet.Id), out var identity)
+            ? identity
+            : throw new InvalidOperationException(
+                $"Replay identity for hub offer from '{hub}' to '{storylet.Id}' was not precomputed.");
+    }
 }

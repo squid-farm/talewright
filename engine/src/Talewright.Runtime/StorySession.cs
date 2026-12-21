@@ -407,7 +407,7 @@ public sealed class StorySession : IStorySession
                 .OrderByDescending(entry => entry.candidate.Priority)
                 .ThenBy(entry => entry.index))
             {
-                var identity = _replayIdentities.ForHubOffer(scene.Id, storylet.Id);
+                var identity = _replayIdentities.ForHubOffer(scene.Id, storylet);
                 if (!identity.Span.SequenceEqual(replayIdentity))
                 {
                     continue;
@@ -546,7 +546,7 @@ public sealed class StorySession : IStorySession
                 ? ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render)
                 : ChoiceAvailability.ShownLabelSource(storylet.Shown, label, _executor.Render, storylet.Id.Value),
             notes => ChooseHubOffer(scene, storylet, notes),
-            _replayIdentities.ForHubOffer(scene.Id, storylet.Id), new HubOfferExecution(scene, storylet));
+            _replayIdentities.ForHubOffer(scene.Id, storylet), new HubOfferExecution(scene, storylet));
     }
 
     private Func<IReadOnlyList<RenderedInline>> HubLabelSource(SceneDefinition storylet)
@@ -586,22 +586,42 @@ public sealed class StorySession : IStorySession
             notes);
 
     private void ChooseHubOffer(SceneDefinition scene, SceneDefinition storylet, List<RenderedBlock> notes) =>
-        ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, [], storylet.Id.Value, check: null,
-            new DivertTarget(storylet.Id), notes);
+        ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, [], storylet.Id.Value,
+            check: null, new DivertTarget(storylet.Id), notes);
 
     /// <summary>
     /// The one execution path for every player choice (authored choices and hub offers, including replay and
-    /// forks): record <see cref="ChoiceMade"/>, apply the choice's effect batch and settle triggers, then follow a
-    /// trigger divert if one fired, otherwise resolve the choice's check or enter its target.
+    /// forks): record <see cref="ChoiceMade"/>, apply fixed-target effects with the choice batch, then resolve a
+    /// check and its destination effects together or enter the selected target.
     /// </summary>
     private void ExecuteChoice(SceneDefinition scene, string key, IReadOnlyList<Effect> effects, string subject,
         CheckBranch? check, DivertTarget? divert, List<RenderedBlock> notes)
     {
         var mark = _log.Events.Count;
         _log.Append(new ChoiceMade(scene.Id, key));
-        var triggerDivert = _executor.ApplyBatch(effects, subject);
-        var target = triggerDivert
-            ?? (check is not null ? _executor.ResolveCheck(check, subject).Target : divert);
+        var choiceEffects = effects;
+        if (check is null && divert?.Scene is { } destination)
+        {
+            var destinationEffects = Story.GetScene(destination).ChoiceEffects;
+            if (destinationEffects.Count > 0)
+                choiceEffects = effects.Concat(destinationEffects).ToArray();
+        }
+
+        var triggerDivert = _executor.ApplyBatch(choiceEffects, subject);
+        var target = triggerDivert;
+        if (target is null)
+        {
+            if (check is not null)
+            {
+                var execution = _executor.ResolveCheck(check, subject, applyDestinationChoiceEffects: true);
+                target = execution.Target;
+            }
+            else
+            {
+                target = divert;
+            }
+        }
+
         notes.AddRange(NotesSince(mark));
         if (target is null)
         {

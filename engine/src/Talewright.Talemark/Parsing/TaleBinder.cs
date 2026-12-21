@@ -490,6 +490,12 @@ internal sealed partial class TaleBinder
             case SceneMetadataKey.HubLimit:
                 scene.HubLimit = int.Parse(value);
                 return true;
+            case SceneMetadataKey.ChoiceEffect:
+                var effects = ExpressionParser.ParseEffects(value, At(metadataPart.ValueStart), _symbols, _diagnostics,
+                    SkillCheckIdentityFactory, scene.Id);
+                if (effects is not null)
+                    scene.ChoiceEffects = effects;
+                return true;
             default:
                 throw new ArgumentOutOfRangeException(nameof(key), key, null);
         }
@@ -1315,6 +1321,7 @@ internal sealed partial class TaleBinder
         public bool Once { get; set; }
         public Talewright.Rules.Storylets.StoryletTags? Hub { get; set; }
         public int? HubLimit { get; set; }
+        public IReadOnlyList<Effect> ChoiceEffects { get; set; } = [];
         public List<SceneStep> Steps { get; } = [];
         public int ChoiceCount { get; set; }
         public bool DroppedMalformedChoice { get; set; }
@@ -1342,6 +1349,7 @@ internal sealed partial class TaleBinder
             Once = Once,
             Hub = Hub,
             HubLimit = HubLimit,
+            ChoiceEffects = ChoiceEffects,
             Steps = Steps,
         };
     }

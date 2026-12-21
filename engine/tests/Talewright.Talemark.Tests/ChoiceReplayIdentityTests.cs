@@ -60,6 +60,67 @@ public sealed class ChoiceReplayIdentityTests
     }
 
     [Fact]
+    public void Authored_choice_identity_includes_its_destination_choice_effects()
+    {
+        static StoryDefinition Compile(string effect) =>
+            StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = """
+                    game: { id: replay, title: Replay, start: start }
+                    characters:
+                      player: { first-name: Ada }
+                    vars: { count: 0 }
+                    """,
+                ["main.tale"] = $"""
+                    === start
+                    * [Continue] -> finish
+                    === finish
+                    @choice-effect {effect}
+                    -> END
+                    """,
+            })).Story!;
+
+        var first = Compile("var:count += 1");
+        var changed = Compile("var:count += 2");
+
+        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+            changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
+    }
+
+    [Fact]
+    public void Skill_check_choice_identity_includes_each_destination_choice_effect()
+    {
+        static StoryDefinition Compile(string effect) =>
+            StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = """
+                    game: { id: replay, title: Replay, start: start, ruleset: rpg }
+                    characters:
+                      player: { first-name: Ada }
+                    vars: { count: 0 }
+                    """,
+                ["main.tale"] = $"""
+                    === start
+                    * [Check] skill-check athletics dc 1
+                      success: -> success
+                      failure: -> failure
+                    === success
+                    @choice-effect {effect}
+                    -> END
+                    === failure
+                    @choice-effect var:count -= 1
+                    -> END
+                    """,
+            })).Story!;
+
+        var first = Compile("var:count += 1");
+        var changed = Compile("var:count += 2");
+
+        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+            changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
+    }
+
+    [Fact]
     public void Visit_count_effects_have_stable_distinct_replay_identities()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -170,6 +231,56 @@ public sealed class ChoiceReplayIdentityTests
         AssertSharedIdentityMemory(fullIdentity, ChoiceReplayIdentity.ForDivert(hub, first));
         Assert.Equal(ChoiceReplayIdentity.FullLength, ChoiceReplayIdentity.ForDivert(hub, second).Length);
         Assert.NotEqual(fullIdentity.ToArray(), ChoiceReplayIdentity.ForDivert(hub, second).ToArray());
+    }
+
+    [Fact]
+    public void Effectful_hub_offer_has_a_distinct_identity_and_escalates_with_its_scene()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: hub-replay, title: Hub replay, start: hub }
+                characters:
+                  player: { first-name: Ada }
+                """,
+            ["main.tale"] = """
+                === hub
+                @hub room
+                * [Leave] -> END
+                === witness
+                @tags room
+                @choice-effect set flag:questioned
+                -> END
+                === other
+                @tags room
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var story = result.Story!;
+        var hub = story.GetScene(new SceneId("hub"));
+        var witness = story.GetScene(new SceneId("witness"));
+        var other = story.GetScene(new SceneId("other"));
+        var offerIdentity = ChoiceReplayIdentity.ForHubOffer(hub, witness);
+        var divertIdentity = ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(witness.Id));
+
+        Assert.Equal(ChoiceReplayIdentity.CompactLength, offerIdentity.Length);
+        Assert.NotEqual(divertIdentity.ToArray(), offerIdentity.ToArray());
+        Assert.Equal(ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(other.Id)).ToArray(),
+            ChoiceReplayIdentity.ForHubOffer(hub, other).ToArray());
+
+        ChoiceReplayIdentity.Assign(story.Scenes, description =>
+        {
+            var value = SHA256.HashData(description);
+            "collisio"u8.CopyTo(value);
+            return value;
+        });
+
+        offerIdentity = ChoiceReplayIdentity.ForHubOffer(hub, witness);
+        divertIdentity = ChoiceReplayIdentity.ForDivert(hub, new DivertTarget(witness.Id));
+        Assert.Equal(ChoiceReplayIdentity.FullLength, offerIdentity.Length);
+        Assert.Equal(ChoiceReplayIdentity.FullLength, divertIdentity.Length);
+        Assert.NotEqual(divertIdentity.ToArray(), offerIdentity.ToArray());
     }
 
     private static void AssertSharedIdentityMemory(ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second)

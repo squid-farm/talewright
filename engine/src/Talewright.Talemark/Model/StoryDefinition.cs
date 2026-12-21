@@ -215,6 +215,7 @@ public sealed class SceneDefinition : IStorylet
     /// <summary>When set, every eligible scene matching this tag query is offered as a choice here.</summary>
     public StoryletTags? Hub { get; init; }
     public int? HubLimit { get; init; }
+    public IReadOnlyList<Effect> ChoiceEffects { get; init; } = [];
 
     public IReadOnlyList<SceneStep> Steps { get; init; } = [];
     /// <summary>Identities recorded by the compiler for the scene set that produced this scene.</summary>

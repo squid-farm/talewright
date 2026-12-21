@@ -1,5 +1,6 @@
 using Talewright.Core.Identity;
 using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
 
@@ -44,6 +45,15 @@ internal static class TaleDeclarations
                     continue;
 
                 if (line.Kind == TaleLineKind.Effects)
+                {
+                    effects(syntax.Value(sceneSyntax, line).ToString(),
+                        At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart));
+                    continue;
+                }
+
+                if (line.Kind == TaleLineKind.Metadata && !line.IsInvalid &&
+                    sceneSyntax.DeclarationKind == TaleDeclarationKind.Scene &&
+                    line.MetadataKey == SceneMetadataKey.ChoiceEffect)
                 {
                     effects(syntax.Value(sceneSyntax, line).ToString(),
                         At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart));

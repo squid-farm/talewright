@@ -325,6 +325,35 @@ public class CompilerTests
     }
 
     [Fact]
+    public void Choice_effect_metadata_binds_effects_and_discovers_forward_references()
+    {
+        var story = Ok("""
+            === a
+            * [Go] -> offered
+            === offered
+            @choice-effect var:leads += var:later; set flag:questioned
+            * [Finish] -> END
+            === later
+            ~ var:later = 2
+            -> END
+            """);
+
+        var scene = story.GetScene(new SceneId("offered"));
+        Assert.Equal(2, scene.ChoiceEffects.Count);
+        Assert.Contains(new VarId("leads"), story.World.Variables.Keys);
+        Assert.Contains(new VarId("later"), story.World.Variables.Keys);
+        Assert.Contains(new FlagId("questioned"), story.World.Flags);
+    }
+
+    [Fact]
+    public void Choice_effect_metadata_reports_invalid_effect_syntax()
+    {
+        var error = Error("=== a\n@choice-effect var:visits\n* [End] -> END", "TW1003");
+
+        Assert.Equal(new SourceLocation("main.tale", 2, 26), error.Location);
+    }
+
+    [Fact]
     public void Continues_cannot_be_combined_with_a_title()
     {
         var error = Error("=== a\n@title Interview\n@continues\n-> END", "TW1006");
