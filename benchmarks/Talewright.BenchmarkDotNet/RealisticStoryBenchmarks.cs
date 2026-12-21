@@ -85,7 +85,7 @@ public class RealisticStoryBenchmarksSaves
         }
 
         _redoCursor = _history.PlaythroughLength / 2;
-        _redoHistory = StoryHistory.Restore(_story, MakeRedoSave(_save, _redoCursor));
+        _redoHistory = BenchmarkSaveFixture.RestoreAtRedoCursor(_story, _save, _redoCursor);
         _redoSave = _redoHistory.Save();
         if (StoryHistory.Restore(_story, _save).Continuation is not null)
         {
@@ -178,18 +178,6 @@ public class RealisticStoryBenchmarksSaves
         }
 
         return (history, restarts, completedActions);
-    }
-
-    private static byte[] MakeRedoSave(byte[] endSave, int cursor)
-    {
-        var save = SaveFormat.Read(endSave) with
-        {
-            Cursor = cursor,
-            ReplayEvidence = null,
-            ReplayChoiceIdentities = null,
-            Continuation = null,
-        };
-        return SaveFormat.Write(save);
     }
 
     private static StoryDefinition AddStartEffect(StorySource source)

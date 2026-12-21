@@ -77,10 +77,20 @@ static void VerifyCorpora()
             history.Choose(history.Current.Choices[0].Key);
         }
 
-        var restored = StoryHistory.Restore(directoryStory, history.Save());
+        var save = history.Save();
+        var restored = StoryHistory.Restore(directoryStory, save);
         if (restored.Cursor != tier.HistoryDepth || restored.Events.Count != history.Events.Count)
         {
             throw new InvalidOperationException($"{tier.Name} history did not restore correctly.");
+        }
+
+        var redoCursor = tier.HistoryDepth / 2;
+        var redoSave = BenchmarkSaveFixture.RestoreAtRedoCursor(directoryStory, save, redoCursor).Save();
+        var restoredRedo = StoryHistory.Restore(directoryStory, redoSave);
+        if (restoredRedo.Cursor != redoCursor || !restoredRedo.CanForward ||
+            restoredRedo.Current.Scene != history.Transcript[redoCursor].Frame.Scene)
+        {
+            throw new InvalidOperationException($"{tier.Name} redo history did not restore correctly.");
         }
 
         Console.WriteLine(JsonSerializer.Serialize(new

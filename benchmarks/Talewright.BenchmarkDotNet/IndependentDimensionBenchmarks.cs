@@ -58,7 +58,7 @@ public class IndependentDimensionBenchmarks
         _history = history;
         _save = history.Save();
         _redoCursor = history.PlaythroughLength / 2;
-        _redoHistory = StoryHistory.Restore(_story, MakeRedoSave(_save, _redoCursor));
+        _redoHistory = BenchmarkSaveFixture.RestoreAtRedoCursor(_story, _save, _redoCursor);
         _redoSave = _redoHistory.Save();
         _changedStory = AddStartEffect(_source);
         if (StoryHistory.Restore(_changedStory, _save).Continuation is null)
@@ -227,16 +227,4 @@ public class IndependentDimensionBenchmarks
     }
 
     private static int DecodedSaveBytes(ReadOnlySpan<byte> save) => SaveFormat.DecodedBodyLength(save);
-
-    private static byte[] MakeRedoSave(byte[] endSave, int cursor)
-    {
-        var save = SaveFormat.Read(endSave) with
-        {
-            Cursor = cursor,
-            ReplayEvidence = null,
-            ReplayChoiceIdentities = null,
-            Continuation = null,
-        };
-        return SaveFormat.Write(save);
-    }
 }

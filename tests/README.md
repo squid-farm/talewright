@@ -277,7 +277,7 @@ checksum. Repeated comment padding makes the primary ZIPs highly compressible;
 a separate deterministic low-compressibility case exercises a larger upload.
 
 ```bash
-# Generate every tier, compile each from disk and ZIP, then play/save/restore its history.
+# Check every tier's disk/ZIP compile, end-of-history save, and redo save without timing.
 dotnet run --project benchmarks/Talewright.BenchmarkDotNet -c Release -- --verify-corpora
 
 # Full core suite, with five warmups and thirty measured iterations per case.
@@ -312,6 +312,8 @@ dotnet run --project benchmarks/Talewright.BenchmarkDotNet -c Release -- \
   --filter '*LoadAndCompileDirectory*Large*' --artifacts artifacts/performance/large
 ```
 
+The benchmark harness uses the .NET 11-compatible BenchmarkDotNet 0.16 preview.
+Treat results after a runtime or harness upgrade as a separate baseline.
 The default job uses one out-of-process launch, five warmups and thirty measured
 iterations so the reported p95 has more than a handful of samples. The reports
 include BenchmarkDotNet full JSON and CSV, GitHub-flavored Markdown,
@@ -367,10 +369,12 @@ python3 player/tests/run_e2e.py linux --filter 'FullyQualifiedName~RealCorpusNat
 
 Browser integration records archive upload through first playable passage, a choice,
 IndexedDB write/restore, browser identity and main-thread long tasks. Restore checks
-the bounded 21-passage play window and the full history's current passage.
-Back/Forward verification runs after the restore timer stops. The Linux
-Photino case records fresh application open through first playable passage and a
-choice. These are single end-to-end observations, not percentiles. The scheduled
+the bounded 21-passage play window and compares the current passage with the
+original history, which can include hub offers as well as authored choices.
+Back/Forward checks compare the adjacent passages from that same history after the
+restore timer stops. The Linux Photino case records fresh application open through
+first playable passage and a choice. These are single end-to-end observations, not
+percentiles. The scheduled
 workflow separately times real CLI web, single-RID desktop and universal desktop
 publication. Each publication is individually bounded at 45 minutes and gets a
 JSON result row (`succeeded`, `failed`, `timed_out`, or `runner_failed`), captured

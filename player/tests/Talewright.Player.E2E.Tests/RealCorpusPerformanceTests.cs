@@ -34,6 +34,8 @@ public sealed class RealCorpusBrowserPerformanceTests : PlayerTest
         using var corpus = PerformanceCorpus.Create(tier, NewRoot(tier.Name));
         var story = Compile(StorySource.FromDirectory(corpus.Root));
         var history = CreateHistory(story, tier.HistoryDepth);
+        var savedPassage = history.Current.Document.ToPlainText();
+        var previousPassage = history.Transcript[^2].Frame.Document.ToPlainText();
         var archive = await File.ReadAllBytesAsync(corpus.ArchivePath);
         Assert.Equal(tier.ExpandedBytes, corpus.Metadata.ExpandedBytes);
         Assert.InRange(corpus.Metadata.CompressedBytes, 1, 20 * 1024 * 1024);
@@ -78,8 +80,7 @@ public sealed class RealCorpusBrowserPerformanceTests : PlayerTest
         await Microsoft.Playwright.Assertions.Expect(Page.Locator(".tw-frame"))
             .ToHaveCountAsync(Math.Min(tier.HistoryDepth + 1, 21), new() { Timeout = 180_000 });
         await Microsoft.Playwright.Assertions.Expect(Latest)
-            .ToContainTextAsync($"Passage for Tester; visit {2 * tier.HistoryDepth + 1}.",
-                new() { Timeout = 180_000 });
+            .ToContainTextAsync(savedPassage, new() { Timeout = 180_000 });
         restoreTimer.Stop();
 
         var longTasks = await Page.EvaluateAsync<double[]>("() => window.__talewrightLongTasks ?? []");
@@ -90,12 +91,10 @@ public sealed class RealCorpusBrowserPerformanceTests : PlayerTest
 
         await Driver.ClickAsync("Back");
         await Microsoft.Playwright.Assertions.Expect(Latest)
-            .ToContainTextAsync($"Passage for Tester; visit {2 * (tier.HistoryDepth - 1) + 1}.",
-                new() { Timeout = 180_000 });
+            .ToContainTextAsync(previousPassage, new() { Timeout = 180_000 });
         await Driver.ClickAsync("Forward");
         await Microsoft.Playwright.Assertions.Expect(Latest)
-            .ToContainTextAsync($"Passage for Tester; visit {2 * tier.HistoryDepth + 1}.",
-                new() { Timeout = 180_000 });
+            .ToContainTextAsync(savedPassage, new() { Timeout = 180_000 });
 
         _output.WriteLine(JsonSerializer.Serialize(new
         {
