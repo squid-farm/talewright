@@ -35,6 +35,7 @@ internal static class ChoiceReplayIdentity
         IReadOnlyList<TriggerDefinition>? triggers, Func<byte[], byte[]>? hash, bool attach)
     {
         var allScenes = scenes.ToArray();
+        var scenesById = allScenes.ToDictionary(scene => scene.Id);
         var triggerTargets = triggers?
             .Select(trigger => trigger.Divert?.Scene)
             .OfType<SceneId>()
@@ -73,7 +74,23 @@ internal static class ChoiceReplayIdentity
             {
                 if (step is ChoiceStep choice)
                 {
-                    Add(scene, choice.Choice.Divert?.Scene, choice.Choice.Effects, choice.Choice.Check, choice.Choice);
+                    var effects = choice.Choice.Effects;
+                    var check = choice.Choice.Check;
+                    if (check is null && choice.Choice.Divert?.Scene is { } target)
+                    {
+                        if (scenesById.TryGetValue(target, out var destination))
+                            effects = AppendDestinationEffects(effects, destination.ChoiceEffects);
+                    }
+                    else if (check is not null)
+                    {
+                        check = check with
+                        {
+                            Success = AddDestinationEffectsToOutcome(check.Success, scenesById),
+                            Failure = AddDestinationEffectsToOutcome(check.Failure, scenesById),
+                        };
+                    }
+
+                    Add(scene, choice.Choice.Divert?.Scene, effects, check, choice.Choice);
                 }
             }
             foreach (var target in SyntheticTargets(scene, allScenes, triggerTargets))
@@ -133,6 +150,19 @@ internal static class ChoiceReplayIdentity
         }
         table.Data = replayIdentityData.WrittenMemory;
         return table;
+
+        static IReadOnlyList<Effect> AppendDestinationEffects(IReadOnlyList<Effect> effects,
+            IReadOnlyList<Effect> destinationEffects) =>
+            destinationEffects.Count == 0 ? effects : effects.Concat(destinationEffects).ToArray();
+
+        static CheckOutcome AddDestinationEffectsToOutcome(CheckOutcome outcome,
+            IReadOnlyDictionary<SceneId, SceneDefinition> scenesById) =>
+            outcome.Divert?.Scene is { } target && scenesById.TryGetValue(target, out var destination)
+                ? outcome with
+                {
+                    Effects = AppendDestinationEffects(outcome.Effects, destination.ChoiceEffects),
+                }
+                : outcome;
 
         void Add(SceneDefinition scene, SceneId? divert, IReadOnlyList<Effect> effects, CheckBranch? check,
             ChoiceDefinition? choice, (SceneId Hub, SceneId Storylet)? hubOffer = null)

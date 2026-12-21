@@ -157,7 +157,7 @@ public sealed class RicherHubTests
     }
 
     [Fact]
-    public void Generated_hub_choice_runs_its_effect_batch_before_trigger_redirect_and_only_on_selection()
+    public void Generated_and_authored_choices_apply_destination_effects_before_trigger_redirect()
     {
         const string yaml = """
             game: { id: hub-choice-effect, title: Hub choice effect, start: hub }
@@ -174,6 +174,7 @@ public sealed class RicherHubTests
             === hub
             @hub room
             * [Authored choice] { var:count += 2 } -> witness
+            * [Trigger inline] { set flag:ready } -> witness
             * [Direct divert] -> direct
             * [Leave] -> END
             === witness
@@ -220,14 +221,86 @@ public sealed class RicherHubTests
 
         var authored = new StoryHistory(story, 42);
         authored.Choose("c0");
-        Assert.Equal(2, authored.State.GetVariable(new VarId("count")));
-        Assert.False(authored.State.GetFlag(new FlagId("ready")));
+        Assert.Equal(11, authored.State.GetVariable(new VarId("count")));
+        Assert.True(authored.State.GetFlag(new FlagId("ready")));
+        Assert.Equal(new SceneId("redirected"), authored.Current.Scene);
+
+        var inlineTrigger = new StoryHistory(story, 42);
+        inlineTrigger.Choose("c1");
+        Assert.Equal(11, inlineTrigger.State.GetVariable(new VarId("count")));
+        Assert.True(inlineTrigger.State.GetFlag(new FlagId("ready")));
+        Assert.Equal(new SceneId("redirected"), inlineTrigger.Current.Scene);
 
         var direct = new StoryHistory(story, 42);
-        direct.Choose("c1");
+        direct.Choose("c2");
         Assert.Equal(new SceneId("witness"), direct.Current.Scene);
         Assert.Equal(0, direct.State.GetVariable(new VarId("count")));
         Assert.False(direct.State.GetFlag(new FlagId("ready")));
+    }
+
+    [Fact]
+    public void Choice_effect_runs_for_a_skill_check_destination()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            ["story.talewright.yaml"] = """
+                game: { id: choice-effect-check, title: Choice effect check, start: camp, ruleset: rpg }
+                characters:
+                  player: { first-name: Tester }
+                """,
+            ["main.tale"] = """
+                === camp
+                * [Climb] skill-check athletics dc 1
+                  success: -> top
+                  failure: -> bottom
+                === top
+                @choice-effect var:count += 1
+                -> END
+                === bottom
+                -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        var history = new StoryHistory(result.Story!, 42);
+        history.Choose("c0");
+
+        Assert.Equal(1, history.State.GetVariable(new VarId("count")));
+        Assert.True(history.Current.IsEnded);
+    }
+
+    [Fact]
+    public void Authored_choice_effect_replay_continues_without_reapplying_changed_destination_effect()
+    {
+        static StoryDefinition Compile(int amount)
+        {
+            var manifest = new ManifestFaker("authored-choice-effect-replay", "Authored choice effect replay", "start");
+            manifest.Character("player", "Tester");
+            manifest.Number("count", 0);
+            var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = manifest.Build(),
+                ["main.tale"] = string.Join('\n',
+                    SceneFaker.Header("start"),
+                    ChoiceFaker.Create("finish", "Continue"),
+                    SceneFaker.Header("finish"),
+                    $"@choice-effect var:count += {amount}",
+                    ChoiceFaker.Create("END", "Done")),
+            }));
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            return result.Story!;
+        }
+
+        var original = new StoryHistory(Compile(1), 42);
+        original.Choose("c0");
+
+        var restored = StoryHistory.Restore(Compile(2), original.Save());
+
+        Assert.NotNull(restored.Continuation);
+        Assert.Equal(1, restored.State.GetVariable(new VarId("count")));
+        Assert.Equal(
+            original.Transcript.Select(frame => frame.Frame.Document.ToPlainText()),
+            restored.Transcript.Select(frame => frame.Frame.Document.ToPlainText()));
     }
 
     [Fact]

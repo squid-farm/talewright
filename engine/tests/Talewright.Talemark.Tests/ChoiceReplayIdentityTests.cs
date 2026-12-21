@@ -60,6 +60,67 @@ public sealed class ChoiceReplayIdentityTests
     }
 
     [Fact]
+    public void Authored_choice_identity_includes_its_destination_choice_effects()
+    {
+        static StoryDefinition Compile(string effect) =>
+            StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = """
+                    game: { id: replay, title: Replay, start: start }
+                    characters:
+                      player: { first-name: Ada }
+                    vars: { count: 0 }
+                    """,
+                ["main.tale"] = $"""
+                    === start
+                    * [Continue] -> finish
+                    === finish
+                    @choice-effect {effect}
+                    -> END
+                    """,
+            })).Story!;
+
+        var first = Compile("var:count += 1");
+        var changed = Compile("var:count += 2");
+
+        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+            changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
+    }
+
+    [Fact]
+    public void Skill_check_choice_identity_includes_each_destination_choice_effect()
+    {
+        static StoryDefinition Compile(string effect) =>
+            StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+            {
+                ["story.talewright.yaml"] = """
+                    game: { id: replay, title: Replay, start: start, ruleset: rpg }
+                    characters:
+                      player: { first-name: Ada }
+                    vars: { count: 0 }
+                    """,
+                ["main.tale"] = $"""
+                    === start
+                    * [Check] skill-check athletics dc 1
+                      success: -> success
+                      failure: -> failure
+                    === success
+                    @choice-effect {effect}
+                    -> END
+                    === failure
+                    @choice-effect var:count -= 1
+                    -> END
+                    """,
+            })).Story!;
+
+        var first = Compile("var:count += 1");
+        var changed = Compile("var:count += 2");
+
+        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+            changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
+    }
+
+    [Fact]
     public void Visit_count_effects_have_stable_distinct_replay_identities()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>

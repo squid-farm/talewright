@@ -268,7 +268,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         return afterBatch();
     }
 
-    public CheckExecution ResolveCheck(CheckBranch check, string stepId)
+    public CheckExecution ResolveCheck(CheckBranch check, string stepId, bool applyDestinationChoiceEffects = false)
     {
         var result = SkillCheckResolver.Resolve(check.Check, check.Identity, log, story.Randomness, story.Predicates,
             observer is null ? null : decision => observer(decision with { Subject = stepId }));
@@ -276,7 +276,15 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             ?? throw new InvalidOperationException("A check with no difficulty cannot select a success or failure outcome.");
         var outcome = success ? check.Success : check.Failure;
         var mark = log.Events.Count;
-        var triggerDivert = ApplyBatch(outcome.Effects, stepId);
+        var effects = outcome.Effects;
+        if (applyDestinationChoiceEffects && outcome.Divert?.Scene is { } destination)
+        {
+            var destinationEffects = story.GetScene(destination).ChoiceEffects;
+            if (destinationEffects.Count > 0)
+                effects = effects.Concat(destinationEffects).ToArray();
+        }
+
+        var triggerDivert = ApplyBatch(effects, stepId);
         Observe(DecisionKind.CheckOutcome, stepId, DecisionOutcome.Applied,
             success ? DecisionReason.CheckSucceeded : DecisionReason.CheckFailed, null, mark);
         return new CheckExecution(triggerDivert ?? outcome.Divert, triggerDivert is not null);
