@@ -1,0 +1,306 @@
+{
+  "benchmarks": [],
+  "branch": "main",
+  "commit": "e48c04054be414ca2ae6f4d521d74d86878a552e",
+  "createdAt": "2026-12-21T13:11:21.711672+00:00",
+  "event": "schedule",
+  "integrations": [
+    {
+      "Metadata": {
+        "ChoiceCount": 110,
+        "CompressedBytes": 7841799,
+        "ExpandedBytes": 10485760,
+        "SceneCount": 100,
+        "Seed": 57057,
+        "Sha256": "47dd66a4b2baedef2404791f0bf51d1705159ffaf261178ab89a6f47c9ff5423",
+        "StoryFileCount": 10,
+        "Tier": "Low-compressibility"
+      },
+      "browser": "chromium",
+      "host": "browser",
+      "measurement": "single integration observation; not a percentile",
+      "report": "chromium.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Low_compressibility_archive_stays_within_upload_limit_and_is_playable",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Large"
+      },
+      "browser": "chromium",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 10001.'\nBut was: 'Scene 5008Passage for Tester; visit 10000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.5008\" data-tw-passage-index=\"5000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 5008Passage for Tester; visit 10000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 5008\" [level=2]\n    - paragraph: Passage for Tester; visit 10000.",
+      "host": "browser",
+      "report": "chromium.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Large\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Gigantic"
+      },
+      "browser": "chromium",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 20001.'\nBut was: 'Scene 10008Passage for Tester; visit 20000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.10008\" aria-label=\"Current passage\" data-tw-passage-index=\"10000\">\u2026</section>\n        - unexpected value \"Scene 10008Passage for Tester; visit 20000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 10008\" [level=2]\n    - paragraph: Passage for Tester; visit 20000.",
+      "host": "browser",
+      "report": "chromium.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Gigantic\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Typical"
+      },
+      "browser": "chromium",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 201.'\nBut was: 'Scene 16Passage for Tester; visit 199.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"100\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 199.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 199.",
+      "host": "browser",
+      "report": "chromium.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Typical\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Medium"
+      },
+      "browser": "chromium",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 2001.'\nBut was: 'Scene 16Passage for Tester; visit 1999.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"1000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 1999.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 1999.",
+      "host": "browser",
+      "report": "chromium.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Medium\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 110,
+        "CompressedBytes": 7841799,
+        "ExpandedBytes": 10485760,
+        "SceneCount": 100,
+        "Seed": 57057,
+        "Sha256": "47dd66a4b2baedef2404791f0bf51d1705159ffaf261178ab89a6f47c9ff5423",
+        "StoryFileCount": 10,
+        "Tier": "Low-compressibility"
+      },
+      "browser": "firefox",
+      "host": "browser",
+      "measurement": "single integration observation; not a percentile",
+      "report": "firefox.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Low_compressibility_archive_stays_within_upload_limit_and_is_playable",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Medium"
+      },
+      "browser": "firefox",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 2001.'\nBut was: 'Scene 16Passage for Tester; visit 1999.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"1000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 1999.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 1999.",
+      "host": "browser",
+      "report": "firefox.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Medium\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Large"
+      },
+      "browser": "firefox",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 10001.'\nBut was: 'Scene 5008Passage for Tester; visit 10000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.5008\" data-tw-passage-index=\"5000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 5008Passage for Tester; visit 10000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 5008\" [level=2]\n    - paragraph: Passage for Tester; visit 10000.",
+      "host": "browser",
+      "report": "firefox.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Large\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Gigantic"
+      },
+      "browser": "firefox",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 20001.'\nBut was: 'Scene 10008Passage for Tester; visit 20000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.10008\" aria-label=\"Current passage\" data-tw-passage-index=\"10000\">\u2026</section>\n        - unexpected value \"Scene 10008Passage for Tester; visit 20000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 10008\" [level=2]\n    - paragraph: Passage for Tester; visit 20000.",
+      "host": "browser",
+      "report": "firefox.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Gigantic\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Typical"
+      },
+      "browser": "firefox",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 201.'\nBut was: 'Scene 16Passage for Tester; visit 199.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"100\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 199.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 199.",
+      "host": "browser",
+      "report": "firefox.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Typical\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 110,
+        "CompressedBytes": 4837,
+        "ExpandedBytes": 524288,
+        "SceneCount": 100,
+        "Seed": 57057,
+        "Sha256": "5f36aa7cb6e82af82941c32fe2de2ac0a2d3b27b551b65ce53f58853e062cb81",
+        "StoryFileCount": 10,
+        "Tier": "Typical"
+      },
+      "architecture": "X64",
+      "choiceLatencyMs": 157.5242,
+      "coldApplicationOpenAndFirstPlayableMs": 1256.8293,
+      "commit": "e48c04054be414ca2ae6f4d521d74d86878a552e",
+      "host": "Linux Photino",
+      "measurement": "single integration observation; first process/cache state documented by runner",
+      "os": "Ubuntu 24.04.5 LTS",
+      "physicalMemoryBytes": 16760311808,
+      "processorCount": 4,
+      "report": "linux.trx",
+      "runtime": ".NET 11.0.1",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusNativePerformanceTests.Photino_opens_real_file_corpus_and_accepts_a_choice(tierName: \"Typical\")",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 1100,
+        "CompressedBytes": 48555,
+        "ExpandedBytes": 5242880,
+        "SceneCount": 1000,
+        "Seed": 57057,
+        "Sha256": "86b9ecd479c3dcc43d624989793e6ac2bc70e08b04eaab6543cd9c9324be2121",
+        "StoryFileCount": 100,
+        "Tier": "Medium"
+      },
+      "architecture": "X64",
+      "choiceLatencyMs": 147.2732,
+      "coldApplicationOpenAndFirstPlayableMs": 1222.7427,
+      "commit": "e48c04054be414ca2ae6f4d521d74d86878a552e",
+      "host": "Linux Photino",
+      "measurement": "single integration observation; first process/cache state documented by runner",
+      "os": "Ubuntu 24.04.5 LTS",
+      "physicalMemoryBytes": 16760311808,
+      "processorCount": 4,
+      "report": "linux.trx",
+      "runtime": ".NET 11.0.1",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusNativePerformanceTests.Photino_opens_real_file_corpus_and_accepts_a_choice(tierName: \"Medium\")",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 11000,
+        "CompressedBytes": 294955,
+        "ExpandedBytes": 26214400,
+        "SceneCount": 10000,
+        "Seed": 57057,
+        "Sha256": "512edccc43d89c26828a87acf40fb63ebc41135837d98e6f17d711ef29748010",
+        "StoryFileCount": 500,
+        "Tier": "Large"
+      },
+      "architecture": "X64",
+      "choiceLatencyMs": 293.0134,
+      "coldApplicationOpenAndFirstPlayableMs": 2493.068,
+      "commit": "e48c04054be414ca2ae6f4d521d74d86878a552e",
+      "host": "Linux Photino",
+      "measurement": "single integration observation; first process/cache state documented by runner",
+      "os": "Ubuntu 24.04.5 LTS",
+      "physicalMemoryBytes": 16760311808,
+      "processorCount": 4,
+      "report": "linux.trx",
+      "runtime": ".NET 11.0.1",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusNativePerformanceTests.Photino_opens_real_file_corpus_and_accepts_a_choice(tierName: \"Large\")",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 55000,
+        "CompressedBytes": 853679,
+        "ExpandedBytes": 52428800,
+        "SceneCount": 50000,
+        "Seed": 57057,
+        "Sha256": "de96bbf6bdd097b4fe0c7828c9369357acd0fcdfff73192c88ef68e8aa663a8e",
+        "StoryFileCount": 1000,
+        "Tier": "Gigantic"
+      },
+      "architecture": "X64",
+      "choiceLatencyMs": 239.2871,
+      "coldApplicationOpenAndFirstPlayableMs": 5166.4629,
+      "commit": "e48c04054be414ca2ae6f4d521d74d86878a552e",
+      "host": "Linux Photino",
+      "measurement": "single integration observation; first process/cache state documented by runner",
+      "os": "Ubuntu 24.04.5 LTS",
+      "physicalMemoryBytes": 16760311808,
+      "processorCount": 4,
+      "report": "linux.trx",
+      "runtime": ".NET 11.0.1",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusNativePerformanceTests.Photino_opens_real_file_corpus_and_accepts_a_choice(tierName: \"Gigantic\")",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "ChoiceCount": 110,
+        "CompressedBytes": 7841799,
+        "ExpandedBytes": 10485760,
+        "SceneCount": 100,
+        "Seed": 57057,
+        "Sha256": "47dd66a4b2baedef2404791f0bf51d1705159ffaf261178ab89a6f47c9ff5423",
+        "StoryFileCount": 10,
+        "Tier": "Low-compressibility"
+      },
+      "browser": "webkit",
+      "host": "browser",
+      "measurement": "single integration observation; not a percentile",
+      "report": "webkit.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Low_compressibility_archive_stays_within_upload_limit_and_is_playable",
+      "testOutcome": "Passed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Medium"
+      },
+      "browser": "webkit",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 2001.'\nBut was: 'Scene 16Passage for Tester; visit 1999.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"1000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 1999.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 1999.",
+      "host": "browser",
+      "report": "webkit.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Medium\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Gigantic"
+      },
+      "browser": "webkit",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 20001.'\nBut was: 'Scene 10008Passage for Tester; visit 20000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.10008\" aria-label=\"Current passage\" data-tw-passage-index=\"10000\">\u2026</section>\n        - unexpected value \"Scene 10008Passage for Tester; visit 20000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 10008\" [level=2]\n    - paragraph: Passage for Tester; visit 20000.",
+      "host": "browser",
+      "report": "webkit.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Gigantic\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Large"
+      },
+      "browser": "webkit",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 10001.'\nBut was: 'Scene 5008Passage for Tester; visit 10000.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    361 \u00d7 locator resolved to <section tabindex=\"-1\" class=\"tw-frame tw-latest\" data-tw-scene=\"scene.5008\" data-tw-passage-index=\"5000\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 5008Passage for Tester; visit 10000.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 5008\" [level=2]\n    - paragraph: Passage for Tester; visit 10000.",
+      "host": "browser",
+      "report": "webkit.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Large\")",
+      "testOutcome": "Failed"
+    },
+    {
+      "Metadata": {
+        "Tier": "Typical"
+      },
+      "browser": "webkit",
+      "error": "Microsoft.Playwright.PlaywrightException : Locator expected to contain text 'Passage for Tester; visit 201.'\nBut was: 'Scene 16Passage for Tester; visit 199.' \nCall log:\n  - Expect \"ToContainTextAsync\" GetByRole(AriaRole.Region, new() { Name = \"Current passage\" }) with timeout 180000ms\n  - waiting for GetByRole(AriaRole.Region, new() { Name = \"Current passage\" })\n    362 \u00d7 locator resolved to <section tabindex=\"-1\" data-tw-scene=\"scene.16\" class=\"tw-frame tw-latest\" data-tw-passage-index=\"100\" aria-label=\"Current passage\">\u2026</section>\n        - unexpected value \"Scene 16Passage for Tester; visit 199.\"\nAria snapshot:\n- region \"Current passage\":\n  - group \"New story passage\":\n    - heading \"Scene 16\" [level=2]\n    - paragraph: Passage for Tester; visit 199.",
+      "host": "browser",
+      "report": "webkit.trx",
+      "testName": "Talewright.Player.E2E.Tests.RealCorpusBrowserPerformanceTests.Real_file_archive_loads_plays_and_restores_history(tierName: \"Typical\")",
+      "testOutcome": "Failed"
+    }
+  ],
+  "jobResults": {
+    "benchmarksAndPublication": "failure",
+    "browserPlayer": "failure",
+    "linuxPhotino": "success"
+  },
+  "metadata": [],
+  "publications": [],
+  "runAttempt": 1,
+  "runId": "50805241134",
+  "schemaVersion": 1,
+  "workflowRunUrl": "https://github.com/squid-farm/talewright/actions/runs/50805241134"
+}
