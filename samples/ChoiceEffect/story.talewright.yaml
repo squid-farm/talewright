@@ -1,0 +1,12 @@
+game:
+  id: choice-effect
+  title: Choice Effects
+  start: office
+  talemark: 2
+  ruleset: none
+
+characters:
+  player: {first-name: Ada}
+
+flags: [witness-questioned]
+vars: {questions: 0}

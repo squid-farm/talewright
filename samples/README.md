@@ -19,6 +19,14 @@ the other two copies.
 
 Run it with `dotnet run --project apps/desktop -- samples/Blacksmith`.
 
+## Choice Effects (`ChoiceEffect/`)
+
+A short story showing scene choice effects on authored choices and generated hub offers. The effect
+runs only after selecting a choice targeting the scene; a side-door scene that diverts directly to
+the same destination does not run it.
+
+Run it with `dotnet run --project apps/desktop -- samples/ChoiceEffect`.
+
 ## The Lost Relic (`LostRelic/`)
 
 A four-chapter adventure with three endings. Mara Burns (or your created

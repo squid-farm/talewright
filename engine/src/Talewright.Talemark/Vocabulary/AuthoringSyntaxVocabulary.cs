@@ -149,6 +149,8 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.Title, SceneVocabulary.Title, "Scene title shown to players."),
             new(AuthoringTokenKind.ChoiceLabel, SceneVocabulary.ChoiceLabel,
                 "Reader text used for hub choices and bare choices diverting to this scene; it does not create a heading."),
+            new(AuthoringTokenKind.ChoiceEffect, SceneVocabulary.ChoiceEffect,
+                "Runs these effects as one batch when a player selects a choice targeting this scene, whether authored or generated. Automatic and trigger diverts do not run them."),
             new(AuthoringTokenKind.Continues, SceneVocabulary.Continues,
                 "Adds this scene's text to the previous passage without a heading or section break."),
             new(AuthoringTokenKind.Requires, SceneVocabulary.Requires, "Boolean condition controlling whether this scene is available."),

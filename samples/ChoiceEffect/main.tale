@@ -1,0 +1,27 @@
+=== office
+@title Choose how to reach the witness
+@hub investigation
+@hub-limit 1
+
+Questions recorded: {var:questions}.
+
+* [Question the witness directly] -> witness
+* [Take the side door] -> side-door
+
+=== witness
+@title The Witness
+@choice-label Question the witness
+@tags investigation
+@choice-effect var:questions += 1; set flag:witness-questioned
+
+{if flag:witness-questioned}
+A player choice targeting this scene was selected.
+{else}
+The side door diverted here without running the choice effect.
+{/if}
+Questions recorded: {var:questions}.
+
+* [Return to the office] -> office
+
+=== side-door
+-> witness

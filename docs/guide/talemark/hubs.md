@@ -16,7 +16,8 @@ write invented function syntax in a hub selector.
 game: { id: investigation, title: An Investigation, start: office }
 characters:
   player: { first-name: Ada }
-flags: [murder-happened]
+flags: [murder-happened, witness-questioned]
+vars: {leads: 0}
 ```
 
 `story.tale`:
@@ -28,6 +29,8 @@ flags: [murder-happened]
 @hub-limit 2
 
 Choose your next lead.
+* [Question the witness directly] -> witness
+* [Take the side door] -> side-door
 * [Wait for the midnight report] (requires not flag:murder-happened) { set flag:murder-happened } -> office
 * [Close the case] -> END
 
@@ -37,9 +40,13 @@ Choose your next lead.
 @tags investigation
 @priority 10
 @once
+@choice-effect var:leads += 1; set flag:witness-questioned
 
 The witness remembers a voice.
 * [Return] -> office
+
+=== side-door
+-> witness
 
 === study
 @title Search the Study
@@ -53,6 +60,10 @@ You discover the body.
 Initially the witness is available and the study is shown but disabled. After the report, the study
 is available. Once visited, the witness is not offered again because of `@once`.
 The explicit exit prevents the hub from trapping the player after leads run out.
+`@choice-effect` runs as one batch only when a player selects a choice targeting its scene. It applies
+to both the authored choice and generated offer above, not while the hub is built or shown. The side
+door enters the witness scene by a direct divert, so it does not run the effect; trigger diverts do
+not run it either.
 
 ## Selection rules
 
