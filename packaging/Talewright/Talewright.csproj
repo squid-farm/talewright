@@ -17,7 +17,7 @@
     <ProjectReference Include="../../engine/src/Talewright.Talemark/Talewright.Talemark.csproj" PrivateAssets="all" />
     <ProjectReference Include="../../engine/src/Talewright.Runtime/Talewright.Runtime.csproj" PrivateAssets="all" />
     <PackageReference Include="MessagePack" Version="3.1.12" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <Target Name="IncludeEngineAssemblies" DependsOnTargets="ResolveReferences">
     <ItemGroup>
