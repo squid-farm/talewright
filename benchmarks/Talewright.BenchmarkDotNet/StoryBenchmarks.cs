@@ -49,8 +49,8 @@ public class StoryBenchmarks
 
         _history = BuildHistory(tier.HistoryDepth);
         _choiceKey = _history.Current.Choices[0].Key;
-        var redoCursor = tier.HistoryDepth / 2;
-        _redoPrefixSave = CreateSaveAtCursor(_history.Save(), redoCursor);
+        _save = _history.Save();
+        _redoPrefixSave = BenchmarkSaveFixture.RestoreAtRedoCursor(_story, _save, tier.HistoryDepth / 2).Save();
         var hubFiles = _directorySource.Files.ToDictionary(pair => pair.Key, pair => pair.Value);
         hubFiles[StorySource.ManifestFileName] = hubFiles[StorySource.ManifestFileName]
             .Replace("start: scene.0", $"start: scene.{tier.SceneCount - 1}", StringComparison.Ordinal);
@@ -63,7 +63,6 @@ public class StoryBenchmarks
             .ToArray();
         PrepareHubChoice();
 
-        _save = _history.Save();
         _saveRoot = prefix + "-saves";
         _saveStore = new FileSaveStore(_saveRoot);
         _publishOutput = prefix + "-published.zip";
@@ -289,11 +288,6 @@ public class StoryBenchmarks
         }
 
         return history;
-    }
-
-    private static byte[] CreateSaveAtCursor(byte[] saveBytes, int cursor)
-    {
-        return SaveFormat.Write(SaveFormat.Read(saveBytes) with { Cursor = cursor });
     }
 
     private static StoryDefinition Compile(StorySource source)
