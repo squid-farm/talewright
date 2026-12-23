@@ -55,6 +55,7 @@ public sealed class StoryHoverTests
     [InlineData("{player:first-name#ita|lic}", "italic formatting", "italic")]
     [InlineData("@req|uires player:hp > 0", "Boolean condition", "requires")]
     [InlineData("@choice-eff|ect var:coins += 1", "player selects a choice", "choice-effect")]
+    [InlineData("@choice-eff|ect var:coins += 1", "selected outcome's batch after the roll", "choice-effect")]
     [InlineData("@frag|ment city", "reusable read-only", "fragment")]
     [InlineData("@part|ial city", "may apply effects", "partial")]
     [InlineData("@requires flag:ready, sho|wn", "Shows a choice", "shown")]

@@ -25,6 +25,7 @@ public sealed partial class ServerTests
     [InlineData("{player:first-name#cus|tom}", "Modifier", "custom")]
     [InlineData("@req|uires player:hp > 0", "Boolean condition", "requires")]
     [InlineData("@choice-eff|ect var:coins += 1", "player selects a choice", "choice-effect")]
+    [InlineData("@choice-eff|ect var:coins += 1", "selected outcome's batch after the roll", "choice-effect")]
     [InlineData("@requires player h|as rope", "holds an item", "has")]
     [InlineData("@requires player h|as rope 20", "specified quantity", "has")]
     [InlineData("~ player:hp -|= 1", "Subtracts a numeric", "-=")]

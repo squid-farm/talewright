@@ -63,7 +63,9 @@ The explicit exit prevents the hub from trapping the player after leads run out.
 `@choice-effect` runs as one batch only when a player selects a choice targeting its scene. It applies
 to both the authored choice and generated offer above, not while the hub is built or shown. The side
 door enters the witness scene by a direct divert, so it does not run the effect; trigger diverts do
-not run it either.
+not run it either. For a fixed-target choice, destination effects run in the same batch after the
+choice's own effects. For a skill-check choice, those effects run with the selected outcome's effects
+after the roll; effects on the choice itself still run and settle triggers before the check resolves.
 
 ## Selection rules
 

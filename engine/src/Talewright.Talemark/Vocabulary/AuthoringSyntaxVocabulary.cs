@@ -150,7 +150,7 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.ChoiceLabel, SceneVocabulary.ChoiceLabel,
                 "Reader text used for hub choices and bare choices diverting to this scene; it does not create a heading."),
             new(AuthoringTokenKind.ChoiceEffect, SceneVocabulary.ChoiceEffect,
-                "Runs these effects as one batch when a player selects a choice targeting this scene, whether authored or generated. Automatic and trigger diverts do not run them."),
+                "Runs when a player selects a choice targeting this scene, whether authored or generated. For fixed targets, these effects join the choice effect batch; for skill checks, they join the selected outcome's batch after the roll. Automatic and trigger diverts do not apply them."),
             new(AuthoringTokenKind.Continues, SceneVocabulary.Continues,
                 "Adds this scene's text to the previous passage without a heading or section break."),
             new(AuthoringTokenKind.Requires, SceneVocabulary.Requires, "Boolean condition controlling whether this scene is available."),
