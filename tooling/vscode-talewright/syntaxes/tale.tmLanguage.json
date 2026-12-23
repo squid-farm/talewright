@@ -13,7 +13,7 @@
       "captures": {"1": {"name": "keyword.control.metadata.tale"}}
     },
     {
-      "match": "^\\s*(@(?:choice-label|choice-effect))(?=\\s|$)",
+      "match": "^\\s*(@(?:choice-label|hub-effect))(?=\\s|$)",
       "captures": {"1": {"name": "keyword.control.metadata.tale"}}
     },
     {

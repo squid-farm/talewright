@@ -55,14 +55,14 @@ public sealed partial class ServerTests
     {
         await using var client = new Client();
         File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
-            game: { id: choice-effect, title: Choice effect, start: start, talemark: 2 }
+            game: { id: hub-effect, title: Choice effect, start: start, talemark: 2 }
             flags: [ready]
             vars: { coins: 0 }
             """);
         var initialized = await client.Initialize();
         const string tale = """
             === start
-            @choice-effect var:coins += 1; set flag:ready
+            @hub-effect var:coins += 1; set flag:ready
             * [Continue] -> END
             """;
         await client.Open("start.tale", tale, 1);
@@ -77,7 +77,7 @@ public sealed partial class ServerTests
             .EnumerateArray().Select(value => value.GetString()!).ToArray();
         var tokens = Decode(data, legend, tale);
 
-        Assert.Contains(tokens, token => token.Text == "choice-effect" && token.Type == "keyword");
+        Assert.Contains(tokens, token => token.Text == "hub-effect" && token.Type == "keyword");
         Assert.Contains(tokens, token => token.Text == "var" && token.Type == "namespace");
         Assert.Contains(tokens, token => token.Text == "coins" && token.Type == "variable");
         Assert.Contains(tokens, token => token.Text == "flag" && token.Type == "namespace");

@@ -1,6 +1,6 @@
 game:
-  id: choice-effect
-  title: Choice Effects
+  id: hub-effect
+  title: Hub Effects
   start: office
   talemark: 2
   ruleset: none

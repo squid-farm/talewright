@@ -27,11 +27,11 @@ public sealed class TalemarkClassifierTests
     {
         const string tale = """
             === start
-            @choice-effect var:coins += 1; set flag:ready
+            @hub-effect var:coins += 1; set flag:ready
             """;
         var tokens = TalemarkClassifier.Classify("main.tale", tale);
 
-        Assert.Contains(tokens, token => TextOf(tale, token) == "choice-effect" &&
+        Assert.Contains(tokens, token => TextOf(tale, token) == "hub-effect" &&
             token.Kind == TalemarkClassificationKind.Keyword);
         Assert.Contains(tokens, token => TextOf(tale, token) == "var" &&
             token.Kind == TalemarkClassificationKind.Namespace);

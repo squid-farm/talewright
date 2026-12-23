@@ -60,7 +60,7 @@ public sealed class ChoiceReplayIdentityTests
     }
 
     [Fact]
-    public void Authored_choice_identity_includes_its_destination_choice_effects()
+    public void Authored_choice_identity_ignores_its_destination_hub_effect()
     {
         static StoryDefinition Compile(string effect) =>
             StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -75,7 +75,8 @@ public sealed class ChoiceReplayIdentityTests
                     === start
                     * [Continue] -> finish
                     === finish
-                    @choice-effect {effect}
+                    @tags room
+                    @hub-effect {effect}
                     -> END
                     """,
             })).Story!;
@@ -83,12 +84,12 @@ public sealed class ChoiceReplayIdentityTests
         var first = Compile("var:count += 1");
         var changed = Compile("var:count += 2");
 
-        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+        Assert.Equal(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
             changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
     }
 
     [Fact]
-    public void Skill_check_choice_identity_includes_each_destination_choice_effect()
+    public void Skill_check_choice_identity_ignores_outcome_destination_hub_effects()
     {
         static StoryDefinition Compile(string effect) =>
             StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -105,10 +106,12 @@ public sealed class ChoiceReplayIdentityTests
                       success: -> success
                       failure: -> failure
                     === success
-                    @choice-effect {effect}
+                    @tags room
+                    @hub-effect {effect}
                     -> END
                     === failure
-                    @choice-effect var:count -= 1
+                    @tags room
+                    @hub-effect var:count -= 1
                     -> END
                     """,
             })).Story!;
@@ -116,7 +119,7 @@ public sealed class ChoiceReplayIdentityTests
         var first = Compile("var:count += 1");
         var changed = Compile("var:count += 2");
 
-        Assert.NotEqual(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
+        Assert.Equal(first.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity,
             changed.GetScene(new SceneId("start")).Choices.Single().ReplayIdentity);
     }
 
@@ -249,7 +252,7 @@ public sealed class ChoiceReplayIdentityTests
                 * [Leave] -> END
                 === witness
                 @tags room
-                @choice-effect set flag:questioned
+                @hub-effect set flag:questioned
                 -> END
                 === other
                 @tags room

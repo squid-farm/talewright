@@ -19,11 +19,10 @@ the other two copies.
 
 Run it with `dotnet run --project apps/desktop -- samples/Blacksmith`.
 
-## Choice Effects (`ChoiceEffect/`)
+## Hub Effects (`ChoiceEffect/`)
 
-A short story showing scene choice effects on authored choices and generated hub offers. The effect
-runs only after selecting a choice targeting the scene; a side-door scene that diverts directly to
-the same destination does not run it.
+A short story showing `@hub-effect` on an offered scene. Pick the generated offer to record a
+question. The authored choice and the side-door divert reach the same witness without recording one.
 
 Run it with `dotnet run --project apps/desktop -- samples/ChoiceEffect`.
 

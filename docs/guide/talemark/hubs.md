@@ -40,7 +40,7 @@ Choose your next lead.
 @tags investigation
 @priority 10
 @once
-@choice-effect var:leads += 1; set flag:witness-questioned
+@hub-effect var:leads += 1; set flag:witness-questioned
 
 The witness remembers a voice.
 * [Return] -> office
@@ -60,12 +60,12 @@ You discover the body.
 Initially the witness is available and the study is shown but disabled. After the report, the study
 is available. Once visited, the witness is not offered again because of `@once`.
 The explicit exit prevents the hub from trapping the player after leads run out.
-`@choice-effect` runs as one batch only when a player selects a choice targeting its scene. It applies
-to both the authored choice and generated offer above, not while the hub is built or shown. The side
-door enters the witness scene by a direct divert, so it does not run the effect; trigger diverts do
-not run it either. For a fixed-target choice, destination effects run in the same batch after the
-choice's own effects. For a skill-check choice, those effects run with the selected outcome's effects
-after the roll; effects on the choice itself still run and settle triggers before the check resolves.
+Put `@hub-effect` on the **offered scene**, not the hub. The witness effect above runs as one batch
+when the player picks **Speak to the witness**, not when the hub lists it. Triggers settle after the
+batch, before entering the scene. The authored choice and the side-door divert don't run this effect,
+nor do trigger diverts. Use an inline effect for an authored choice, or a `~` line in the scene body
+for an effect that should run when play reaches that line regardless of how the scene was entered.
+A scene without `@tags` cannot be offered, so its `@hub-effect` produces a warning.
 
 ## Selection rules
 

@@ -23,7 +23,7 @@ internal static partial class TaleSyntaxParser
         private (int Line, int Column) _suppressedAt;
         private bool _hasHub;
         private bool _hasHubLimit;
-        private bool _hasChoiceEffect;
+        private bool _hasHubEffect;
         private bool _hasTitle;
         private bool _hasContinues;
         private bool _hasClear;
