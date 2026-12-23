@@ -36,6 +36,11 @@ test('fallback keeps lightweight structural scopes', () => {
   hasScope('@continues', '@continues', 'keyword.control.metadata.tale');
   hasScope('@choice-label', '@choice-label', 'keyword.control.metadata.tale');
   hasScope('@choice-label Speak to the guide', '@choice-label', 'keyword.control.metadata.tale');
+  hasScope('@hub-effect var:coins += 1; set flag:ready', '@hub-effect', 'keyword.control.metadata.tale');
+  hasScope('@hub-effect var:coins += 1; set flag:ready', 'var', 'entity.name.namespace.tale');
+  hasScope('@hub-effect var:coins += 1; set flag:ready', 'coins', 'variable.other.tale');
+  hasScope('@hub-effect var:coins += 1; set flag:ready', 'flag', 'entity.name.namespace.tale');
+  hasScope('@hub-effect var:coins += 1; set flag:ready', 'ready', 'variable.other.tale');
   hasScope('@fragment prose, city', '@fragment', 'keyword.control.metadata.tale');
   hasScope('@partial prose, city', '@partial', 'keyword.control.metadata.tale');
   hasScope('=== temple.hall', 'temple.hall', 'entity.name.section.tale');

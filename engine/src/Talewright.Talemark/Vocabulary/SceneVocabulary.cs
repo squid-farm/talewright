@@ -13,7 +13,7 @@ internal enum SceneMetadataKey
     Once,
     Hub,
     HubLimit,
-    ChoiceEffect,
+    HubEffect,
     Fragment,
     Partial,
 }
@@ -58,7 +58,8 @@ public static class SceneVocabulary
     internal const string Once = "once";
     internal const string Hub = "hub";
     internal const string HubLimit = "hub-limit";
-    internal const string ChoiceEffect = "choice-effect";
+    internal const string HubEffect = "hub-effect";
+    internal const string FormerHubEffect = "choice-effect";
     internal const string Fragment = "fragment";
     internal const string Partial = "partial";
     internal const string LegacyHubAllPrefix = "all(";
@@ -82,7 +83,7 @@ public static class SceneVocabulary
     internal const char EmphasisMarker = '_';
 
     internal static readonly string[] MetadataSpellings =
-        [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, ChoiceEffect, Fragment, Partial];
+        [Title, ChoiceLabel, Continues, Requires, Tags, Priority, Once, Hub, HubLimit, HubEffect, Fragment, Partial];
 
     internal static bool TryGetMetadataKey(ReadOnlySpan<char> text, out SceneMetadataKey key)
     {
@@ -115,8 +116,8 @@ public static class SceneVocabulary
             case HubLimit:
                 key = SceneMetadataKey.HubLimit;
                 return true;
-            case ChoiceEffect:
-                key = SceneMetadataKey.ChoiceEffect;
+            case HubEffect:
+                key = SceneMetadataKey.HubEffect;
                 return true;
             case Fragment:
                 key = SceneMetadataKey.Fragment;
@@ -178,7 +179,7 @@ public static class SceneVocabulary
         SceneMetadataKey.Once => Once,
         SceneMetadataKey.Hub => Hub,
         SceneMetadataKey.HubLimit => HubLimit,
-        SceneMetadataKey.ChoiceEffect => ChoiceEffect,
+        SceneMetadataKey.HubEffect => HubEffect,
         SceneMetadataKey.Fragment => Fragment,
         SceneMetadataKey.Partial => Partial,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),

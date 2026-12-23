@@ -373,6 +373,9 @@ public static class TalemarkClassifier
                     case SceneMetadataKey.ChoiceLabel:
                         AddInline(SourceText.Single(value.ToString(), location));
                         break;
+                    case SceneMetadataKey.HubEffect:
+                        ClassifyExpression(value, location);
+                        break;
                     case SceneMetadataKey.Continues:
                         break;
                     case SceneMetadataKey.Requires:

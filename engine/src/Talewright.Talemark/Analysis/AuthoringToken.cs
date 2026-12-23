@@ -77,6 +77,7 @@ public enum AuthoringTokenKind
     Fragment,
     Partial,
     FirstVisit,
+    HubEffect,
 }
 
 /// <summary>A parsed syntax token or manifest property, without editor-specific presentation.</summary>

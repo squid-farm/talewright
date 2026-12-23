@@ -16,7 +16,8 @@ write invented function syntax in a hub selector.
 game: { id: investigation, title: An Investigation, start: office }
 characters:
   player: { first-name: Ada }
-flags: [murder-happened]
+flags: [murder-happened, witness-questioned]
+vars: {leads: 0}
 ```
 
 `story.tale`:
@@ -28,6 +29,8 @@ flags: [murder-happened]
 @hub-limit 2
 
 Choose your next lead.
+* [Question the witness directly] -> witness
+* [Take the side door] -> side-door
 * [Wait for the midnight report] (requires not flag:murder-happened) { set flag:murder-happened } -> office
 * [Close the case] -> END
 
@@ -37,9 +40,13 @@ Choose your next lead.
 @tags investigation
 @priority 10
 @once
+@hub-effect var:leads += 1; set flag:witness-questioned
 
 The witness remembers a voice.
 * [Return] -> office
+
+=== side-door
+-> witness
 
 === study
 @title Search the Study
@@ -53,6 +60,12 @@ You discover the body.
 Initially the witness is available and the study is shown but disabled. After the report, the study
 is available. Once visited, the witness is not offered again because of `@once`.
 The explicit exit prevents the hub from trapping the player after leads run out.
+Put `@hub-effect` on the **offered scene**, not the hub. The witness effect above runs as one batch
+when the player picks **Speak to the witness**, not when the hub lists it. Triggers settle after the
+batch, before entering the scene. The authored choice and the side-door divert don't run this effect,
+nor do trigger diverts. Use an inline effect for an authored choice, or a `~` line in the scene body
+for an effect that should run when play reaches that line regardless of how the scene was entered.
+A scene without `@tags` cannot be offered, so its `@hub-effect` produces a warning.
 
 ## Selection rules
 

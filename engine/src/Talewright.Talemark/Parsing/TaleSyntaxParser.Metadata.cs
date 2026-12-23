@@ -93,6 +93,13 @@ internal static partial class TaleSyntaxParser
                 space < 0 ? line.Indent + content.Length : line.Indent + space + 2 + Lead(value), value.Trim().Length));
             if (line.MetadataKey is not { } key)
             {
+                if ((space < 0 ? rest : rest[..space]).Trim().SequenceEqual(SceneVocabulary.FormerHubEffect))
+                {
+                    Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
+                        $"Use '{SceneVocabulary.MetadataMarker}{SceneVocabulary.HubEffect}' instead. " +
+                        "It applies only to generated hub choices.");
+                    return line with { IsInvalid = true };
+                }
                 if (!SceneVocabulary.IsClearMetadata(content))
                     return line;
 
@@ -121,20 +128,20 @@ internal static partial class TaleSyntaxParser
                 seen = true;
             }
 
-            if (key == SceneMetadataKey.ChoiceEffect)
+            if (key == SceneMetadataKey.HubEffect)
             {
-                if (_hasChoiceEffect)
+                if (_hasHubEffect)
                 {
                     Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
-                        $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.ChoiceEffect}' directive.");
+                        $"Duplicate '{SceneVocabulary.MetadataMarker}{SceneVocabulary.HubEffect}' directive.");
                     return line with { IsInvalid = true };
                 }
 
-                _hasChoiceEffect = true;
+                _hasHubEffect = true;
                 if (value.Trim().IsEmpty)
                 {
                     Error(line, CompilerDiagnosticCodes.InvalidSceneMetadata,
-                        $"'{SceneVocabulary.MetadataMarker}{SceneVocabulary.ChoiceEffect}' needs one or more effects " +
+                        $"'{SceneVocabulary.MetadataMarker}{SceneVocabulary.HubEffect}' needs one or more effects " +
                         "separated by semicolons.");
                     return line with { IsInvalid = true };
                 }
