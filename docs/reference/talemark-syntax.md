@@ -655,7 +655,8 @@ with migration guidance. For now, only `player:inventory` is a source. The loop 
 cannot be used in the body yet ([#916](https://github.com/squid-farm/talewright/issues/916)); choices
 inside loops ([#876](https://github.com/squid-farm/talewright/issues/876)), counted loops
 ([#877](https://github.com/squid-farm/talewright/issues/877)) and nested loops are also unsupported.
-Put each loop directive alone on its own line.
+Put each loop directive alone on its own line. A space or tab after `for` marks a loop header even
+when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
 
 **Literal braces.** Write `\{` and `\}` for literal braces in prose. A line starting with `*` followed
 by a space or `[` is a choice; `*emphasis*` at the start of a line is prose.

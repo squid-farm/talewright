@@ -151,6 +151,18 @@ public sealed class InventoryLoopSyntaxTests
         Assert.Contains(message, diagnostic.Message);
     }
 
+    [Theory]
+    [InlineData("{for }")]
+    [InlineData("{ for\t}")]
+    public void Empty_loop_headers_report_one_loop_diagnostic_and_keep_the_close_balanced(string header)
+    {
+        var result = Compile($"=== camp\n{header}\nBody.\n{{/for}}\n-> END");
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
+        Assert.Equal(new SourceLocation("main.tale", 2, header.Length), diagnostic.Location);
+    }
+
     public static IEnumerable<object[]> ReservedNames =>
     [
         [ExpressionVocabulary.Var],
@@ -214,6 +226,22 @@ public sealed class InventoryLoopSyntaxTests
         Assert.Equal(2, diagnostic.Location.Line);
         Assert.Equal(content.IndexOf(directive, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
         Assert.DoesNotContain(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidExpression);
+    }
+
+    [Theory]
+    [InlineData("{ for gear in player:inventory }")]
+    [InlineData("{ /for }")]
+    [InlineData("{for }")]
+    public void Inline_loop_directives_in_expression_strings_preserve_the_source_range(string directive)
+    {
+        const string prefix = "~ var:label = \"before ";
+        var result = Compile($"=== camp\n{prefix}{directive}\"\n-> END", Manifest + "\nvars: {label: ''}");
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnbalancedBlock, diagnostic.Code);
+        Assert.Equal(new SourceLocation("main.tale", 2, prefix.Length + 1), diagnostic.Location);
+        Assert.Equal(new SourceLocation("main.tale", 2, prefix.Length + directive.Length + 1),
+            diagnostic.EndLocation);
     }
 
     [Fact]

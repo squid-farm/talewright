@@ -644,7 +644,7 @@ internal static class InlineParser
 
         var trimmed = inner.Trim();
         var leading = inner.Length - inner.TrimStart().Length;
-        if (IsLoopBlockDirective(trimmed))
+        if (IsLoopBlockDirective(inner))
         {
             ReportLoopBlockDirective(context.Diagnostics, context.Source, open, close);
             return null;
@@ -671,11 +671,14 @@ internal static class InlineParser
         return fragment;
     }
 
-    internal static bool IsLoopBlockDirective(ReadOnlySpan<char> text) =>
-        text.SequenceEqual(SceneVocabulary.EndFor) ||
-        text.Length > SceneVocabulary.For.Length &&
-        text.StartsWith(SceneVocabulary.For, StringComparison.Ordinal) &&
-        char.IsWhiteSpace(text[SceneVocabulary.For.Length]);
+    internal static bool IsLoopBlockDirective(ReadOnlySpan<char> text)
+    {
+        var inner = text.TrimStart();
+        return inner.TrimEnd().SequenceEqual(SceneVocabulary.EndFor) ||
+               inner.Length > SceneVocabulary.For.Length &&
+               inner.StartsWith(SceneVocabulary.For, StringComparison.Ordinal) &&
+               char.IsWhiteSpace(inner[SceneVocabulary.For.Length]);
+    }
 
     internal static void ReportLoopBlockDirective(DiagnosticBag diagnostics, SourceText source, int open, int close) =>
         diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,

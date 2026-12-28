@@ -48,7 +48,7 @@ internal static partial class TaleSyntaxParser
             while (valueOffset < inner.Length && char.IsWhiteSpace(inner[valueOffset]))
                 valueOffset++;
             return WithPart(line, new(head, keyword.Length, line.Indent + 1 + valueOffset,
-                inner.TrimEnd().Length - valueOffset));
+                inner[valueOffset..].TrimEnd().Length));
         }
 
         private TaleLineSyntax PartialUse(TaleLineSyntax line, ReadOnlySpan<char> content)
