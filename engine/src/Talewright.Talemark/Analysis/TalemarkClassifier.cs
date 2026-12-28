@@ -317,6 +317,8 @@ public static class TalemarkClassifier
                 case TaleLineKind.BlockIf:
                 case TaleLineKind.BlockElse:
                 case TaleLineKind.BlockEndIf:
+                case TaleLineKind.BlockFor:
+                case TaleLineKind.BlockEndFor:
                 case TaleLineKind.PartialUse:
                     ClassifyBlockLine(scene, line, raw);
                     break;
@@ -416,6 +418,8 @@ public static class TalemarkClassifier
                 TalemarkClassificationKind.Keyword);
             if (line.Kind == TaleLineKind.BlockIf)
                 ClassifyExpression(syntax.Value(scene, line), At(scene, line, part.ValueStart));
+            else if (line.Kind == TaleLineKind.BlockFor)
+                ClassifyLoopHeader(scene, line, part);
             else if (line.Kind == TaleLineKind.PartialUse && part.ValueLength > 0)
                 Add(scene.FileLine(line.Line) + 1, part.ValueStart, part.ValueLength,
                     TalemarkClassificationKind.Identifier);
@@ -423,6 +427,30 @@ public static class TalemarkClassifier
             var close = raw.LastIndexOf(SceneVocabulary.InlineClose);
             if (close >= 0)
                 Add(scene.FileLine(line.Line) + 1, close, 1, TalemarkClassificationKind.Punctuation);
+        }
+
+        private void ClassifyLoopHeader(TaleSceneSyntax scene, TaleLineSyntax line, TaleLinePart part)
+        {
+            var header = syntax.Value(scene, line);
+            var tokens = Lexer.Tokenize(header.ToString(), talemarkVersion);
+            if (tokens[0] is { Kind: TokenKind.Identifier } name)
+                Add(At(scene, line, part.ValueStart + name.Offset),
+                    At(scene, line, part.ValueStart + name.Offset + name.Length),
+                    TalemarkClassificationKind.Identifier, TalemarkClassificationModifiers.Declaration);
+
+            if (tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In))
+            {
+                var inToken = tokens[1];
+                Add(At(scene, line, part.ValueStart + inToken.Offset),
+                    At(scene, line, part.ValueStart + inToken.Offset + inToken.Length),
+                    TalemarkClassificationKind.Keyword);
+            }
+
+            if (tokens.Count > 3)
+            {
+                var source = tokens[2];
+                ClassifyExpression(header[source.Offset..], At(scene, line, part.ValueStart + source.Offset));
+            }
         }
 
         private void ClassifySpeech(TaleSceneSyntax scene, TaleLineSyntax line, ReadOnlySpan<char> raw)

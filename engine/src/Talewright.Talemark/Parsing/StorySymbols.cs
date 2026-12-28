@@ -36,28 +36,37 @@ internal sealed class StorySymbols
     public required TextModifierRegistry Modifiers { get; init; }
     public bool UsesCustomInterpolatedModifiers { get; set; }
     public FragmentSyntaxIndex Fragments { get; init; } = new();
+    public IReadOnlyList<string> LoopNames { get; set; } = [];
 
     private StorySymbols? _withoutAnalysis;
 
     /// <summary>The same symbols without analysis, for binding text that analysis already saw elsewhere.</summary>
-    public StorySymbols WithoutAnalysis() => Analysis is null ? this : _withoutAnalysis ??= new StorySymbols
+    public StorySymbols WithoutAnalysis()
     {
-        ImageSource = ImageSource,
-        StatGuidance = StatGuidance,
-        World = World,
-        Flags = Flags,
-        Variables = Variables,
-        UnresolvedVariables = UnresolvedVariables,
-        ItemVariables = ItemVariables,
-        InitialItemVariables = InitialItemVariables,
-        VariableTypeOrigins = VariableTypeOrigins,
-        VariableDeclarations = VariableDeclarations,
-        Scenes = Scenes,
-        Declarations = Declarations,
-        Predicates = Predicates,
-        Modifiers = Modifiers,
-        Fragments = Fragments,
-    };
+        if (Analysis is null)
+            return this;
+
+        var symbols = _withoutAnalysis ??= new StorySymbols
+        {
+            ImageSource = ImageSource,
+            StatGuidance = StatGuidance,
+            World = World,
+            Flags = Flags,
+            Variables = Variables,
+            UnresolvedVariables = UnresolvedVariables,
+            ItemVariables = ItemVariables,
+            InitialItemVariables = InitialItemVariables,
+            VariableTypeOrigins = VariableTypeOrigins,
+            VariableDeclarations = VariableDeclarations,
+            Scenes = Scenes,
+            Declarations = Declarations,
+            Predicates = Predicates,
+            Modifiers = Modifiers,
+            Fragments = Fragments,
+        };
+        symbols.LoopNames = LoopNames;
+        return symbols;
+    }
 
     public string NotSceneMessage(string id) =>
         Declarations.TryGetValue(new SceneId(id), out var declaration) && declaration.Kind != TaleDeclarationKind.Scene

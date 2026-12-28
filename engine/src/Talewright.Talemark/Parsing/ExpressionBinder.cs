@@ -285,6 +285,7 @@ internal sealed class ExpressionBinder
     private Expr BindName(NameExpressionNode name)
     {
         var value = Text(name.Name);
+        RejectLoopName(value, name.Name);
         if (_symbols.World.Ruleset.FindTier(value) is { } tier)
         {
             return new TierLiteral(tier);
@@ -1011,7 +1012,10 @@ internal sealed class ExpressionBinder
         var text = Text(span);
         var separator = text.IndexOf(ExpressionVocabulary.Separator);
         if (separator < 0)
+        {
+            RejectLoopName(text, span);
             return new FixedItemOperand(inventory ? InventoryItem(span) : Item(span));
+        }
         var variable = new VarId(text[(separator + 1)..].Trim());
         if (!_symbols.ItemVariables.Contains(variable))
         {
@@ -1043,6 +1047,7 @@ internal sealed class ExpressionBinder
     private EntityId Character(ExpressionSpan span)
     {
         var name = Text(span);
+        RejectLoopName(name, span);
         var id = new EntityId(name);
         if (!_symbols.World.Characters.ContainsKey(id))
         {
@@ -1050,6 +1055,13 @@ internal sealed class ExpressionBinder
         }
 
         return id;
+    }
+
+    private void RejectLoopName(string name, ExpressionSpan span)
+    {
+        if (_symbols.LoopNames.Any(loopName => StringComparer.Ordinal.Equals(loopName, name)))
+            Fail(CompilerDiagnosticCodes.InvalidLoop,
+                "Using the loop name isn't supported yet (#916).", span);
     }
 
     private ItemId Item(ExpressionSpan span)

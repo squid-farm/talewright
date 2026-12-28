@@ -443,6 +443,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | `* -> target`                                      | Interactive, textless choice; uses the destination's `@choice-label` when present, otherwise **Continue**. `* -> END` always shows **Continue**. It only supports a divert. |
 | `-> target`                                        | Leave now; later lines do not run. A scene destination is entered automatically; `-> END` shows the final frame. An entry-check outcome targeting a scene still pauses for **Continue**. |
 | `{if expr}` / `{else}` / `{/if}`                   | Conditionals — on their own lines (block) or inside a paragraph (inline).                      |
+| `{for name in player:inventory}` / `{/for}`       | Repeat a block once for each held inventory group, on their own lines.                         |
 
 Hub selectors use one operator throughout: `and` requires every tag, and `or` requires at least one. Do not mix
 them or use either word as a tag name.
@@ -633,6 +634,33 @@ Block and inline conditions each allow 64 nested `{if}` levels; expressions allo
 prefix operators, and numeric modifiers combined. Formatting spans allow 64 nested levels.
 Exceeding any limit reports TW1016.
 Several conditional diverts may precede the choices; the first reached divert ends execution.
+
+### Loops
+
+Use a block loop to repeat lines for each held group in the player's inventory:
+
+```tale
+=== camp
+You unpack your bag by the fire.
+{for gear in player:inventory}
+You set something down.
+{/for}
+-> night
+```
+
+The loop visits groups in the order of their item declarations under `items:`; groups of each item are
+visited front to back. A divisible item is one group, so it gets one pass. An empty inventory runs no
+passes. Talemark fixes the pass list when the loop starts: giving, taking or changing items in the body
+does not add, remove or reorder passes. A divert ends the loop immediately, including a redirect from a
+trigger or skill-check outcome.
+
+Loops are available in Talemark 2, the only supported version. Talemark 1 is unsupported and fails
+with migration guidance. For now, only `player:inventory` is a source. The loop name is declared but
+cannot be used in the body yet ([#916](https://github.com/squid-farm/talewright/issues/916)); choices
+inside loops ([#876](https://github.com/squid-farm/talewright/issues/876)), counted loops
+([#877](https://github.com/squid-farm/talewright/issues/877)) and nested loops are also unsupported.
+Put each loop directive alone on its own line. A space or tab after `for` marks a loop header even
+when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
 
 **Literal braces.** Write `\{` and `\}` for literal braces in prose. A line starting with `*` followed
 by a space or `[` is a choice; `*emphasis*` at the start of a line is prose.
