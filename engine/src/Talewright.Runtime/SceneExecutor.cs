@@ -1,3 +1,4 @@
+using System.Globalization;
 using Talewright.Core.Events;
 using Talewright.Core.State;
 using Talewright.Narrative.Rendering;
@@ -26,6 +27,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly Dictionary<string, DivertTarget?> _effectDiverts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<RenderedBlock>> _prose = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _branches = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<ItemReference>> _loopSnapshots = new(StringComparer.Ordinal);
     private readonly List<string> _visits = [];
     private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
     private readonly List<ChoiceStep> _replayChoices = [];
@@ -33,6 +35,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         new(ReferenceEqualityComparer.Instance);
     private readonly List<AuthorEntryReplayStep> _entryReplay = [];
     private readonly Func<int, IEnumerable<RenderedBlock>> _notesSince = notesSince;
+    private string _pass = "";
     private Func<SkillCheckExpr, Value>? _resolveExpressionCheck;
     private Func<SkillCheckExpr, Value> ExpressionCheckResolver => _resolveExpressionCheck ??= ResolveExpressionCheck;
     internal EvaluationContext Context => renderer.CreateEvaluationContext(log.State, ExpressionCheckResolver);
@@ -70,10 +73,12 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         _effectDiverts.Clear();
         _prose.Clear();
         _branches.Clear();
+        _loopSnapshots.Clear();
         _visits.Clear();
         _settled.Clear();
         _replayChoices.Clear();
         _entryReplay.Clear();
+        _pass = "";
     }
 
     private DivertTarget? Execute(SceneDefinition scene, IReadOnlyList<SceneStep> steps, List<RenderedBlock> blocks,
@@ -89,25 +94,30 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                 Skip(step, stopReason);
                 continue;
             }
-            var settled = refresh && _settled.Contains(step.Id);
+            var id = Scoped(step);
+            if (_pass.Length > 0 && step is ChoiceStep)
+            {
+                throw new InvalidOperationException("Choices inside loops are not supported yet.");
+            }
+            var settled = refresh && _settled.Contains(id);
             if (!refresh && rememberEntry)
             {
-                _visits.Add(step.Id);
+                _visits.Add(id);
             }
             switch (step)
             {
                 case ProseStep prose:
                     if (settled)
                     {
-                        if (_notes.TryGetValue(step.Id, out var savedNotes))
+                        if (_notes.TryGetValue(id, out var savedNotes))
                             blocks.AddRange(savedNotes);
-                        blocks.AddRange(_prose[step.Id]);
+                        blocks.AddRange(_prose[id]);
                         break;
                     }
                     var renderMark = log.Events.Count;
-                    var rendered = renderer.Render([prose.Block], TemplateContext(step.Id)).Blocks;
-                    AppendSkillCheckNotes(step.Id, renderMark, blocks);
-                    if (!refresh && rememberEntry) _prose[step.Id] = rendered;
+                    var rendered = renderer.Render([prose.Block], TemplateContext(id)).Blocks;
+                    AppendSkillCheckNotes(id, renderMark, blocks);
+                    if (!refresh && rememberEntry) _prose[id] = rendered;
                     blocks.AddRange(rendered);
                     break;
                 case EffectStep effect:
@@ -115,19 +125,19 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     {
                         if (rememberEntry) _entryReplay.Add(new("effect", effect.Effects));
                         var mark = log.Events.Count;
-                        target = ApplyBatch(effect.Effects, step.Id);
-                        if (rememberEntry) _effectDiverts[step.Id] = target;
-                        Observe(DecisionKind.EntryEffect, step.Id, DecisionOutcome.Applied,
+                        target = ApplyBatch(effect.Effects, id);
+                        if (rememberEntry) _effectDiverts[id] = target;
+                        Observe(DecisionKind.EntryEffect, id, DecisionOutcome.Applied,
                             DecisionReason.Unconditional, null, mark);
-                        AppendNotes(step.Id, mark, blocks);
+                        AppendNotes(id, mark, blocks);
                         if (target is not null)
                             stopReason = DecisionReason.EarlierDivert;
                     }
                     else
                     {
                         RequireSettled(settled);
-                        blocks.AddRange(_notes[step.Id]);
-                        target = _effectDiverts.GetValueOrDefault(step.Id);
+                        blocks.AddRange(_notes[id]);
+                        target = _effectDiverts.GetValueOrDefault(id);
                         if (target is not null)
                             stopReason = DecisionReason.EarlierDivert;
                     }
@@ -136,17 +146,17 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     bool applies;
                     if (settled)
                     {
-                        applies = _branches[step.Id];
-                        if (_notes.TryGetValue(step.Id, out var savedNotes))
+                        applies = _branches[id];
+                        if (_notes.TryGetValue(id, out var savedNotes))
                             blocks.AddRange(savedNotes);
                     }
                     else
                     {
                         var branchMark = log.Events.Count;
                         applies = Test(branch.Condition, out var trace);
-                        AppendSkillCheckNotes(step.Id, branchMark, blocks);
-                        if (!refresh && rememberEntry) _branches[step.Id] = applies;
-                        Observe(DecisionKind.Branch, step.Id,
+                        AppendSkillCheckNotes(id, branchMark, blocks);
+                        if (!refresh && rememberEntry) _branches[id] = applies;
+                        Observe(DecisionKind.Branch, id,
                             applies ? DecisionOutcome.Passed : DecisionOutcome.Failed,
                             applies ? DecisionReason.ConditionTrue : DecisionReason.ConditionFalse, trace, branchMark);
                         foreach (var skipped in applies ? branch.Else : branch.Then)
@@ -161,15 +171,52 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         _entryReplay.Insert(replayMark + 1, new("branch", applies));
                     }
                     break;
+                case LoopStep { Collection: InventoryLoopSource source } loop:
+                    IReadOnlyList<ItemReference> snapshot;
+                    if (refresh)
+                    {
+                        if (_loopSnapshots.TryGetValue(id, out var savedSnapshot))
+                        {
+                            snapshot = savedSnapshot;
+                        }
+                        else
+                        {
+                            RequireSettled(settled);
+                            throw new InvalidOperationException("The saved loop entry snapshot is missing.");
+                        }
+                    }
+                    else
+                    {
+                        snapshot = ((IGameStateView)log.State).GetHeldItems(source.Character);
+                        if (rememberEntry) _loopSnapshots[id] = snapshot;
+                        if (rememberEntry)
+                            _entryReplay.Add(new("loop", snapshot.Select(item => item.Encode()).ToArray()));
+                    }
+                    for (var pass = 0; pass < snapshot.Count; pass++)
+                    {
+                        var previousPass = _pass;
+                        _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
+                        try
+                        {
+                            target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
+                        }
+                        finally
+                        {
+                            _pass = previousPass;
+                        }
+                        if (target is not null)
+                            break;
+                    }
+                    break;
                 case ChoiceStep choice:
                     replayChoices.Add(choice);
-                    var candidate = CreateCandidate(scene, choice);
+                    var candidate = CreateCandidate(scene, choice, id);
                     var choiceMark = log.Events.Count;
-                    if (refresh && _notes.TryGetValue(step.Id, out var priorNotes))
+                    if (refresh && _notes.TryGetValue(id, out var priorNotes))
                         blocks.AddRange(priorNotes);
                     var offered = ChoiceAvailability.Evaluate(candidate,
                         Context, observer is not null, out var requirement);
-                    AppendSkillCheckNotes(step.Id, choiceMark, blocks);
+                    AppendSkillCheckNotes(id, choiceMark, blocks);
                     DecisionOutcome choiceOutcome;
                     if (offered is not null)
                     {
@@ -194,7 +241,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         choiceReason = DecisionReason.ConditionFalse;
                     }
 
-                    Observe(DecisionKind.Choice, step.Id, choiceOutcome, choiceReason, requirement, choiceMark);
+                    Observe(DecisionKind.Choice, id, choiceOutcome, choiceReason, requirement, choiceMark);
                     if (offered is not null)
                     {
                         choices.Add(offered);
@@ -202,7 +249,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     break;
                 case DivertStep divert:
                     if (!refresh && rememberEntry) _entryReplay.Add(new("divert", divert.Target));
-                    Observe(DecisionKind.Divert, step.Id, DecisionOutcome.Selected,
+                    Observe(DecisionKind.Divert, id, DecisionOutcome.Selected,
                         DecisionReason.Unconditional, null, log.Events.Count);
                     target = divert.Target;
                     stopReason = DecisionReason.EarlierDivert;
@@ -212,10 +259,10 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     {
                         if (rememberEntry) _entryReplay.Add(new("check", check.Check));
                         var mark = log.Events.Count;
-                        var result = ResolveCheck(check.Check, step.Id);
+                        var result = ResolveCheck(check.Check, id);
                         target = result.Target;
-                        if (rememberEntry) _checks[step.Id] = result;
-                        AppendNotes(step.Id, mark, blocks);
+                        if (rememberEntry) _checks[id] = result;
+                        AppendNotes(id, mark, blocks);
                         stopReason = result.TriggerDiverted
                             ? DecisionReason.EarlierDivert
                             : DecisionReason.EntryCheck;
@@ -223,9 +270,9 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     else
                     {
                         RequireSettled(settled);
-                        var result = _checks[step.Id];
+                        var result = _checks[id];
                         target = result.Target;
-                        blocks.AddRange(_notes[step.Id]);
+                        blocks.AddRange(_notes[id]);
                         stopReason = result.TriggerDiverted
                             ? DecisionReason.EarlierDivert
                             : DecisionReason.EntryCheck;
@@ -283,7 +330,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     }
 
     public ChoiceView View(ChoiceStep step) =>
-        ChoiceAvailability.CreateView(step.Choice.Key, LabelSource(step),
+        ChoiceAvailability.CreateView(step.Choice.Key, LabelSource(step, Scoped(step)),
             _replayIdentities.For(step.Choice));
 
     public IReadOnlyList<RenderedInline> Render(IReadOnlyList<TemplateInline> text) =>
@@ -292,28 +339,30 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     public IReadOnlyList<RenderedInline> Render(IReadOnlyList<TemplateInline> text, string subject) =>
         renderer.RenderInlines(text, TemplateContext(subject));
 
-    private ChoiceCandidate CreateCandidate(SceneDefinition scene, ChoiceStep step)
+    private string Scoped(SceneStep step) => step.Id + _pass;
+
+    private ChoiceCandidate CreateCandidate(SceneDefinition scene, ChoiceStep step, string subject)
     {
         if (_choiceCandidates.TryGetValue(step, out var cached))
         {
             return cached;
         }
 
-        var label = LabelSource(step);
+        var label = LabelSource(step, subject);
         var candidate = new ChoiceCandidate(step.Choice.Key, step.Choice.Requires, label,
             observer is null
                 ? ChoiceAvailability.ShownLabelSource(step.Choice.Shown, label, Render)
-                : ChoiceAvailability.ShownLabelSource(step.Choice.Shown, label, Render, step.Id),
+                : ChoiceAvailability.ShownLabelSource(step.Choice.Shown, label, Render, subject),
             notes => makeChoice(scene, step, notes),
             _replayIdentities.For(step.Choice), new ChoiceStepExecution(scene, step));
         _choiceCandidates.Add(step, candidate);
         return candidate;
     }
 
-    private Func<IReadOnlyList<RenderedInline>> LabelSource(ChoiceStep step) =>
+    private Func<IReadOnlyList<RenderedInline>> LabelSource(ChoiceStep step, string subject) =>
         observer is null
             ? LabelSource(step.Choice)
-            : LabelSource(step.Choice, step.Id);
+            : LabelSource(step.Choice, subject);
 
     private Func<IReadOnlyList<RenderedInline>> LabelSource(ChoiceDefinition choice)
     {
@@ -408,6 +457,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private void Skip(SceneStep step, DecisionReason reason)
     {
         if (observer is null) return;
+        var id = Scoped(step);
         var kind = step switch
         {
             EffectStep => DecisionKind.EntryEffect,
@@ -415,7 +465,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             ChoiceStep => DecisionKind.Choice,
             DivertStep => DecisionKind.Divert,
             CheckStep => DecisionKind.Check,
-            ProseStep => (DecisionKind?)null,
+            ProseStep or LoopStep => (DecisionKind?)null,
             _ => throw new NotSupportedException($"Unknown scene step '{step.GetType().Name}'."),
         };
         var condition = step switch
@@ -425,10 +475,12 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             _ => null,
         };
         if (kind is { } value)
-            Observe(value, step.Id, DecisionOutcome.NotEvaluated, reason,
+            Observe(value, id, DecisionOutcome.NotEvaluated, reason,
                 condition is null ? null : ExpressionTrace.NotEvaluated(condition), log.Events.Count);
         if (step is ConditionalStep nested)
             foreach (var child in nested.Then.Concat(nested.Else)) Skip(child, reason);
+        else if (step is LoopStep loop)
+            foreach (var child in loop.Body) Skip(child, reason);
     }
 
     private void AppendNotes(string stepId, int mark, List<RenderedBlock> blocks)

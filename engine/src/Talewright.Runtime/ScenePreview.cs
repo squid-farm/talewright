@@ -45,6 +45,12 @@ public static class ScenePreview
                             Walk(ExpressionEvaluator.IsTrue(branch.Condition, context) ? branch.Then : branch.Else);
                         }
                         break;
+                    case LoopStep { Collection: InventoryLoopSource source } loop:
+                        foreach (var _ in state.GetHeldItems(source.Character))
+                            Walk(loop.Body);
+                        break;
+                    case LoopStep loop:
+                        throw new NotSupportedException($"Unknown loop source '{loop.Collection.GetType().Name}'.");
                     case ProseStep prose:
                         blocks.Add(SkillCheckPreview.Sanitize(prose.Block));
                         break;

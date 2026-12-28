@@ -356,6 +356,9 @@ internal sealed partial class TaleBinder
                         var elseContent = Backward(branch.Else, hasContent);
                         hasContent = thenContent || elseContent;
                         break;
+                    case LoopStep loop:
+                        hasContent = Backward(loop.Body, hasContent) || hasContent;
+                        break;
                     case ChoiceStep or DivertStep:
                         hasContent = false;
                         break;
@@ -382,6 +385,9 @@ internal sealed partial class TaleBinder
                         var elseContent = Forward(branch.Else, hasContent);
                         hasContent = thenContent || elseContent;
                         break;
+                    case LoopStep loop:
+                        hasContent = Forward(loop.Body, hasContent) || hasContent;
+                        break;
                     case ChoiceStep or DivertStep:
                         hasContent = false;
                         break;
@@ -402,6 +408,12 @@ internal sealed partial class TaleBinder
                     Remove(then, kept);
                     Remove(otherwise, kept);
                     list[i] = branch with { Then = then, Else = otherwise };
+                }
+                else if (list[i] is LoopStep loop)
+                {
+                    var body = loop.Body.ToList();
+                    Remove(body, kept);
+                    list[i] = loop with { Body = body };
                 }
             }
         }
