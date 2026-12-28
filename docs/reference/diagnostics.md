@@ -26,7 +26,7 @@ page against them.
 | TW1002 | A number is too large, or `@priority` isn't a whole number. | Use a whole number. |
 | TW1003 | Malformed effect. | Stats and variables use `=`, `+=` or `-=`. Flags use `set flag:x` / `clear flag:x`. |
 | TW1004 | A `{` substitution or inline construct is never closed. | Close it. In Talemark 2 expression strings and `#one-many` arguments, write `\{` for a literal opening brace; write `\}` for a literal closing brace. |
-| TW1005 | Unbalanced `{if}` / `{else}` / `{/if}`. | Inline conditions must open and close in the same paragraph. Block conditions need their own lines. |
+| TW1005 | An unbalanced conditional or misplaced/unbalanced block directive (`{if}`, `{else}`, `{/if}`, `{for}` or `{/for}`). | Keep block directives on their own lines and match each opening directive with its closing directive. Inline conditions must open and close in the same paragraph; inline loops are not supported. |
 | TW1006 | Bad scene metadata (`@title`, `@hub`, `@hub-limit`, `@hub-effect`, ...), including an invalid `shown` requirement clause, or scene metadata or a second kind marker on a fragment or partial. | Put metadata directly after the `===` line, once each. `@hub-effect` needs one or more valid effects and may appear once per scene; separate effects with semicolons. Fragments and partials take only one `@fragment` or `@partial` marker, with optional comma-separated tags. `@hub-limit` needs `@hub`. After the full requirement expression, use `shown` with optional double-quoted reader text. A skill-check's own `, hidden` modifier belongs inside the expression and comes before `, shown`. Empty `shown ""` text is allowed but warns that the scene will have no text. |
 | TW1007 | Malformed dialogue line outside a speech block. | Start with `> who: text`, where `who` is a character id. |
 | TW1008 | Invalid scene id. | Use the shared ASCII identifier form: start with a letter or `_`, then use letters, digits, `_`, and single `.` or `-` separators, e.g. `temple.entrance`. |
@@ -45,6 +45,7 @@ page against them.
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
 | TW1023 | A `{partial id}` use is malformed or is not on its own line, such as inside a paragraph, speech or a choice label. | Put `{partial id}` alone on its own line in a scene, with one partial name. |
+| TW1024 | Invalid `{for}` loop. | Use `{for name in player:inventory}` and `{/for}` on their own lines. Choose a bare, non-conflicting name and supported source; loops cannot be nested or contain choices, and the name cannot be used yet. |
 
 ## TW2xxx: names and types
 

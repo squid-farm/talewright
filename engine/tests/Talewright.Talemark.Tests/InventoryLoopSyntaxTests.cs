@@ -1,0 +1,289 @@
+using Talewright.Core.Identity;
+using Talewright.Core.State;
+using Talewright.Narrative.Rendering;
+using Talewright.Talemark.Analysis;
+using Talewright.Talemark.Compilation;
+using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Model;
+using Talewright.Talemark.Parsing;
+using Talewright.Talemark.Vocabulary;
+using Talewright.Testing;
+
+namespace Talewright.Talemark.Tests;
+
+public sealed class InventoryLoopSyntaxTests
+{
+    private const string Manifest = """
+        game:
+          id: inventory-loops
+          title: Inventory loops
+          start: camp
+        characters:
+          player: {first-name: Ada}
+          guide: {first-name: Tomas}
+        items:
+          rope: {name: rope}
+          torch: {name: torch}
+        """;
+
+    private static CompilationResult Compile(string tale, string? manifest = null) =>
+        StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = manifest ?? Manifest,
+            ["main.tale"] = tale,
+        }));
+
+    [Fact]
+    public void Camp_loop_compiles_to_an_inventory_loop_step()
+    {
+        var result = Compile("""
+            === camp
+            You unpack your bag by the fire.
+            {for gear in player:inventory}
+            You set something down.
+            {/for}
+            -> END
+            """);
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var loop = Assert.Single(result.Story!.GetScene(new SceneId("camp")).Steps.OfType<LoopStep>());
+        Assert.Equal("gear", loop.Name);
+        Assert.Equal(new InventoryLoopSource(EntityId.Player), loop.Collection);
+        Assert.Contains(loop.Body, step => step is ProseStep);
+        Assert.Equal(2, result.Story.TalemarkVersion);
+    }
+
+    [Fact]
+    public void Conditional_blocks_and_inventory_loops_can_contain_each_other()
+    {
+        var result = Compile("""
+            === camp
+            {for gear in player:inventory}
+            {if true}
+            Inside the loop.
+            {/if}
+            {/for}
+            {if true}
+            {for gear in player:inventory}
+            Inside the condition.
+            {/for}
+            {/if}
+            -> END
+            """);
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var steps = result.Story!.GetScene(new SceneId("camp")).Steps;
+        var loop = Assert.IsType<LoopStep>(steps[0]);
+        Assert.IsType<ConditionalStep>(Assert.Single(loop.Body));
+        var conditional = Assert.IsType<ConditionalStep>(steps[1]);
+        Assert.IsType<LoopStep>(Assert.Single(conditional.Then));
+    }
+
+    [Theory]
+    [InlineData("{else}\n", 1, "without a matching")]
+    [InlineData("{for gear in player:inventory}\n", 1, "never closed")]
+    [InlineData("{for gear in player:inventory}\n{/if}\n{/for}\n", 2, "opened on line 2")]
+    [InlineData("{if true}\n{/for}\n{/if}\n", 2, "opened on line 2")]
+    [InlineData("{for gear in player:inventory}\n{else}\n{/for}\n", 2, "belongs to")]
+    [InlineData("{/for}\n", 1, "without a matching")]
+    public void Malformed_block_directives_report_unbalanced_block_at_the_closing_or_opening_line(
+        string body, int line, string message)
+    {
+        var scene = TaleSyntaxParser.Parse("=== camp\n" + body).Scenes[0];
+
+        var diagnostic = Assert.Single(scene.Diagnostics);
+        Assert.Equal(CompilerDiagnosticCodes.UnbalancedBlock, diagnostic.Code);
+        Assert.Equal(line, diagnostic.Line);
+        Assert.Contains(message, diagnostic.Message);
+    }
+
+    [Fact]
+    public void Mixed_condition_and_loop_blocks_share_the_depth_limit()
+    {
+        var openingConditions = string.Concat(Enumerable.Repeat("{if true}\n", 63));
+        var closingConditions = string.Concat(Enumerable.Repeat("{/if}\n", 63));
+        var atLimit = TaleSyntaxParser.Parse("=== camp\n" + openingConditions +
+            "{for gear in player:inventory}\n{/for}\n" + closingConditions).Scenes[0];
+        Assert.Empty(atLimit.Diagnostics);
+
+        openingConditions = string.Concat(Enumerable.Repeat("{if true}\n", 64));
+        closingConditions = string.Concat(Enumerable.Repeat("{/if}\n", 64));
+        var overLimit = TaleSyntaxParser.Parse("=== camp\n" + openingConditions +
+            "{for gear in player:inventory}\n{/for}\n" + closingConditions).Scenes[0];
+        Assert.Equal(CompilerDiagnosticCodes.NestingLimitExceeded, Assert.Single(overLimit.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void A_nested_loop_reports_one_loop_diagnostic_and_keeps_blocks_balanced()
+    {
+        var scene = TaleSyntaxParser.Parse("""
+            === camp
+            {for outer in player:inventory}
+            {if true}
+            {for inner in player:inventory}
+            Body.
+            {/for}
+            {/if}
+            {/for}
+            """).Scenes[0];
+
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, Assert.Single(scene.Diagnostics).Code);
+    }
+
+    [Theory]
+    [InlineData("{for var:gear in player:inventory}\n{/for}", "A loop name is a bare name")]
+    [InlineData("{for 3}\n{/for}", "Counted loops")]
+    [InlineData("{for gear in guide:inventory}\n{/for}", "only go through `player:inventory`")]
+    [InlineData("{for true in player:inventory}\n{/for}", "reserved word")]
+    [InlineData("{for guide in player:inventory}\n{/for}", "reserved word")]
+    [InlineData("{for rope in player:inventory}\n{/for}", "reserved word")]
+    [InlineData("{for camp in player:inventory}\n{/for}", "reserved word")]
+    [InlineData("{for friendly in player:inventory}\n{/for}", "reserved word")]
+    [InlineData("{for gear in player:inventory}\n* [Choose] -> END\n{/for}", "Choices inside loops")]
+    [InlineData("{for gear in player:inventory}\n{gear}\n{/for}", "Using the loop name")]
+    [InlineData("{for gear in player:inventory}\n~ take player gear\n{/for}", "Using the loop name")]
+    public void Invalid_loop_forms_report_the_loop_diagnostic(string loop, string message)
+    {
+        var result = Compile($"=== camp\n{loop}\n-> END");
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
+        Assert.Contains(message, diagnostic.Message);
+    }
+
+    public static IEnumerable<object[]> ReservedNames =>
+    [
+        [ExpressionVocabulary.Var],
+        [ExpressionVocabulary.Flag],
+        [ExpressionVocabulary.Item],
+        [ExpressionVocabulary.Faction],
+        [ExpressionVocabulary.Scene],
+        [ExpressionVocabulary.True],
+        [ExpressionVocabulary.False],
+        [ExpressionVocabulary.And],
+        [ExpressionVocabulary.Or],
+        [ExpressionVocabulary.Not],
+        [ExpressionVocabulary.Has],
+        [ExpressionVocabulary.Visited],
+        [SceneVocabulary.SkillCheck],
+        [SceneVocabulary.Difficulty],
+        [SceneVocabulary.Hidden],
+        [SceneVocabulary.For],
+        [SceneVocabulary.In],
+        [SceneVocabulary.End],
+    ];
+
+    [Theory]
+    [MemberData(nameof(ReservedNames))]
+    public void Loop_names_cannot_collide_with_syntax_words(string name)
+    {
+        var result = Compile($"=== camp\n{{for {name} in player:inventory}}\nBody.\n{{/for}}\n-> END");
+
+        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidLoop);
+    }
+
+    [Fact]
+    public void A_loop_name_is_out_of_scope_after_its_block()
+    {
+        var result = Compile("""
+            === camp
+            {for gear in player:inventory}
+            Inside.
+            {/for}
+            Outside: {gear}.
+            -> END
+            """);
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, diagnostic.Code);
+    }
+
+    [Theory]
+    [InlineData("Text {for gear in player:inventory} here.")]
+    [InlineData("> player: Text {for gear in player:inventory} here.")]
+    [InlineData("* [Text {for gear in player:inventory}] -> END")]
+    [InlineData("Text {/for} here.")]
+    [InlineData("@requires \"Text {for gear in player:inventory}\" == \"text\"")]
+    public void Inline_loop_directives_report_unbalanced_block_without_expression_errors(string content)
+    {
+        var result = Compile($"=== camp\n{content}\n-> END");
+
+        var diagnostic = Assert.Single(result.Errors,
+            item => item.Code == CompilerDiagnosticCodes.UnbalancedBlock);
+        var directive = content.Contains("{/for}", StringComparison.Ordinal) ? "{/for}" : "{for";
+        Assert.Equal(2, diagnostic.Location.Line);
+        Assert.Equal(content.IndexOf(directive, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        Assert.DoesNotContain(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidExpression);
+    }
+
+    [Fact]
+    public void A_character_named_for_keeps_its_explicit_property_reference_meaning()
+    {
+        const string manifest = """
+            game: {id: compatibility, title: Compatibility, start: camp}
+            characters:
+              player: {first-name: Ada}
+              for: {first-name: For}
+            """;
+        var result = Compile("""
+            === camp
+            Character: {for:first-name}.
+            -> END
+            """, manifest);
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var scene = result.Story!.GetScene(new SceneId("camp"));
+        var rendered = new TemplateRenderer().Render(CompilerTests.Templates(scene),
+            GameState.CreateInitial(result.Story.World, 1)).ToPlainText();
+        Assert.Equal("Character: For.", rendered);
+    }
+
+    [Fact]
+    public void A_bare_for_expression_remains_outside_loop_block_classification()
+    {
+        const string manifest = """
+            game: {id: compatibility, title: Compatibility, start: camp}
+            characters:
+              player: {first-name: Ada}
+              for: {first-name: For}
+            """;
+        var result = Compile("=== camp\n{for}\n-> END", manifest);
+
+        Assert.Contains(result.Errors, diagnostic =>
+            diagnostic.Code == CompilerDiagnosticCodes.UnknownNameOrProperty);
+        Assert.DoesNotContain(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidLoop);
+    }
+
+    [Fact]
+    public void Loop_keywords_and_the_declaration_name_have_compiler_classifications()
+    {
+        const string tale = """
+            === camp
+            {for gear in player:inventory}
+            Body.
+            {/for}
+            """;
+
+        var tokens = TalemarkClassifier.Classify("main.tale", tale);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "for" &&
+            token.Kind == TalemarkClassificationKind.Keyword);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "in" &&
+            token.Kind == TalemarkClassificationKind.Keyword);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "/for" &&
+            token.Kind == TalemarkClassificationKind.Keyword);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "gear" &&
+            token.Kind == TalemarkClassificationKind.Identifier &&
+            token.Modifiers == TalemarkClassificationModifiers.Declaration);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "player" &&
+            token.Kind == TalemarkClassificationKind.Namespace);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "inventory" &&
+            token.Kind == TalemarkClassificationKind.Property);
+    }
+
+    private static string TextOf(string source, TalemarkClassification classification)
+    {
+        var start = classification.Range.Start;
+        var end = classification.Range.End;
+        return source.Split('\n')[start.Line - 1][(start.Column - 1)..(end.Column - 1)];
+    }
+}

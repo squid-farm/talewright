@@ -59,6 +59,12 @@ internal static class PlainTextTemplateSyntax
                 parts.Add(new TextTemplate(literal.Value[textStart..index]));
 
             var expressionText = literal.Value[(index + 1)..close];
+            if (InlineParser.IsLoopBlockDirective(expressionText))
+            {
+                InlineParser.ReportLoopBlockDirective(diagnostics, source, index, close);
+                return null;
+            }
+
             if (InlineParser.TryReadReusableUse(expressionText, out var reusableUse))
             {
                 var useSource = SourceText.Mapped(expressionText, locations[(index + 1)..(close + 1)]);

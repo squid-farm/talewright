@@ -160,8 +160,15 @@ internal static partial class TaleSyntaxParser
             kind = TaleLineKind.BlockElse;
         else if (inner.SequenceEqual(SceneVocabulary.EndIf))
             kind = TaleLineKind.BlockEndIf;
+        else if (inner.SequenceEqual(SceneVocabulary.EndFor))
+            kind = TaleLineKind.BlockEndFor;
         else if (inner.StartsWith(SceneVocabulary.IfPrefix, StringComparison.Ordinal))
             kind = TaleLineKind.BlockIf;
+        else if (inner.StartsWith(SceneVocabulary.ForPrefix, StringComparison.Ordinal) ||
+                 inner.Length > SceneVocabulary.For.Length &&
+                 inner.StartsWith(SceneVocabulary.For, StringComparison.Ordinal) &&
+                 inner[SceneVocabulary.For.Length] == '\t')
+            kind = TaleLineKind.BlockFor;
         else if (SceneVocabulary.StartsWithKeyword(inner, SceneVocabulary.Partial))
             kind = TaleLineKind.PartialUse;
         else
