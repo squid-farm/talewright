@@ -83,7 +83,10 @@ public sealed record SkillCheckResolved(
     bool? Success,
     [property: System.Text.Json.Serialization.JsonIgnore(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool IsHidden = false) : GameEvent;
+    bool IsHidden = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    string? LoopPass = null) : GameEvent;
 
 public sealed record LevelChanged(EntityId Character, int OldLevel, int NewLevel) : GameEvent;
 
