@@ -137,6 +137,10 @@ internal static class StoryValidator
                 CheckSteps(branch.Then, ref seenChoice, diagnostics, checkpoint);
                 CheckSteps(branch.Else, ref seenChoice, diagnostics, checkpoint);
             }
+            else if (step is LoopStep loop)
+            {
+                CheckSteps(loop.Body, ref seenChoice, diagnostics, checkpoint);
+            }
             if (step is ChoiceStep choice)
             {
                 seenChoice = true;

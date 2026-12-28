@@ -191,6 +191,10 @@ internal static class FragmentExpander
                         Then = ExpandSteps(conditional.Then, owner, path, insertionPath),
                         Else = ExpandSteps(conditional.Else, owner, path, insertionPath),
                     },
+                    LoopStep loop => loop with
+                    {
+                        Body = ExpandSteps(loop.Body, owner, path, insertionPath),
+                    },
                     ChoiceStep choiceStep => ExpandChoiceStep(choiceStep, owner, path),
                     // Only inserted partials have effects bound without a scene owner.
                     EffectStep effectStep when insertionPath is not null => effectStep with
