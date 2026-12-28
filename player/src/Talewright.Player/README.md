@@ -15,6 +15,9 @@ Story authors don't need it. See [C# extensions and packages](../../../docs/deve
 | `ReaderPresentation` | Initializes `PlayerPreferencesStore`, then renders its child content with a `PlayerDiagnostics` cascade. Hosts can use it around reader surfaces so preferences and diagnostics are shared consistently. An optional `Diagnostics` parameter preserves a host-owned report instance. |
 | `ReaderSettingsDialog` | Standalone player Settings dialog. `OpenAsync(returnFocus)` opens it and restores focus to the supplied element when it closes. |
 | `TalewrightApp` | Root. Uses `ReaderPresentation` for preference initialization and the diagnostics cascade. Library screen listing `IStoryLibrary` stories plus a `.zip` upload (`InputFile`, buffered to memory because browser streams can't seek). Compiles the chosen story; offers an explicit autosave resume choice before character creation or play; shows `DiagnosticList` on errors, otherwise `StoryPlayer`. Shares one bounded image warmer across keyed player replacements. Parameters: `AutoStartStoryId`, `LibraryEnabled` (true by default), `MaxUploadBytes` (1 GiB). |
+| `StoryLibraryView` | Reusable library markup. `Entries` is null while loading; `OnOpen`, `OnUpload`, `OnResumeStory` and `OnOpenDiagnostics` report user actions to the host. `CurrentStoryTitle`, `Error`, `FailedTitle` and `Diagnostics` provide presentation state. It does not open, compile or own stories. |
+| `LibraryStartupStatus` | Reusable library-disabled startup status. `State` selects loading or failure; `Title`, `Error`, `Diagnostics` and `CanRetry` supply state, while `OnRetry` and `OnOpenDiagnostics` return actions to the host. |
+| `AutosaveResumePrompt` | Reusable autosave checking/resume/error prompt. `State` is `AutosaveResumeState.Checking`, `Available` or `Unavailable`; optional `Summary`, `Error` and `CanRetryCheck` supply details. `OnResume`, `OnStartNewGame` and `OnRetryCheck` return actions to the host. It never reads or writes saves. |
 | `StoryPlayer` | Composes the play screen and owns `StoryHistory`, save operations, busy/error state and transcript focus. Passes state and callbacks to focused children rather than mixing their markup with session orchestration. Shows a character sheet only when the story declares stats, items or factions that the author's `game.character-sheet` setting doesn't hide, and gives the transcript the full layout column when no sheet is needed. Parameters: `Story`, `Seed`, `Character`, `OnExit`, `Visible`, optional `SaveStore` and `SaveExporter`; direct consumers can pass a validated `ResumeHistory`. |
 | `DiagnosticReport` | Root-level modal with an inspectable session report and optional download control; opened from the library, failed-startup screen, or More actions during play. |
 | `PlayerToolbar` | Sticky themed title/navigation/save header, More actions disclosure for Settings/Diagnostics/Restart/Library, and modal Settings/Restart dialogs. Enabled states and actions come from the parent; Library and Diagnostics are omitted when their callbacks are not supplied. |
@@ -69,6 +72,44 @@ libraries keep working. The compiler's source and pure renderer never own image 
 Register one as a singleton `IStoryLibrary` in the host.
 Register `PlayerPreferencesStore` as a scoped service in hosts that render `TalewrightApp` or
 `ReaderPresentation`.
+
+### Composing the library and resume surfaces
+
+These components render state supplied by their parent and report actions through typed callbacks.
+They can be placed in an author-owned layout without using `TalewrightApp`'s private state or copying
+the built-in markup. Supply each component's required action callbacks so its visible controls are
+connected to the host:
+
+```razor
+<main class="my-player-layout">
+    <StoryLibraryView Entries="entries"
+                      CurrentStoryTitle="activeStory?.Title"
+                      Error="libraryError"
+                      FailedTitle="failedStoryTitle"
+                      Diagnostics="diagnostics"
+                      OnOpen="OpenStoryAsync"
+                      OnUpload="UploadAsync"
+                      OnResumeStory="ReturnToStoryAsync"
+                      OnOpenDiagnostics="OpenDiagnosticsAsync" />
+
+    <AutosaveResumePrompt State="resumeState"
+                          Summary="resumeSummary"
+                          Error="resumeError"
+                          CanRetryCheck="canRetryAutosaveCheck"
+                          OnResume="ResumeAutosaveAsync"
+                          OnStartNewGame="StartNewGameAsync"
+                          OnRetryCheck="RetryAutosaveCheckAsync" />
+</main>
+```
+
+`entries` is an `IReadOnlyList<StoryEntry>?`; null shows the loading state and an empty list shows
+the empty state. `OnUpload` receives `InputFileChangeEventArgs`, and diagnostics callbacks receive the
+button's `ElementReference` so the host can restore focus after closing its report. `resumeState` is
+an `AutosaveResumeState`; provide the optional save summary when the host has one. A custom host owns
+all callbacks and state transitions, including story loading/compilation, autosave validation and
+preservation, and playthrough lifetime. `LibraryStartupStatus` similarly renders disabled-library
+loading/failure state when a custom host needs that surface. These components are reusable
+presentation, not a session API or a full custom-player framework.
 
 ### Player diagnostics
 

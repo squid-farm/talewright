@@ -1,0 +1,67 @@
+@if (State == LibraryStartupState.Loading)
+{
+    <section aria-label="Loading story" aria-busy="true">
+        <h1>Talewright</h1>
+        <p>Loading story…</p>
+    </section>
+}
+else
+{
+    <section aria-label="Story startup">
+        <h1>@Title</h1>
+        @if (Error is not null)
+        {
+            <p class="tw-error" role="alert">@Error</p>
+        }
+        @if (Diagnostics.Count > 0)
+        {
+            <DiagnosticList Diagnostics="Diagnostics" />
+        }
+        @if (CanRetry)
+        {
+            <button type="button" class="tw-choice" @onclick="OnRetry">Retry opening story</button>
+        }
+        <div class="tw-app-footer">
+            @if (Error is not null || Diagnostics.Count > 0)
+            {
+                <button type="button" class="tw-link" @onclick="OpenDiagnosticsAsync" @ref="_diagnosticsButton">Diagnostics</button>
+            }
+            <BuildIdentity />
+        </div>
+    </section>
+}
+
+@code {
+    private ElementReference _diagnosticsButton;
+
+    protected override void OnParametersSet()
+    {
+        if (State is not (LibraryStartupState.Loading or LibraryStartupState.Failed))
+        {
+            throw new ArgumentOutOfRangeException(nameof(State), State, "Unknown library startup state.");
+        }
+    }
+
+    [Parameter, EditorRequired]
+    public LibraryStartupState State { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "Talewright";
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<Diagnostic> Diagnostics { get; set; } = [];
+
+    [Parameter]
+    public bool CanRetry { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnRetry { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ElementReference> OnOpenDiagnostics { get; set; }
+
+    private Task OpenDiagnosticsAsync() => OnOpenDiagnostics.InvokeAsync(_diagnosticsButton);
+}
