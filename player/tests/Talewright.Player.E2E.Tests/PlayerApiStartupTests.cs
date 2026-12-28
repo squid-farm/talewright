@@ -65,6 +65,42 @@ public sealed class PlayerApiStartupTests
         }
     }
 
+    [Theory]
+    [InlineData("import")]
+    [InlineData("install")]
+    public async Task Disposing_the_player_while_the_api_is_starting_leaves_window_talewright_absent(string heldCall)
+    {
+        var directory = Directory.CreateTempSubdirectory("talewright-api-dispose-");
+        try
+        {
+            var bridge = new BrowserApi { HeldCall = heldCall };
+            await using var services = new ServiceCollection().AddLogging()
+                .AddSingleton<IJSRuntime>(bridge).AddSingleton<PlayerPreferencesStore>().BuildServiceProvider();
+            var renderer = new PlayerRenderer(services, services.GetRequiredService<ILoggerFactory>());
+            await renderer.Dispatcher.InvokeAsync(() =>
+                renderer.MountAsync(TestStories.Linear.Compile(), new FileSaveStore(directory.FullName)));
+            await bridge.HeldCallStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Disposal can wait on interop queued behind the held call, so release it before awaiting disposal.
+            var disposing = ((IAsyncDisposable)renderer).DisposeAsync().AsTask();
+            await renderer.Dispatcher.InvokeAsync(() => { });
+            bridge.ReleaseHeldCall.SetResult();
+            await disposing.WaitAsync(TimeSpan.FromSeconds(5));
+            var settled = await Task.WhenAny(bridge.ApiModuleDisposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            await renderer.Dispatcher.InvokeAsync(() =>
+            {
+                var calls = string.Join(" | ", bridge.Calls);
+                Assert.True(settled == bridge.ApiModuleDisposed.Task, $"The API module was never disposed; interop calls: {calls}");
+                Assert.False(bridge.WindowTalewrightInstalled, $"window.Talewright remained installed; interop calls: {calls}");
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
 #pragma warning disable BL0006
     private sealed class PlayerRenderer(IServiceProvider services, ILoggerFactory loggerFactory) : Renderer(services, loggerFactory)
     {
@@ -115,23 +151,89 @@ public sealed class PlayerApiStartupTests
 
     private sealed class BrowserApi : IJSRuntime, IJSObjectReference
     {
+        private const string ApiModulePath = "./_content/Talewright.Player/TalewrightApi.js";
+        private readonly ApiModule _api;
+        private Task _pending = Task.CompletedTask;
+
+        public BrowserApi() => _api = new ApiModule(this);
+
         public List<(string Type, PlayerApiSnapshot Snapshot)> Transitions { get; } = [];
         public TaskCompletionSource Installed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? HeldCall { get; init; }
+        public TaskCompletionSource HeldCallStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseHeldCall { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ApiModuleDisposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<string> Calls { get; } = [];
+        public bool WindowTalewrightInstalled { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, params object?[]? args)
         {
-            if (identifier == "import" && this is TValue module) return ValueTask.FromResult(module);
-            if (identifier is "install" or "publish")
+            if (identifier == "import" && Equals(args?[0], ApiModulePath))
+                return Enqueue("import-api", HeldCall == "import", () => (TValue)(object)_api);
+            return Enqueue(identifier, held: false, () => identifier == "import" && this is TValue module ? module : default!);
+        }
+
+        // Mirrors TalewrightApi.js: one installation per page, and uninstall is a no-op when absent.
+        private ValueTask<TValue> InvokeApi<TValue>(string identifier, object?[]? args) =>
+            Enqueue(identifier, identifier == "install" && HeldCall == "install", () =>
             {
-                Transitions.Add((Assert.IsType<string>(args![1]), Assert.IsType<PlayerApiSnapshot>(args[0])));
-                if (identifier == "install") Installed.TrySetResult();
+                if (identifier is "install" or "publish")
+                {
+                    Transitions.Add((Assert.IsType<string>(args![1]), Assert.IsType<PlayerApiSnapshot>(args[0])));
+                    if (identifier == "install")
+                    {
+                        if (WindowTalewrightInstalled) throw new JSException("window.Talewright is already installed.");
+                        WindowTalewrightInstalled = true;
+                        Installed.TrySetResult();
+                    }
+                }
+                if (identifier == "uninstall") WindowTalewrightInstalled = false;
+                return default(TValue)!;
+            });
+
+        // Like the browser, interop calls run in the order they were issued, so a held call delays later ones.
+        private ValueTask<TValue> Enqueue<TValue>(string call, bool held, Func<TValue> run)
+        {
+            if (!held && _pending.IsCompleted)
+            {
+                Calls.Add(call);
+                return ValueTask.FromResult(run());
             }
-            return ValueTask.FromResult(default(TValue)!);
+            var result = RunAfterAsync(_pending, call, held, run);
+            _pending = result;
+            return new ValueTask<TValue>(result);
+        }
+
+        private async Task<TValue> RunAfterAsync<TValue>(Task previous, string call, bool held, Func<TValue> run)
+        {
+            await previous.ContinueWith(_ => { }, TaskScheduler.Default);
+            if (held)
+            {
+                HeldCallStarted.TrySetResult();
+                await ReleaseHeldCall.Task;
+            }
+            Calls.Add(call);
+            return run();
         }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, params object?[]? args) =>
             InvokeAsync<TValue>(identifier, args);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private sealed class ApiModule(BrowserApi browser) : IJSObjectReference
+        {
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+                browser.InvokeApi<TValue>(identifier, args);
+
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+                browser.InvokeApi<TValue>(identifier, args);
+
+            public async ValueTask DisposeAsync()
+            {
+                await browser.Enqueue("dispose-api", held: false, () => true);
+                browser.ApiModuleDisposed.TrySetResult();
+            }
+        }
     }
 }

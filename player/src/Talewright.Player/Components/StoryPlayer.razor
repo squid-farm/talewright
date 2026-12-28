@@ -1029,15 +1029,26 @@
         _apiSyncInProgress = true;
         try
         {
-            _apiModule ??= await JS.InvokeAsync<IJSObjectReference>(
-                "import", "./_content/Talewright.Player/TalewrightApi.js");
-            while (_pendingApiTransitions.TryPeek(out var transition))
+            if (_apiModule is null)
+            {
+                var module = await JS.InvokeAsync<IJSObjectReference>(
+                    "import", "./_content/Talewright.Player/TalewrightApi.js");
+                if (_disposed)
+                {
+                    // DisposeAsync ran while the import was pending, so it could not release this module.
+                    await module.DisposeAsync();
+                    return;
+                }
+                _apiModule = module;
+            }
+            while (!_disposed && _pendingApiTransitions.TryPeek(out var transition))
             {
                 if (_apiInstalled && !ReferenceEquals(_apiInstalledStory, transition.Story))
                 {
                     await _apiModule.InvokeVoidAsync("uninstall");
                     _apiInstalled = false;
                     _apiInstalledStory = null;
+                    if (_disposed) return;
                 }
 
                 if (_apiInstalled)
@@ -1046,9 +1057,20 @@
                 }
                 else
                 {
-                    await _apiModule.InvokeVoidAsync("install", transition.Snapshot, transition.EventType);
+                    // Claim the installation before awaiting it so a DisposeAsync that runs meanwhile
+                    // queues an uninstall behind this install instead of leaving window.Talewright behind.
                     _apiInstalled = true;
                     _apiInstalledStory = transition.Story;
+                    try
+                    {
+                        await _apiModule.InvokeVoidAsync("install", transition.Snapshot, transition.EventType);
+                    }
+                    catch
+                    {
+                        _apiInstalled = false;
+                        _apiInstalledStory = null;
+                        throw;
+                    }
                 }
                 if (_pendingApiTransitions.TryPeek(out var next) && ReferenceEquals(next.Snapshot, transition.Snapshot))
                     _pendingApiTransitions.Dequeue();
