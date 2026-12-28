@@ -296,7 +296,7 @@ public sealed class WorkbenchTests : BunitContext, IAsyncLifetime
     public async Task Initializes_reader_settings_before_use_without_a_mounted_reader()
     {
         var workbench = Show();
-        workbench.WaitForAssertion(() => Assert.False(Button(workbench, "Reader settings").HasAttribute("disabled")));
+        workbench.WaitForAssertion(() => Assert.False(Button(workbench, "Reader settings").HasAttribute("disabled")), Reload);
         Assert.Empty(workbench.FindAll("[aria-label='Current passage']"));
 
         await Button(workbench, "Reader settings").ClickAsync(new MouseEventArgs());
