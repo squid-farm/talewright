@@ -558,6 +558,8 @@ flowchart LR
 Loop bodies snapshot their held-item entries when the loop starts. Each pass appends `[p]` to
 the body's step IDs (for example, `step:7:5[2]`), keeping render, decision, and refresh state
 separate per pass while leaving steps outside loops unchanged.
+Skill checks inside a loop use that pass path to resolve and cache a separate roll per pass;
+checks outside loops keep their existing deterministic key.
 
 **Entering a scene** (`Enter`):
 

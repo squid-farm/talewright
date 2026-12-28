@@ -481,4 +481,111 @@ public sealed class LoopStepTests
 
         Assert.Equal("Choices inside loops are not supported yet.", error.Message);
     }
+
+    [Fact]
+    public void Expression_checks_roll_per_pass_and_replay_through_refresh_save_and_checkpoint()
+    {
+        const string manifest = """
+            game: {id: loops, title: Loops, start: start, talemark: 2, randomness: checks-only, ruleset: rpg}
+            characters:
+              player: {first-name: Ada, stats: {athletics: 0}, inventory: [rope, apple, potion]}
+            items:
+              rope: {name: rope}
+              apple: {name: apple}
+              potion: {name: potion}
+            """;
+        var compiled = Compile("""
+            === start
+            {if skill-check athletics dc 11}
+            Success.
+            {else}
+            Failure.
+            {/if}
+            * [Finish] -> END
+            """, manifest);
+        var story = WrapInLoop(compiled, 0, 1);
+        var history = new StoryHistory(story, 1);
+        var checks = history.Events.OfType<SkillCheckResolved>().ToArray();
+        var text = history.Current.Document.ToPlainText();
+
+        Assert.Equal(["[0]", "[1]", "[2]"], checks.Select(check => check.LoopPass));
+        Assert.Equal(3, history.Events.OfType<DiceRolled>().Count());
+        Assert.Contains(checks, check => check.Success == true);
+        Assert.Contains(checks, check => check.Success == false);
+
+        var saved = history.Save();
+        var restored = StoryHistory.Restore(story, saved);
+        var checkpointed = StoryHistory.RestoreFromCheckpoint(story, saved);
+        Assert.Equal(checks, restored.Events.OfType<SkillCheckResolved>());
+        Assert.Equal(text, restored.Current.Document.ToPlainText());
+        Assert.Equal(checks, checkpointed.Events.OfType<SkillCheckResolved>());
+        Assert.Equal(text, checkpointed.Current.Document.ToPlainText());
+
+        var author = AuthorSession.Create(story, story.Start, seed: 1);
+        var authorEvents = author.Events.ToArray();
+        var authorText = author.Current.Document.ToPlainText();
+        author.Edit(new AuthorSetup());
+        Assert.Equal(authorText, author.Current.Document.ToPlainText());
+        Assert.Equal(authorEvents, author.Events);
+    }
+
+    [Fact]
+    public void Check_steps_roll_once_per_loop_pass()
+    {
+        const string manifest = """
+            game: {id: loops, title: Loops, start: start, talemark: 2, randomness: checks-only, ruleset: rpg}
+            characters:
+              player: {first-name: Ada, stats: {athletics: 0}, inventory: [rope, apple, potion]}
+            items:
+              rope: {name: rope}
+              apple: {name: apple}
+              potion: {name: potion}
+            """;
+        var compiled = Compile("""
+            === start
+            ::: skill-check athletics dc 11
+            success:
+            failure:
+            :::
+            * [Finish] -> END
+            """, manifest);
+        var story = WrapInLoop(compiled, 0, 1);
+
+        var history = new StoryHistory(story, 1);
+        var checks = history.Events.OfType<SkillCheckResolved>().ToArray();
+
+        Assert.Equal(["[0]", "[1]", "[2]"], checks.Select(check => check.LoopPass));
+        Assert.Equal(3, history.Events.OfType<DiceRolled>().Count());
+    }
+
+    [Fact]
+    public void Trigger_effect_checks_roll_once_per_loop_pass()
+    {
+        const string manifest = """
+            game: {id: loops, title: Loops, start: start, talemark: 2, randomness: checks-only, ruleset: rpg}
+            characters:
+              player: {first-name: Ada, stats: {athletics: 0}, inventory: [rope, apple, potion]}
+            items:
+              rope: {name: rope}
+              apple: {name: apple}
+              potion: {name: potion}
+            vars: {ready: 0, total: 0}
+            triggers:
+              - id: capture-roll
+                when: var:ready == 1
+                do: "var:total += skill-check athletics; var:ready = 0"
+            """;
+        var compiled = Compile("""
+            === start
+            ~ var:ready = 1
+            * [Finish] -> END
+            """, manifest);
+        var story = WrapInLoop(compiled, 0, 1);
+
+        var history = new StoryHistory(story, 1);
+        var checks = history.Events.OfType<SkillCheckResolved>().ToArray();
+
+        Assert.Equal(["[0]", "[1]", "[2]"], checks.Select(check => check.LoopPass));
+        Assert.Equal(3, history.Events.OfType<DiceRolled>().Count());
+    }
 }

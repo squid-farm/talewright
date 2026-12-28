@@ -460,6 +460,33 @@ public class RulesTests
     }
 
     [Fact]
+    public void Skill_check_loop_passes_are_cached_independently_and_non_loop_rolls_are_unchanged()
+    {
+        var check = new SkillCheck(EntityId.Player, Athletics, new NumberLiteral(14));
+        var identity = new SkillCheckIdentity(new("start"), EntityId.Player, Athletics, 0);
+
+        var nonLoopLog = NewLog(seed: 123);
+        var nonLoopResult = SkillCheckResolver.Resolve(check, identity, nonLoopLog,
+            RandomnessMode.ChecksOnly, NamedPredicateRegistry.Empty, loopPass: null);
+        Assert.Equal(17, nonLoopResult.Roll);
+        Assert.Null(Assert.Single(nonLoopLog.Events.OfType<SkillCheckResolved>()).LoopPass);
+
+        var loopLog = NewLog(seed: 123);
+        var firstPass = SkillCheckResolver.Resolve(check, identity, loopLog,
+            RandomnessMode.ChecksOnly, NamedPredicateRegistry.Empty, loopPass: "[0]");
+        var secondPass = SkillCheckResolver.Resolve(check, identity, loopLog,
+            RandomnessMode.ChecksOnly, NamedPredicateRegistry.Empty, loopPass: "[1]");
+        var repeatedFirstPass = SkillCheckResolver.Resolve(check, identity, loopLog,
+            RandomnessMode.ChecksOnly, NamedPredicateRegistry.Empty, loopPass: "[0]");
+
+        Assert.Equal(3, firstPass.Roll);
+        Assert.Equal(16, secondPass.Roll);
+        Assert.Equal(firstPass, repeatedFirstPass);
+        Assert.Equal(["[0]", "[1]"], loopLog.Events.OfType<SkillCheckResolved>().Select(result => result.LoopPass));
+        Assert.Equal(2, loopLog.Events.OfType<DiceRolled>().Count());
+    }
+
+    [Fact]
     public void Reentering_a_scene_uses_a_new_check_visit_key()
     {
         var check = new SkillCheck(EntityId.Player, Athletics, new NumberLiteral(14));

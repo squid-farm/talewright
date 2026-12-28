@@ -28,7 +28,8 @@ public sealed record SkillCheck(EntityId Actor, StatId Skill, Expr? Difficulty, 
 public static class SkillCheckResolver
 {
     public static SkillCheckResult Resolve(SkillCheck check, SkillCheckIdentity identity, EventLog log,
-        RandomnessMode randomness, NamedPredicateRegistry predicates, Action<RuleDecision>? observer = null)
+        RandomnessMode randomness, NamedPredicateRegistry predicates, Action<RuleDecision>? observer = null,
+        string? loopPass = null)
     {
         var state = log.State;
         if (identity.Actor != check.Actor || identity.Skill != check.Skill)
@@ -36,7 +37,7 @@ public static class SkillCheckResolver
 
         var executionScene = state.CurrentScene ?? identity.Scene;
         var visit = state.VisitCount(executionScene);
-        if (FindInCurrentVisit(log.Events, identity) is { } existing)
+        if (FindInCurrentVisit(log.Events, identity, loopPass) is { } existing)
         {
             var cached = new SkillCheckResult(existing.Roll, existing.Modifier, existing.Total,
                 existing.Difficulty, existing.Success);
@@ -51,8 +52,11 @@ public static class SkillCheckResolver
         int? roll = null;
         if (randomness != RandomnessMode.Off && rule.DieSides > 0)
         {
+            var executionKey = ExecutionKey(executionScene, visit);
+            if (loopPass is not null)
+                executionKey += ":loop:" + loopPass;
             roll = DeterministicDice.Roll(state.Seed, identity.ToKey(),
-                ExecutionKey(executionScene, visit), rule.DieSides);
+                executionKey, rule.DieSides);
             log.Append(new DiceRolled(rule.DieSides, roll.Value));
         }
 
@@ -67,14 +71,15 @@ public static class SkillCheckResolver
             success = rule.IsSuccess(log.State, total, difficulty.Value);
         }
         log.Append(new SkillCheckResolved(check.Actor, check.Skill, identity, executionScene, visit, difficulty,
-            total.Roll, total.Modifier, total.Total, success, check.IsHidden));
+            total.Roll, total.Modifier, total.Total, success, check.IsHidden, loopPass));
         var result = new SkillCheckResult(total.Roll, total.Modifier, total.Total, difficulty, success);
         Observe(result, check, executionScene, observer, start, log.Events.Count, trace);
         return result;
     }
 
     // Every event of the current visit follows its SceneEntered, so the search stops there instead of scanning the log.
-    private static SkillCheckResolved? FindInCurrentVisit(IReadOnlyList<GameEvent> events, SkillCheckIdentity identity)
+    private static SkillCheckResolved? FindInCurrentVisit(IReadOnlyList<GameEvent> events,
+        SkillCheckIdentity identity, string? loopPass)
     {
         for (var i = events.Count - 1; i >= 0; i--)
         {
@@ -82,7 +87,7 @@ public static class SkillCheckResolver
             {
                 case SceneEntered:
                     return null;
-                case SkillCheckResolved resolved when resolved.Identity == identity:
+                case SkillCheckResolved resolved when resolved.Identity == identity && resolved.LoopPass == loopPass:
                     return resolved;
             }
         }
