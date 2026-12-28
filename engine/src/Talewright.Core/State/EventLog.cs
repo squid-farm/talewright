@@ -1,4 +1,5 @@
 using Talewright.Core.Events;
+using Talewright.Core.Randomness;
 using Talewright.Core.World;
 
 namespace Talewright.Core.State;
@@ -11,6 +12,7 @@ namespace Talewright.Core.State;
 public sealed class EventLog
 {
     private readonly List<GameEvent> _events = [];
+    private Dictionary<(SkillCheckIdentity Identity, string? LoopPass), SkillCheckResolved>? _visitChecks;
 
     public EventLog(WorldDefinition world, ulong seed)
     {
@@ -18,11 +20,13 @@ public sealed class EventLog
         State = GameState.CreateInitial(world, seed);
     }
 
-    private EventLog(WorldDefinition world, GameState state, IEnumerable<GameEvent> events)
+    private EventLog(EventLog source)
     {
-        World = world;
-        State = state;
-        _events.AddRange(events);
+        World = source.World;
+        State = source.State.Fork();
+        _events.AddRange(source._events);
+        if (source._visitChecks is not null)
+            _visitChecks = new(source._visitChecks);
     }
 
     public WorldDefinition World { get; }
@@ -30,6 +34,10 @@ public sealed class EventLog
     public GameState State { get; private set; }
 
     public IReadOnlyList<GameEvent> Events => _events;
+
+    /// <summary>Returns the latest matching check since the last scene entry (or since the start of the log).</summary>
+    public SkillCheckResolved? FindSkillCheckInCurrentVisit(SkillCheckIdentity identity, string? loopPass) =>
+        _visitChecks?.GetValueOrDefault((identity, loopPass));
 
     /// <summary>Raised after each event is applied.</summary>
     public event Action<GameEvent>? Appended;
@@ -40,9 +48,23 @@ public sealed class EventLog
     public void Append(GameEvent gameEvent)
     {
         Appending?.Invoke(gameEvent);
+        ApplyAndRecord(gameEvent);
+        Appended?.Invoke(gameEvent);
+    }
+
+    private void ApplyAndRecord(GameEvent gameEvent)
+    {
         State.Apply(gameEvent);
         _events.Add(gameEvent);
-        Appended?.Invoke(gameEvent);
+        switch (gameEvent)
+        {
+            case SceneEntered:
+                _visitChecks = null;
+                break;
+            case SkillCheckResolved check:
+                (_visitChecks ??= [])[(check.Identity, check.LoopPass)] = check;
+                break;
+        }
     }
 
     public void AppendRange(IEnumerable<GameEvent> events)
@@ -58,15 +80,12 @@ public sealed class EventLog
     {
         var log = new EventLog(world, seed);
         foreach (var e in events)
-        {
-            log.State.Apply(e);
-            log._events.Add(e);
-        }
+            log.ApplyAndRecord(e);
 
         return log;
     }
 
-    internal EventLog Fork() => new(World, State.Fork(), _events);
+    internal EventLog Fork() => new(this);
 
     /// <summary>Rewinds to the first <paramref name="count"/> events (undo / time travel).</summary>
     public void Truncate(int count)
@@ -78,11 +97,9 @@ public sealed class EventLog
 
         var kept = _events.Take(count).ToArray();
         _events.Clear();
+        _visitChecks = null;
         State = GameState.CreateInitial(World, State.Seed);
         foreach (var e in kept)
-        {
-            State.Apply(e);
-            _events.Add(e);
-        }
+            ApplyAndRecord(e);
     }
 }

@@ -37,7 +37,7 @@ public static class SkillCheckResolver
 
         var executionScene = state.CurrentScene ?? identity.Scene;
         var visit = state.VisitCount(executionScene);
-        if (FindInCurrentVisit(log.Events, identity, loopPass) is { } existing)
+        if (log.FindSkillCheckInCurrentVisit(identity, loopPass) is { } existing)
         {
             var cached = new SkillCheckResult(existing.Roll, existing.Modifier, existing.Total,
                 existing.Difficulty, existing.Success);
@@ -75,23 +75,6 @@ public static class SkillCheckResolver
         var result = new SkillCheckResult(total.Roll, total.Modifier, total.Total, difficulty, success);
         Observe(result, check, executionScene, observer, start, log.Events.Count, trace);
         return result;
-    }
-
-    // Every event of the current visit follows its SceneEntered, so the search stops there instead of scanning the log.
-    private static SkillCheckResolved? FindInCurrentVisit(IReadOnlyList<GameEvent> events,
-        SkillCheckIdentity identity, string? loopPass)
-    {
-        for (var i = events.Count - 1; i >= 0; i--)
-        {
-            switch (events[i])
-            {
-                case SceneEntered:
-                    return null;
-                case SkillCheckResolved resolved when resolved.Identity == identity && resolved.LoopPass == loopPass:
-                    return resolved;
-            }
-        }
-        return null;
     }
 
     private static void Observe(SkillCheckResult result, SkillCheck check, SceneId executionScene,
