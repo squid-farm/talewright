@@ -1,0 +1,5 @@
+game: {id: theme-missing-file, title: Missing stylesheet, start: beginning}
+characters: {player: {first-name: Ada}}
+theme:
+  stylesheets:
+    - styles/missing.css

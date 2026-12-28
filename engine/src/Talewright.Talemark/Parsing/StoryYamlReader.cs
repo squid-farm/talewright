@@ -13,9 +13,10 @@ using static Talewright.Talemark.Parsing.StoryYamlContext;
 namespace Talewright.Talemark.Parsing;
 
 /// <summary>Reads assembled story configuration and coordinates its section readers.</summary>
-internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions options,
+internal sealed class StoryYamlReader(StorySource source, StoryYamlContext yaml, CompilerOptions options,
     StatDiagnosticGuidance statGuidance, AnalysisCollector? analysis)
 {
+    private readonly StorySource _source = source;
     private readonly StoryYamlContext _yaml = yaml;
     private readonly CompilerOptions _options = options;
     private readonly StatDiagnosticGuidance _statGuidance = statGuidance;
@@ -26,7 +27,7 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
     {
         var yaml = new StoryYamlContext(StorySource.ManifestFileName, diagnostics);
         var root = StoryYamlAssembler.Read(source, yaml, analysis);
-        return root is null ? null : new StoryYamlReader(yaml, options, statGuidance, analysis).Read(root);
+        return root is null ? null : new StoryYamlReader(source, yaml, options, statGuidance, analysis).Read(root);
     }
 
     private StoryManifest Read(YamlMappingNode root)
@@ -103,8 +104,77 @@ internal sealed class StoryYamlReader(StoryYamlContext yaml, CompilerOptions opt
         }
 
         ReadTriggers(Get(root, ManifestVocabulary.Triggers), manifest.Triggers);
+        manifest.Theme = ReadTheme(Get(root, ManifestVocabulary.Theme));
         manifest.Creation = world.ReadCreation(Get(game, ManifestVocabulary.Creation), ruleset);
         return manifest;
+    }
+
+    private StoryTheme ReadTheme(YamlNode? node)
+    {
+        if (node is null || _yaml.Mapping(node, ManifestVocabulary.Theme) is not { } theme)
+            return StoryTheme.Default;
+
+        _yaml.CheckKeys(theme, ManifestVocabulary.Stylesheets);
+        return new StoryTheme { Stylesheets = ReadThemeStylesheets(Get(theme, ManifestVocabulary.Stylesheets)) };
+    }
+
+    private IReadOnlyList<string>? ReadThemeStylesheets(YamlNode? stylesheetsNode)
+    {
+        if (stylesheetsNode is null)
+            return null;
+
+        if (stylesheetsNode is not YamlSequenceNode stylesheets)
+        {
+            _yaml.Sequence(stylesheetsNode, $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets}");
+            return null;
+        }
+
+        var result = new List<string>(stylesheets.Children.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in stylesheets.Children)
+        {
+            var path = Scalar(entry);
+            if (entry is not YamlScalarNode || string.IsNullOrWhiteSpace(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+                    $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets} entries must be non-empty scalar paths.",
+                    0);
+                continue;
+            }
+
+            if (!path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+                    $"Stylesheet '{path}' must use the .css extension.", 0);
+                continue;
+            }
+
+            if (!StoryImageResolver.IsSafePath(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+                    $"Unsafe stylesheet path '{path}'. Use a relative path with / separators, no parent traversal, query or fragment, and no web address.",
+                    0);
+                continue;
+            }
+
+            if (!seen.Add(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+                    $"Stylesheet '{path}' is declared more than once.", 0);
+                continue;
+            }
+
+            if (!_source.StylesheetPaths.Contains(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+                    $"Stylesheet '{path}' was not found in the story. Paths are case-sensitive.", 0);
+                continue;
+            }
+
+            result.Add(path);
+        }
+
+        return result.AsReadOnly();
     }
 
     private void ValidateTalemarkVersion(YamlMappingNode game)

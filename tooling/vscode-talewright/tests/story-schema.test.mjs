@@ -45,7 +45,7 @@ function markdownYaml(source, index) {
 
 test('schema validates the organization guide settings and trigger examples', async () => {
   const guide = await read('docs/guide/organizing-your-story.md');
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 6; index++) {
     const name = `organization guide YAML example ${index + 1}`;
     assertValid(validateManifest, parsedYaml(markdownYaml(guide, index), name), name);
   }
@@ -59,6 +59,23 @@ test('schema validates every shipped story configuration', async () => {
   ]) {
     assertValid(validateManifest, parsedYaml(await read(path), path), path);
   }
+});
+
+test('theme stylesheet schema accepts ordered relative CSS paths and rejects unsafe entries', () => {
+  const theme = compileSubschema(schema.definitions.theme);
+  assertValid(theme, { stylesheets: [] }, 'empty stylesheet list');
+  assertValid(theme, { stylesheets: ['styles/base.css', 'styles/dark.CSS'] }, 'ordered stylesheet paths');
+  assertValid(theme, { stylesheets: ['styles/\u00A0base.css'] }, 'non-control character after the C1 range');
+  for (const path of [
+    '', 'styles/theme.scss', '../styles/base.css', '/styles/base.css', 'C:/styles/base.css',
+    'https://example.test/theme.css', 'data:text/css,theme.css', 'styles\\base.css',
+    'styles/base.css?version=1', 'styles/base.css#draft', 'styles//base.css', 'styles/\u0001base.css',
+    'styles/\u007Fbase.css', 'styles/\u0085base.css', 'styles/\u009Fbase.css',
+  ]) {
+    assertInvalid(theme, { stylesheets: [path] }, `invalid stylesheet path ${JSON.stringify(path)}`);
+  }
+  assertInvalid(theme, { stylesheets: ['styles/base.css', 'styles/base.css'] }, 'duplicate stylesheet path');
+  assertInvalid(theme, { styles: {} }, 'unimplemented theme key', 'additionalProperties');
 });
 
 test('schema accepts Talemark 2 and rejects retired and unsupported versions', () => {
@@ -348,6 +365,7 @@ test('schema rejects unknown keys at every closed reader mapping', async () => {
 
   const closed = [
     ['root', schema, { game: { id: 'test', title: 'Test', start: 'beginning' }, characters: { player: { 'first-name': 'Ada' } } }],
+    ['theme', schema.definitions.theme, { stylesheets: [] }],
     ['game', schema.properties.game, { id: 'test', title: 'Test', start: 'beginning' }],
     ['ruleset', schema.definitions.ruleset, {}],
     ['characterSheet', schema.definitions.characterSheet, {}],

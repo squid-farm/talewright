@@ -422,6 +422,23 @@ public class StoryAnalysisTests
     }
 
     [Fact]
+    public async Task Workspace_analysis_keeps_the_stylesheet_catalogue_for_manifest_validation()
+    {
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest + "\ntheme:\n  stylesheets:\n    - styles/base.css",
+            ["main.tale"] = "=== first\n-> END",
+        }, stylesheetPaths: ["styles/base.css"]);
+        var workspace = new StoryWorkspace(source);
+
+        var analysis = await workspace.AnalyzeAsync(TimeSpan.Zero);
+
+        Assert.DoesNotContain(analysis.Analysis.Diagnostics,
+            diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidThemeStylesheet);
+        Assert.Equal(["styles/base.css"], analysis.Analysis.Story!.Theme.Stylesheets);
+    }
+
+    [Fact]
     public async Task Disk_file_changes_and_invalid_unsaved_yaml_do_not_reuse_old_symbols()
     {
         var workspace = new StoryWorkspace(Source());

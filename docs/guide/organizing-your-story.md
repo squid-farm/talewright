@@ -154,6 +154,22 @@ triggers:
 Only one file may contain `triggers:`. If you do move the whole list to another
 settings file, don't split it across files: file names don't control the order.
 
+## Declare story stylesheets
+
+List CSS files under `theme.stylesheets:` in the order they should eventually
+be loaded. Paths are relative to the story folder and must name existing `.css`
+files:
+
+```yaml
+theme:
+  stylesheets:
+    - styles/base.css
+    - styles/dark-parchment.css
+```
+
+The compiler validates and preserves this ordered list. Loading story stylesheets
+in the player and Debugger is handled separately and is not included yet.
+
 ## After moving files
 
 Check and reopen your story as you normally would. If you're using the Author

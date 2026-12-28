@@ -66,6 +66,7 @@ public sealed class StoryWorkspace
     private readonly object _currentFileGate = new();
     private readonly Dictionary<string, string> _disk;
     private readonly HashSet<string> _imagePaths;
+    private readonly HashSet<string> _stylesheetPaths;
     private readonly Dictionary<string, (int Version, string Text)> _open = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TaleFileSyntax> _syntax = new(StringComparer.Ordinal);
     private readonly CompilerOptions _options;
@@ -96,6 +97,7 @@ public sealed class StoryWorkspace
     {
         _disk = source.Files.ToDictionary(StringComparer.Ordinal);
         _imagePaths = source.ImagePaths.ToHashSet(StringComparer.Ordinal);
+        _stylesheetPaths = source.StylesheetPaths.ToHashSet(StringComparer.Ordinal);
         _options = options ?? CompilerOptions.Default;
         _missingMetadata = requiresProjectMetadata && options is null;
         _analyze = analyze ?? ((snapshot, compilerOptions, token) =>
@@ -264,6 +266,7 @@ public sealed class StoryWorkspace
 
             Dictionary<string, string> files;
             string[] images;
+            string[] stylesheets;
             long tagRevision;
             lock (_gate)
             {
@@ -272,10 +275,11 @@ public sealed class StoryWorkspace
                     foreach (var (openPath, document) in _open)
                         files[openPath] = document.Text;
                 images = _imagePaths.ToArray();
+                stylesheets = _stylesheetPaths.ToArray();
                 tagRevision = _tagRevision;
             }
             files[path] = text;
-            var source = new StorySource(files, images);
+            var source = new StorySource(files, images, stylesheets);
             var syntax = path.EndsWith(StorySource.TaleExtension, StringComparison.OrdinalIgnoreCase)
                 ? GetSyntax(path, text, cancellationToken)
                 : null;
@@ -360,7 +364,7 @@ public sealed class StoryWorkspace
             }
             var files = new Dictionary<string, string>(_disk, StringComparer.Ordinal);
             foreach (var (path, document) in _open) files[path] = document.Text;
-            var snapshot = new StorySource(files, _imagePaths);
+            var snapshot = new StorySource(files, _imagePaths, _stylesheetPaths);
             var shared = new SharedAnalysis(_revision);
             shared.SetCompletion(_current is { } current
                 ? Task.FromResult(new AnalysisUpdate(_revision, current, true))
