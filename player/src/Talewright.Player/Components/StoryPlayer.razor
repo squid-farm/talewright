@@ -1,6 +1,7 @@
 @* Plays one compiled story with bounded transcript presentation and an optional character sheet. *@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@using Talewright.Player.Api
 @using Talewright.Player.Diagnostics
 @using Talewright.Player.Library
 @using Talewright.Player.Saves
@@ -200,16 +201,28 @@
     private StoryImages? _warmingImages;
     private readonly object _warmOwner = new();
     private bool _imageHandoffPending;
+    private readonly PlayerApiSnapshotBuilder _apiSnapshotBuilder = new();
+    private readonly Queue<(StoryDefinition Story, PlayerApiSnapshot Snapshot, string EventType)> _pendingApiTransitions = new();
+    private IJSObjectReference? _apiModule;
+    private StoryDefinition? _apiInstalledStory;
+    private bool _apiInstalled;
+    private bool _apiBridgeFailed;
+    private bool _apiSyncInProgress;
+    private int _apiRevision;
     private StoryImageWarmer ImageWarmer => SharedImageWarmer ?? (_ownedImageWarmer ??= new StoryImageWarmer(JS));
 
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_startedStory, Story))
         {
+            var initialMount = _startedStory is null;
             _startedStory = Story;
+            _pendingApiTransitions.Clear();
+            _apiRevision = 0;
             ResetSession(ResumeHistory ?? new StoryHistory(Story, Seed, Character),
                 initialAutosave: ResumeHistory is null, preserveExistingFocus: true,
                 initialTriggerSave: ResumeHistory is null, revealStoryBeginning: ResumeHistory is null);
+            QueueApiTransition(ResumeHistory is not null || !initialMount ? "load" : "start");
             _autosaveCheckComplete = AutosaveResumeChecked || SaveStore is null || ResumeHistory is not null;
             _resumePrompt = false;
             _startupResumeHistory = null;
@@ -303,6 +316,20 @@
     private void UpdateDiagnosticContext() =>
         Report?.SetContext(Story.Id, _session.Current?.Scene?.Value);
 
+    private void QueueApiTransition(string type)
+    {
+        if (_apiBridgeFailed) return;
+        var revision = ++_apiRevision;
+        var snapshot = _apiSnapshotBuilder.Build(Story, _session.State, _session.Current, revision);
+        _pendingApiTransitions.Enqueue((Story, snapshot, type));
+    }
+
+    private void RecordBrowserApiFailure(Exception exception)
+    {
+        Console.Error.WriteLine($"Browser API update failed: {exception.Message}");
+        Report?.Record(PlayerDiagnosticOperation.BrowserApi, exception);
+    }
+
     private void ReconcileImageWarming(TimeSpan delay)
     {
         _warmingImages = Images;
@@ -313,6 +340,7 @@
     {
         ResetSession(new StoryHistory(Story, _session.Character is null ? Seed : _session.Seed, _session.Character), initialAutosave: true,
             clearAutosaveError: false, initialTriggerSave: true, revealStoryBeginning: true);
+        QueueApiTransition("restart");
         _initialTriggerSavePending = false;
         await QueueTriggerSaveAsync();
         await QueueAutosaveAsync();
@@ -394,6 +422,7 @@
         _startupResumeHistory = null;
         _resumePrompt = false;
         ResetSession(session, initialAutosave: false);
+        QueueApiTransition("load");
         _autosaveCheckComplete = true;
         return Task.CompletedTask;
     }
@@ -405,6 +434,7 @@
         _autosaveStartupError = null;
         _autosaveCheckComplete = true;
         _initialAutosavePending = false;
+        QueueApiTransition("start");
         RequestReveal(passageIndex: 0, isStoryBeginning: true);
         _initialTriggerSavePending = false;
         await QueueTriggerSaveAsync();
@@ -591,6 +621,7 @@
     {
         var firstNewPassage = _transcript.Count;
         _session.Choose(choice.Key);
+        QueueApiTransition(_session.Current.IsEnded ? "end" : "frame");
         _continuationNotice = null;
         UpdateDiagnosticContext();
         ReconcileImageWarming(TimeSpan.Zero);
@@ -604,6 +635,7 @@
     {
         CloseHistory();
         _session.Back();
+        QueueApiTransition("back");
         UpdateDiagnosticContext();
         ReconcileImageWarming(StoryImageWarmer.HistorySettlingDelay);
         _presentationStartIndex = CurrentBoundaryStartIndex();
@@ -614,6 +646,7 @@
     {
         CloseHistory();
         _session.Forward();
+        QueueApiTransition("forward");
         UpdateDiagnosticContext();
         ReconcileImageWarming(StoryImageWarmer.HistorySettlingDelay);
         _presentationStartIndex = CurrentBoundaryStartIndex();
@@ -748,6 +781,7 @@
             _triggerSaveWritePending = false;
             _triggerSaveError = null;
             _session = candidate;
+            QueueApiTransition("load");
             _continuationNotice = ContinuationNoticeFor(candidate.Continuation);
             UpdateDiagnosticContext();
             ReconcileImageWarming(TimeSpan.Zero);
@@ -980,6 +1014,62 @@
                 // The element can disappear if the player restarts mid-render; nothing to reveal then.
             }
         }
+        await SyncBrowserApiAsync();
+    }
+
+    private async Task SyncBrowserApiAsync()
+    {
+        if (_pendingApiTransitions.Count == 0 || !_autosaveCheckComplete || _resumePrompt || _autosaveStartupError is not null
+            || _storyStage is null || _apiBridgeFailed || _apiSyncInProgress)
+            return;
+
+        _apiSyncInProgress = true;
+        try
+        {
+            _apiModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Talewright.Player/TalewrightApi.js");
+            while (_pendingApiTransitions.TryPeek(out var transition))
+            {
+                if (_apiInstalled && !ReferenceEquals(_apiInstalledStory, transition.Story))
+                {
+                    await _apiModule.InvokeVoidAsync("uninstall");
+                    _apiInstalled = false;
+                    _apiInstalledStory = null;
+                }
+
+                if (_apiInstalled)
+                {
+                    await _apiModule.InvokeVoidAsync("publish", transition.Snapshot, transition.EventType);
+                }
+                else
+                {
+                    await _apiModule.InvokeVoidAsync("install", transition.Snapshot, transition.EventType);
+                    _apiInstalled = true;
+                    _apiInstalledStory = transition.Story;
+                }
+                if (_pendingApiTransitions.TryPeek(out var next) && ReferenceEquals(next.Snapshot, transition.Snapshot))
+                    _pendingApiTransitions.Dequeue();
+            }
+        }
+        catch (JSDisconnectedException exception)
+        {
+            if (!_disposed)
+            {
+                _apiBridgeFailed = true;
+                _pendingApiTransitions.Clear();
+                RecordBrowserApiFailure(exception);
+            }
+        }
+        catch (JSException exception)
+        {
+            _apiBridgeFailed = true;
+            _pendingApiTransitions.Clear();
+            RecordBrowserApiFailure(exception);
+        }
+        finally
+        {
+            _apiSyncInProgress = false;
+        }
     }
 
     private async Task ToggleHistory()
@@ -1033,6 +1123,18 @@
             {
                 await _module.InvokeVoidAsync("dispose", TranscriptElement);
                 await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+        if (_apiModule is not null)
+        {
+            try
+            {
+                if (_apiInstalled) await _apiModule.InvokeVoidAsync("uninstall");
+                _apiInstalledStory = null;
+                await _apiModule.DisposeAsync();
             }
             catch (JSDisconnectedException)
             {

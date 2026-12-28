@@ -10,6 +10,7 @@ namespace Talewright.Player.E2E.Tests;
 public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) : IClassFixture<WebHostFixture>, IAsyncLifetime
 {
     private readonly List<string> _errors = [];
+    private readonly Dictionary<string, int> _expectedConsoleErrors = new(StringComparer.Ordinal);
     private bool _reloading;
     private readonly string _artifacts = Path.Combine(
         Environment.GetEnvironmentVariable("TALEWRIGHT_TEST_RESULTS") ?? Path.Combine(AppContext.BaseDirectory, "test-results"),
@@ -68,7 +69,20 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
             output.WriteLine($"Console [{message.Type}]: {message.Text}");
             if (message.Type == "error")
             {
-                _errors.Add(message.Text);
+                var expected = _expectedConsoleErrors.FirstOrDefault(entry =>
+                    entry.Value > 0 && message.Text.Contains(entry.Key, StringComparison.Ordinal));
+                if (expected.Key is null)
+                {
+                    _errors.Add(message.Text);
+                }
+                else if (expected.Value == 1)
+                {
+                    _expectedConsoleErrors.Remove(expected.Key);
+                }
+                else
+                {
+                    _expectedConsoleErrors[expected.Key] = expected.Value - 1;
+                }
             }
         };
         Page.RequestFailed += (_, request) =>
@@ -104,6 +118,9 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
         await UploadBytes(fixture.Id + ".zip", fixture.Zip(prefix));
         await ResolveAutosavePromptAsync(resumeAutosave);
     }
+
+    protected void ExpectConsoleErrorOnce(string message) =>
+        _expectedConsoleErrors[message] = _expectedConsoleErrors.GetValueOrDefault(message) + 1;
 
     protected async Task UploadBytes(string name, byte[] bytes) =>
         await Driver.UploadAsync(name, bytes);
@@ -381,6 +398,10 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
             await Context.CloseAsync();
         }
 
+        foreach (var (message, count) in _expectedConsoleErrors)
+        {
+            _errors.Add($"Expected {count} console error(s) containing '{message}'.");
+        }
         Assert.Empty(_errors);
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Talewright.Core.Identity;
 using Talewright.Core.Randomness;
 using Talewright.Core.World;
@@ -266,6 +267,7 @@ public static class StoryCompiler
             Seed = manifest.Seed,
             World = world,
             Scenes = sceneDefinitions,
+            ItemVariables = itemVariables.ToFrozenSet(),
             Triggers = triggers,
             TriggerSources = triggerSources,
             Predicates = options.Predicates,
