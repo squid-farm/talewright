@@ -1,9 +1,13 @@
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Narrative.Rendering;
+using Talewright.Narrative.Templates;
+using Talewright.Rules.Effects;
+using Talewright.Rules.Expressions;
 using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Formatting;
 using Talewright.Talemark.Model;
 using Talewright.Talemark.Parsing;
 using Talewright.Talemark.Vocabulary;
@@ -140,8 +144,6 @@ public sealed class InventoryLoopSyntaxTests
     [InlineData("{for camp in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for friendly in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for gear in player:inventory}\n* [Choose] -> END\n{/for}", "Choices inside loops")]
-    [InlineData("{for gear in player:inventory}\n{gear}\n{/for}", "Using the loop name")]
-    [InlineData("{for gear in player:inventory}\n~ take player gear\n{/for}", "Using the loop name")]
     public void Invalid_loop_forms_report_the_loop_diagnostic(string loop, string message)
     {
         var result = Compile($"=== camp\n{loop}\n-> END");
@@ -149,6 +151,82 @@ public sealed class InventoryLoopSyntaxTests
         var diagnostic = Assert.Single(result.Errors);
         Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
         Assert.Contains(message, diagnostic.Message);
+    }
+
+    [Fact]
+    public void Loop_item_reads_bind_and_round_trip()
+    {
+        var item = new ResolvedItemOperand(new LoopItemRef("gear"));
+        AssertRead("gear", new ItemNameRef(item));
+        AssertRead("gear:name", new ItemNameRef(item));
+        AssertRead("gear:wet", new ItemReferencePropertyRef(item, "wet", ItemPropertyValueKind.Boolean));
+        AssertRead("gear:inventory", new ItemReferencePropertyRef(item, "inventory", ItemPropertyValueKind.Text));
+        AssertRead("player:inventory:gear:count", new InventoryCountRef(EntityId.Player, item));
+        AssertRead("player has gear", new HasItem(EntityId.Player, item));
+        AssertRead("gear == rope", new ItemComparison(item, BinaryOp.Equal, new ItemId("rope")));
+
+        void AssertRead(string expression, Expr expected)
+        {
+            Assert.Equal(expected, CompileRead(expression));
+            Assert.Equal(expected, CompileRead(ExpressionFormatter.Format(expected)));
+        }
+
+        Expr CompileRead(string expression)
+        {
+            var result = Compile($"=== camp\n{{for gear in player:inventory}}\n{{{expression}}}\n{{/for}}\n-> END",
+                Manifest + "\n  socks: {name: socks, wet: true, inventory: \"spare\"}");
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            var loop = Assert.IsType<LoopStep>(result.Story!.GetScene(result.Story.Start).Steps[0]);
+            var prose = Assert.IsType<ProseStep>(Assert.Single(loop.Body));
+            var paragraph = Assert.IsType<ParagraphTemplate>(prose.Block);
+            return Assert.IsType<SubstitutionTemplate>(Assert.Single(paragraph.Inlines)).Value;
+        }
+    }
+
+    [Theory]
+    [InlineData("gear")]
+    [InlineData("take")]
+    public void Loop_item_effects_bind_through_group_operands_and_discover_item_variables(string loopName)
+    {
+        const string template = """
+            === camp
+            {for gear in player:inventory}
+            {if gear:uses > 0}
+            ~ give player gear; take player gear; gear:uses -= 1; var:chosen = gear
+            {/if}
+            {/for}
+            {var:chosen:uses}
+            -> END
+            """;
+        var tale = template.Replace("gear", loopName, StringComparison.Ordinal);
+        var source = new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest + "\n  tool: {name: tool, uses: 2}",
+            ["main.tale"] = tale,
+        });
+        var analysis = StoryAnalyzer.Analyze(source);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("chosen", analysis.ItemVariables);
+        Assert.False(analysis.StaticallyKnownItemVariables.ContainsKey("chosen"));
+        var loop = Assert.IsType<LoopStep>(analysis.Story!.GetScene(analysis.Story.Start).Steps[0]);
+        var branch = Assert.IsType<ConditionalStep>(Assert.Single(loop.Body));
+        var item = new LoopItemRef(loopName);
+        Assert.Equal(new ItemReferencePropertyRef(item, "uses", ItemPropertyValueKind.Number),
+            Assert.IsType<BinaryExpr>(branch.Condition).Left);
+        var effects = Assert.IsType<EffectStep>(Assert.Single(branch.Then)).Effects;
+        Assert.Collection(effects,
+            effect => Assert.Equal(new ResolvedItemOperand(item), Assert.IsType<GiveItem>(effect).Item),
+            effect => Assert.Equal(new ResolvedItemOperand(item), Assert.IsType<TakeItem>(effect).Item),
+            effect => Assert.Equal(item, Assert.IsType<ChangeItemReferenceProperty>(effect).ItemVariable),
+            effect => Assert.Equal(new SetTextVariable(new VarId("chosen"), item), effect));
+
+        var edited = template.Replace("gear", "supply", StringComparison.Ordinal);
+        var files = source.Files.ToDictionary();
+        files["main.tale"] = edited;
+        var current = StoryAnalyzer.AnalyzeCurrentFile(new StorySource(files), "main.tale", TaleSyntaxParser.Parse(edited),
+            analysis, CompilerOptions.Default, CancellationToken.None);
+        Assert.DoesNotContain(current.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("chosen", current.ItemVariables);
     }
 
     [Theory]

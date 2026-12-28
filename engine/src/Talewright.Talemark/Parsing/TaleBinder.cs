@@ -574,9 +574,7 @@ internal sealed partial class TaleBinder
         var header = Value(syntax).ToString();
         var tokens = Lexer.Tokenize(header, _symbols.World.TalemarkVersion);
         var first = tokens[0];
-        var name = first.Kind == TokenKind.Identifier && IdentifierRules.IsValid(first.Text)
-            ? first.Text.ToString()
-            : null;
+        var name = TaleDeclarations.LoopName(first);
         var nameLocation = At(part.ValueStart + first.Offset);
 
         if (tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In))

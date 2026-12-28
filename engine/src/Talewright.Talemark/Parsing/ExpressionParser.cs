@@ -42,9 +42,9 @@ internal static class ExpressionParser
     internal static void CollectDeclarations(string text, ISet<FlagId> flags,
         IDictionary<VarId, ExactNumber> variables, Action<string, bool, int>? declaration = null,
         Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default,
-        int talemarkVersion = 2) =>
+        int talemarkVersion = 2, IReadOnlyList<string>? loopNames = null) =>
         CollectDeclarations(Lexer.Tokenize(text, talemarkVersion), text.Length, flags, variables, declaration,
-            typedDeclaration, location);
+            typedDeclaration, location, loopNames);
 
     internal static void CollectDeclarations(TokenBuffer tokens, int expressionLength, ISet<FlagId> flags,
         IDictionary<VarId, int> variables, Action<string, bool, int>? declaration = null,
@@ -58,7 +58,8 @@ internal static class ExpressionParser
 
     internal static void CollectDeclarations(TokenBuffer tokens, int expressionLength, ISet<FlagId> flags,
         IDictionary<VarId, ExactNumber> variables, Action<string, bool, int>? declaration = null,
-        Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default)
+        Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default,
+        IReadOnlyList<string>? loopNames = null)
     {
         for (var start = 0; start < tokens.Count - 1;)
         {
@@ -100,7 +101,10 @@ internal static class ExpressionParser
                     numeric = amount[index].Kind is TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash;
                 typedDeclaration?.Invoke(new(new(name),
                     tokens.Source[amount[0].Offset..Math.Min(tokens[end].Offset, expressionLength)], numeric,
-                    location.Offset(variable.Offset)));
+                    location.Offset(variable.Offset))
+                {
+                    LoopNames = loopNames ?? [],
+                });
             }
 
             start = end + 1;

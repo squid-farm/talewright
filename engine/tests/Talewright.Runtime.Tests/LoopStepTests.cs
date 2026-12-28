@@ -2,6 +2,8 @@ using Talewright.Core;
 using Talewright.Core.Events;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
+using Talewright.Core.World;
+using Talewright.Narrative.Rendering;
 using Talewright.Rules.Diagnostics;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Model;
@@ -131,6 +133,132 @@ public sealed class LoopStepTests
         Assert.Equal(frame.Document.ToPlainText(), restored.Current.Document.ToPlainText());
         Assert.Equal(history.Events, restored.Events);
         Assert.Equal(history.Save(), restored.Save());
+    }
+
+    [Fact]
+    public void Loop_names_render_with_item_grammar_in_play_and_preview()
+    {
+        const string manifest = """
+            game: {id: camp, title: Camp, start: start}
+            characters:
+              player: {first-name: Ada, inventory: {rope: 1, socks: 2, armor: 1}}
+            items:
+              rope: {name: coil of rope}
+              socks: {name: socks, name-agreement: plural, wet: true}
+              armor: {name: armor, uncountable: true}
+            """;
+        var story = Compile("""
+            === start
+            ~ player:inventory:socks:name = "camp gear"
+            {for gear in player:inventory}
+            You lay out {gear#a}{if gear:wet}, still dripping{/if}. {gear#one-many("{gear:name} is ready", "{gear:name} are ready")}.
+            {/for}
+            * [Finish] -> END
+            """, manifest);
+        var history = new StoryHistory(story, 42);
+        string[] expected =
+        [
+            "You lay out a coil of rope. coil of rope is ready.",
+            "You lay out some camp gear, still dripping. camp gear are ready.",
+            "You lay out some socks, still dripping. socks are ready.",
+            "You lay out some armor. armor is ready.",
+        ];
+
+        Assert.Equal(expected, history.Current.Document.Blocks.Select(block => block.ToPlainText()));
+        var preview = ScenePreview.Build(story, story.Start, history.State);
+        Assert.Equal(expected, preview.Document.Blocks.Select(block => block.ToPlainText()));
+    }
+
+    [Fact]
+    public void Loop_keeps_group_references_by_value_through_effects_redisplay_and_save()
+    {
+        const string manifest = """
+            game: {id: camp, title: Camp, start: start, randomness: off}
+            characters:
+              player: {first-name: Ada, inventory: {sword: 2, apple: 1, water: 1.5}}
+            items:
+              sword: {name: sword, uses: 5}
+              apple: {name: apple}
+              water: {name: water, divisible: true}
+            """;
+        var story = Compile("""
+            === start
+            ~ player:inventory:sword:uses = 8
+            {for gear in player:inventory}
+            {if player has gear}
+            {gear}: {player:inventory:gear:count}.
+            ~ var:chosen = gear
+            {/if}
+            {if gear == sword}
+            ~ gear:uses -= 1
+            Old uses: {gear:uses}.
+            {/if}
+            {if gear == apple}
+            ~ give player gear; take player gear 2
+            Still held: {player:inventory:gear:count}.
+            {/if}
+            {if gear == water}
+            ~ take player gear 0.5
+            Still held: {player:inventory:gear:count}.
+            {/if}
+            {/for}
+            Last: {var:chosen}.
+            * [Finish] -> END
+            """, manifest);
+        var history = new StoryHistory(story, 42);
+        var frame = history.Current.Document.ToPlainText();
+        Assert.Equal(
+            ["sword: 1.", "Old uses: 0.", "sword: 1.", "Old uses: 0.", "apple: 1.", "Still held: 0.",
+                "water: 1.5.", "Still held: 1.", "Last: water."],
+            history.Current.Document.Blocks.OfType<RenderedParagraph>().Select(block => block.ToPlainText()));
+        var groups = history.State.GetItemGroups(EntityId.Player, new ItemId("sword"));
+        Assert.Equal([4, 7], groups.Select(group => Assert.IsType<ItemPropertyValue.Number>(group.Properties["uses"])
+            .Value.ToInt32RoundedAwayFromZero()));
+        var water = Assert.Single(history.State.GetItemGroups(EntityId.Player, new ItemId("water")));
+        Assert.Equal(ExactNumber.One, water.Quantity);
+        Assert.Equal(ItemReference.ForGroup(EntityId.Player, new ItemId("water"), water).Encode(),
+            history.State.GetTextVariable(new VarId("chosen")));
+
+        var save = history.Save();
+        var restored = StoryHistory.Restore(story, save);
+        Assert.Equal(frame, restored.Current.Document.ToPlainText());
+        Assert.Equal(history.Events.SelectMany(ReplayEvidence.EventInput), restored.Events.SelectMany(ReplayEvidence.EventInput));
+        Assert.Equal(frame, StoryHistory.RestoreFromCheckpoint(story, save).Current.Document.ToPlainText());
+
+        var author = AuthorSession.Create(story, story.Start, seed: 42);
+        var events = author.Events.SelectMany(ReplayEvidence.EventInput).ToArray();
+        author.Edit(new AuthorSetup());
+        Assert.Equal(frame, author.Current.Document.ToPlainText());
+        Assert.Equal(events, author.Events.SelectMany(ReplayEvidence.EventInput));
+    }
+
+    [Fact]
+    public void Both_skill_check_forms_read_the_current_loop_item()
+    {
+        const string manifest = """
+            game: {id: camp, title: Camp, start: start, randomness: off, ruleset: rpg}
+            characters:
+              player: {first-name: Ada, inventory: [rope, apple]}
+            items:
+              rope: {name: rope, difficulty: 4}
+              apple: {name: apple, difficulty: 8}
+            """;
+        var story = Compile("""
+            === start
+            {for gear in player:inventory}
+            ::: skill-check athletics dc gear:difficulty
+            success:
+            failure:
+            :::
+            {if skill-check athletics dc gear:difficulty + 1}
+            Ready.
+            {/if}
+            {/for}
+            * [Finish] -> END
+            """, manifest);
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal([4, 5, 8, 9], history.Events.OfType<SkillCheckResolved>().Select(check => check.Difficulty));
     }
 
     [Fact]

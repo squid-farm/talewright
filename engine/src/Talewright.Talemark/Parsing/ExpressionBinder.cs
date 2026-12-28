@@ -285,7 +285,8 @@ internal sealed class ExpressionBinder
     private Expr BindName(NameExpressionNode name)
     {
         var value = Text(name.Name);
-        RejectLoopName(value, name.Name);
+        if (IsLoopName(value))
+            return BindItemReference(new LoopItemRef(value), null);
         if (_symbols.World.Ruleset.FindTier(value) is { } tier)
         {
             return new TierLiteral(tier);
@@ -342,6 +343,16 @@ internal sealed class ExpressionBinder
         var path = Text(reference.Name);
         var member = reference.Member is { } memberSpan ? Text(memberSpan) : null;
         var subMember = reference.SubMember is { } subMemberSpan ? Text(subMemberSpan) : null;
+
+        if (reference.Kind == ReferenceNamespace.Character && reference.Member is null)
+        {
+            if (IsLoopName(ns))
+                return BindItemReference(new LoopItemRef(ns), reference.Name);
+            if (path == ExpressionVocabulary.Inventory)
+                Fail(CompilerDiagnosticCodes.InvalidExpression,
+                    "The inventory namespace requires an item id; use '<character>:inventory:<item>'.",
+                    reference.Name);
+        }
 
         if (path == ExpressionVocabulary.Player && member == ExpressionVocabulary.Visits)
         {
@@ -463,13 +474,7 @@ internal sealed class ExpressionBinder
                     }
 
                     if (_symbols.ItemVariables.Contains(variable))
-                    {
-                        var operand = new ResolvedItemOperand(new TextVarRef(variable));
-                        if (member is null || member == ExpressionVocabulary.Name)
-                            return new ItemNameRef(operand);
-                        return new ItemReferencePropertyRef(operand, member,
-                            ItemReferencePropertyKind(member, reference.Member!.Value));
-                    }
+                        return BindItemReference(new TextVarRef(variable), reference.Member);
 
                     if (member is not null)
                         Fail(CompilerDiagnosticCodes.UnknownNameOrProperty,
@@ -496,6 +501,17 @@ internal sealed class ExpressionBinder
         return path == ExpressionVocabulary.Pronoun
             ? new PronounRef(character, PronounForm.Subject)
             : ResolveStat(character, reference.Name, reference.Namespace);
+    }
+
+    private Expr BindItemReference(Expr reference, ExpressionSpan? member)
+    {
+        var operand = new ResolvedItemOperand(reference);
+        if (member is not { } span)
+            return new ItemNameRef(operand);
+        var property = Text(span);
+        return property == ExpressionVocabulary.Name
+            ? new ItemNameRef(operand)
+            : new ItemReferencePropertyRef(operand, property, ItemReferencePropertyKind(property, span));
     }
 
     private Expr BindInventoryItemProperty(InventoryItemPropertyExpressionNode reference)
@@ -846,6 +862,9 @@ internal sealed class ExpressionBinder
     private Effect BindAssignment(AssignmentEffectSyntax effect)
     {
         var targetName = Text(effect.Target);
+        var ns = Text(effect.Namespace);
+        if (effect.Kind == ReferenceNamespace.Character && IsLoopName(ns) && effect.Member is null)
+            return BindItemReferenceAssignment(effect, new LoopItemRef(ns), effect.Target);
         if (effect.Kind == ReferenceNamespace.Item)
         {
             var item = Item(effect.Target);
@@ -883,25 +902,7 @@ internal sealed class ExpressionBinder
             if (!_symbols.ItemVariables.Contains(variable))
                 return Fail<Effect>(CompilerDiagnosticCodes.UnknownNameOrProperty,
                     $"Variable references do not have properties; use 'var:{targetName}'.", variableMember.Start);
-            var property = Text(variableMember);
-            var expected = property == ExpressionVocabulary.Name ? ExprType.Text :
-                ItemReferencePropertyKind(property, variableMember) switch
-                {
-                    ItemPropertyValueKind.Number => ExprType.Number,
-                    ItemPropertyValueKind.Boolean => ExprType.Bool,
-                    ItemPropertyValueKind.Text => ExprType.Text,
-                    _ => throw new InvalidOperationException("Unknown item property value type."),
-                };
-            if (effect.Operator != AssignOp.Set && expected != ExprType.Number)
-                Fail(CompilerDiagnosticCodes.TypeMismatch,
-                    $"Only numeric item properties support '{ExpressionVocabulary.Spelling(AssignOp.Add)}' or '{ExpressionVocabulary.Spelling(AssignOp.Subtract)}'.",
-                    variableMember);
-            var value = Bind(effect.Amount);
-            if (value.Type != expected)
-                Fail(CompilerDiagnosticCodes.TypeMismatch,
-                    $"Item property '{property}' needs a {Describe(expected)} expression, not {Describe(value.Type)}.",
-                    TypeMismatchSpan(effect.Amount));
-            return new ChangeItemReferenceProperty(new TextVarRef(variable), property, effect.Operator, value);
+            return BindItemReferenceAssignment(effect, new TextVarRef(variable), variableMember);
         }
 
         if (effect.Kind == ReferenceNamespace.Faction)
@@ -930,6 +931,8 @@ internal sealed class ExpressionBinder
             Expr stored;
             if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } itemReference)
                 stored = new TextLiteral(Item(itemReference.Name).Value);
+            else if (source is NameExpressionNode name && IsLoopName(Text(name.Name)))
+                stored = new LoopItemRef(Text(name.Name));
             else if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Variable, Member: null } &&
                      Bind(source) is ItemNameRef { Item: ResolvedItemOperand resolved })
                 stored = resolved.Expression;
@@ -980,6 +983,29 @@ internal sealed class ExpressionBinder
         };
     }
 
+    private Effect BindItemReferenceAssignment(AssignmentEffectSyntax effect, Expr reference, ExpressionSpan member)
+    {
+        var property = Text(member);
+        var expected = property == ExpressionVocabulary.Name ? ExprType.Text :
+            ItemReferencePropertyKind(property, member) switch
+            {
+                ItemPropertyValueKind.Number => ExprType.Number,
+                ItemPropertyValueKind.Boolean => ExprType.Bool,
+                ItemPropertyValueKind.Text => ExprType.Text,
+                _ => throw new InvalidOperationException("Unknown item property value type."),
+            };
+        if (effect.Operator != AssignOp.Set && expected != ExprType.Number)
+            Fail(CompilerDiagnosticCodes.TypeMismatch,
+                $"Only numeric item properties support '{ExpressionVocabulary.Spelling(AssignOp.Add)}' or '{ExpressionVocabulary.Spelling(AssignOp.Subtract)}'.",
+                member);
+        var value = Bind(effect.Amount);
+        if (value.Type != expected)
+            Fail(CompilerDiagnosticCodes.TypeMismatch,
+                $"Item property '{property}' needs a {Describe(expected)} expression, not {Describe(value.Type)}.",
+                TypeMismatchSpan(effect.Amount));
+        return new ChangeItemReferenceProperty(reference, property, effect.Operator, value);
+    }
+
     private static string FactionValueHint(FactionNameRef faction, string property)
     {
         var value = FactionReference(faction.Faction.Value, property);
@@ -996,6 +1022,7 @@ internal sealed class ExpressionBinder
         ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } => true,
         ReferenceExpressionNode { Kind: ReferenceNamespace.Variable, Member: null } =>
             expression is ItemNameRef { Item: ResolvedItemOperand },
+        NameExpressionNode => expression is ItemNameRef { Item: ResolvedItemOperand { Expression: LoopItemRef } },
         _ => false,
     };
 
@@ -1013,7 +1040,8 @@ internal sealed class ExpressionBinder
         var separator = text.IndexOf(ExpressionVocabulary.Separator);
         if (separator < 0)
         {
-            RejectLoopName(text, span);
+            if (IsLoopName(text))
+                return new ResolvedItemOperand(new LoopItemRef(text));
             return new FixedItemOperand(inventory ? InventoryItem(span) : Item(span));
         }
         var variable = new VarId(text[(separator + 1)..].Trim());
@@ -1047,7 +1075,6 @@ internal sealed class ExpressionBinder
     private EntityId Character(ExpressionSpan span)
     {
         var name = Text(span);
-        RejectLoopName(name, span);
         var id = new EntityId(name);
         if (!_symbols.World.Characters.ContainsKey(id))
         {
@@ -1057,12 +1084,7 @@ internal sealed class ExpressionBinder
         return id;
     }
 
-    private void RejectLoopName(string name, ExpressionSpan span)
-    {
-        if (_symbols.LoopNames.Any(loopName => StringComparer.Ordinal.Equals(loopName, name)))
-            Fail(CompilerDiagnosticCodes.InvalidLoop,
-                "Using the loop name isn't supported yet (#916).", span);
-    }
+    private bool IsLoopName(string name) => _symbols.LoopNames.Contains(name, StringComparer.Ordinal);
 
     private ItemId Item(ExpressionSpan span)
     {
