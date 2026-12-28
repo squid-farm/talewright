@@ -17,8 +17,8 @@ internal static partial class TaleSyntaxParser
         private readonly CancellationToken _cancellationToken;
         private readonly int _talemarkVersion;
         private readonly List<TaleSyntaxDiagnostic> _diagnostics = [];
-        // Open {if} blocks: header-relative line and column, and whether {else} has been seen.
-        private readonly List<(int Line, int Column, bool InElse)> _blocks = [];
+        // Open block kind, header-relative line and column, and whether {else} has been seen.
+        private readonly List<(TaleLineKind Kind, int Line, int Column, bool InElse)> _blocks = [];
         private int _suppressedDepth;
         private (int Line, int Column) _suppressedAt;
         private bool _hasHub;
@@ -70,9 +70,9 @@ internal static partial class TaleSyntaxParser
 
             if (_suppressedDepth > 0)
             {
-                if (line.Kind == TaleLineKind.BlockIf)
+                if (line.Kind is TaleLineKind.BlockIf or TaleLineKind.BlockFor)
                     _suppressedDepth++;
-                else if (line.Kind == TaleLineKind.BlockEndIf)
+                else if (line.Kind is TaleLineKind.BlockEndIf or TaleLineKind.BlockEndFor)
                     _suppressedDepth--;
                 return line with { IsSuppressed = true };
             }
@@ -81,7 +81,8 @@ internal static partial class TaleSyntaxParser
             {
                 case TaleLineKind.Metadata:
                     return Metadata(line, content);
-                case TaleLineKind.BlockIf or TaleLineKind.BlockElse or TaleLineKind.BlockEndIf:
+                case TaleLineKind.BlockIf or TaleLineKind.BlockElse or TaleLineKind.BlockEndIf or
+                    TaleLineKind.BlockFor or TaleLineKind.BlockEndFor:
                     return Block(line, content);
                 case TaleLineKind.PartialUse:
                     return PartialUse(line, content);
@@ -182,7 +183,6 @@ internal static partial class TaleSyntaxParser
         {
             if (_check is not null)
                 FinishCheck(closed: false);
-            const string unclosed = "block is never closed with ";
             var diagnostics = new List<TaleSyntaxDiagnostic>(_diagnostics.Count + 1);
             if (!IdentifierRules.IsValid(_id) || _id is SceneVocabulary.End or ExpressionVocabulary.Scene)
             {
@@ -204,16 +204,20 @@ internal static partial class TaleSyntaxParser
             }
 
             diagnostics.AddRange(_diagnostics);
-            if (_suppressedDepth > 0 || _blocks.Count > 0)
+            if (_suppressedDepth > 0)
             {
-                var message = $"{SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose} {unclosed}" +
-                              $"{SceneVocabulary.InlineOpen}{SceneVocabulary.EndIf}{SceneVocabulary.InlineClose}.";
-                if (_suppressedDepth > 0)
-                    diagnostics.Add(new(CompilerDiagnosticCodes.UnbalancedCondition, message, _suppressedAt.Line,
-                        _suppressedAt.Column));
-                for (var index = _blocks.Count - 1; index >= 0; index--)
-                    diagnostics.Add(new(CompilerDiagnosticCodes.UnbalancedCondition, message, _blocks[index].Line,
-                        _blocks[index].Column));
+                diagnostics.Add(new(CompilerDiagnosticCodes.UnbalancedBlock,
+                    $"{SceneVocabulary.InlineOpen}block{SceneVocabulary.InlineClose} is never closed.",
+                    _suppressedAt.Line, _suppressedAt.Column));
+            }
+            for (var index = _blocks.Count - 1; index >= 0; index--)
+            {
+                var block = _blocks[index];
+                var open = block.Kind == TaleLineKind.BlockFor ? SceneVocabulary.For : SceneVocabulary.If;
+                var close = block.Kind == TaleLineKind.BlockFor ? SceneVocabulary.EndFor : SceneVocabulary.EndIf;
+                diagnostics.Add(new(CompilerDiagnosticCodes.UnbalancedBlock,
+                    $"{SceneVocabulary.InlineOpen}{open}{SceneVocabulary.InlineClose} block is never closed with " +
+                    $"{SceneVocabulary.InlineOpen}{close}{SceneVocabulary.InlineClose}.", block.Line, block.Column));
             }
             return new TaleSceneSyntax(Start, Line, _headerIndent, _headerIdColumn, _headerLength, _id,
                 _reusable, Lines.ToArray(),

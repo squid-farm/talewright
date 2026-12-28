@@ -119,6 +119,8 @@ public sealed class CompilerDiagnosticCoverageTests
         Error("TW1022", FragmentChain(65), new(MainFile, 195, 11), FragmentChain(64)),
         Error("TW1023", Story("=== start\nBefore {partial shared} after.\n-> END\n=== shared\n@partial\nShared."),
             new(MainFile, 2, 8), Story("=== start\nBefore\n{partial shared}\n-> END\n=== shared\n@partial\nShared.")),
+        Error("TW1024", Scene("{for 3}\n{/for}\n-> END"), new(MainFile, 2, 6),
+            Scene("{for gear in player:inventory}\nBody.\n{/for}\n-> END")),
         Error("TW1008", Scene("-> bad..id")),
         Error("TW1009", Scene("success: -> END\n-> END"), new(MainFile, 2, 1), ValidCheck),
         Error("TW1010", Scene("* ->")),
@@ -290,6 +292,7 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("TW1022")]
     [InlineData("TW2009")]
     [InlineData("TW1023")]
+    [InlineData("TW1024")]
     [InlineData("TW2017")]
     [InlineData("TW3001")]
     [InlineData("TW3014")]

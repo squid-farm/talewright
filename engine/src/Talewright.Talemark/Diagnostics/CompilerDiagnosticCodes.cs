@@ -7,7 +7,7 @@ public static class CompilerDiagnosticCodes
     public const string NumberTooLarge = "TW1002";
     public const string MalformedEffect = "TW1003";
     public const string UnclosedInlineConstruct = "TW1004";
-    public const string UnbalancedCondition = "TW1005";
+    public const string UnbalancedBlock = "TW1005";
     public const string InvalidSceneMetadata = "TW1006";
     public const string MalformedDialogue = "TW1007";
     public const string InvalidSceneId = "TW1008";
@@ -26,6 +26,7 @@ public static class CompilerDiagnosticCodes
     public const string FragmentCycle = "TW1021";
     public const string FragmentDepthExceeded = "TW1022";
     public const string InvalidPartialUse = "TW1023";
+    public const string InvalidLoop = "TW1024";
 
     public const string UnknownNameOrProperty = "TW2001";
     public const string UnknownScene = "TW2002";

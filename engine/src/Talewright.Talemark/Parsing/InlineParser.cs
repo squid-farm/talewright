@@ -644,6 +644,12 @@ internal static class InlineParser
 
         var trimmed = inner.Trim();
         var leading = inner.Length - inner.TrimStart().Length;
+        if (IsLoopBlockDirective(inner))
+        {
+            ReportLoopBlockDirective(context.Diagnostics, context.Source, open, close);
+            return null;
+        }
+
         var keyword = trimmed.StartsWith(SceneVocabulary.IfPrefix, StringComparison.Ordinal) ? SceneVocabulary.If :
             trimmed is SceneVocabulary.Else or SceneVocabulary.EndIf ? trimmed : null;
         if (keyword is not null)
@@ -664,6 +670,21 @@ internal static class InlineParser
 
         return fragment;
     }
+
+    internal static bool IsLoopBlockDirective(ReadOnlySpan<char> text)
+    {
+        var inner = text.TrimStart();
+        return inner.TrimEnd().SequenceEqual(SceneVocabulary.EndFor) ||
+               inner.Length > SceneVocabulary.For.Length &&
+               inner.StartsWith(SceneVocabulary.For, StringComparison.Ordinal) &&
+               char.IsWhiteSpace(inner[SceneVocabulary.For.Length]);
+    }
+
+    internal static void ReportLoopBlockDirective(DiagnosticBag diagnostics, SourceText source, int open, int close) =>
+        diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
+            $"'{SceneVocabulary.InlineOpen}{SceneVocabulary.For} ...{SceneVocabulary.InlineClose}' and " +
+            $"'{SceneVocabulary.InlineOpen}{SceneVocabulary.EndFor}{SceneVocabulary.InlineClose}' must be on their own line.",
+            source.Locate(open), source.Locate(close + 1));
 
     private static Piece? ParseFragmentUse(Context context, ReadOnlySpan<char> inner, int sourceOffset,
         int open, int close, ReusableUseSyntax fragmentUse)
@@ -1118,14 +1139,14 @@ internal static class InlineParser
                 case ElsePiece alternative when suppressedDepth == 0:
                     if (!frames.TryPeek(out var frame))
                     {
-                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedCondition,
+                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
                             $"{SceneVocabulary.InlineOpen}{SceneVocabulary.Else}{SceneVocabulary.InlineClose} without an " +
                             $"{SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose} in the same " +
                             "paragraph and formatting.", alternative.Location);
                     }
                     else if (frame.InElse)
                     {
-                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedCondition,
+                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
                             $"A second {SceneVocabulary.InlineOpen}{SceneVocabulary.Else}{SceneVocabulary.InlineClose} " +
                             $"in the same {SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose}.",
                             alternative.Location);
@@ -1148,7 +1169,7 @@ internal static class InlineParser
                     }
                     else
                     {
-                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedCondition,
+                        context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
                             $"{SceneVocabulary.InlineOpen}{SceneVocabulary.EndIf}{SceneVocabulary.InlineClose} without an " +
                             $"{SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose} in the same " +
                             "paragraph and formatting.", end.Location);
@@ -1159,7 +1180,7 @@ internal static class InlineParser
 
         if (suppressedDepth > 0)
         {
-            context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedCondition,
+            context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
                 $"{SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose} has no matching " +
                 $"{SceneVocabulary.InlineOpen}{SceneVocabulary.EndIf}{SceneVocabulary.InlineClose} here. Inline " +
                 $"conditionals must open and close inside the same paragraph and the same " +
@@ -1168,7 +1189,7 @@ internal static class InlineParser
         }
         while (frames.TryPop(out var unclosed))
         {
-            context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedCondition,
+            context.Diagnostics.Error(CompilerDiagnosticCodes.UnbalancedBlock,
                 $"{SceneVocabulary.InlineOpen}{SceneVocabulary.If}{SceneVocabulary.InlineClose} has no matching " +
                 $"{SceneVocabulary.InlineOpen}{SceneVocabulary.EndIf}{SceneVocabulary.InlineClose} here. Inline " +
                 $"conditionals must open and close inside the same paragraph and the same " +

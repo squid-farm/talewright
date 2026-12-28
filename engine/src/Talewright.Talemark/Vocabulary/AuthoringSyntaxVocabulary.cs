@@ -118,6 +118,14 @@ public static class AuthoringSyntaxVocabulary
         throw new ArgumentException("Expected a recognized conditional keyword.", nameof(text));
     }
 
+    internal static AuthoringTokenKind LoopKind(string text)
+    {
+        if (HelpBySpelling.TryGetValue(text, out var entry) &&
+            entry.Kind is AuthoringTokenKind.For or AuthoringTokenKind.In or AuthoringTokenKind.EndFor)
+            return entry.Kind;
+        throw new ArgumentException("Expected a recognized loop keyword.", nameof(text));
+    }
+
     internal static IReadOnlyDictionary<string, string> KeywordDetails(params string[] spellings)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -177,6 +185,11 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.If, SceneVocabulary.If, $"Begins conditional text with {inlineOpen}{SceneVocabulary.If} condition{inlineClose}. Close it with {inlineOpen}{SceneVocabulary.EndIf}{inlineClose}; {inlineOpen}{SceneVocabulary.Else}{inlineClose} is optional.", ExpressionToken: true),
             new(AuthoringTokenKind.Else, SceneVocabulary.Else, $"Alternative text for the preceding {inlineOpen}{SceneVocabulary.If} condition{inlineClose}.", ExpressionToken: true),
             new(AuthoringTokenKind.EndIf, SceneVocabulary.EndIf, "Closes the current conditional text block."),
+            new(AuthoringTokenKind.For, SceneVocabulary.For,
+                $"Repeats the lines up to {inlineOpen}{SceneVocabulary.EndFor}{inlineClose} once for each held item: " +
+                $"{inlineOpen}{SceneVocabulary.For} gear {SceneVocabulary.In} {ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Inventory}{inlineClose}."),
+            new(AuthoringTokenKind.In, SceneVocabulary.In, "Separates a loop name from its collection."),
+            new(AuthoringTokenKind.EndFor, SceneVocabulary.EndFor, "Closes the current loop block."),
             new(AuthoringTokenKind.Visited, ExpressionVocabulary.Visited, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.Visited} scene: true when the player has visited the scene.", ExpressionToken: true),
             new(AuthoringTokenKind.FirstVisit, ExpressionVocabulary.FirstVisit, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.FirstVisit} scene: true during the player's first visit to the scene; the same as scene{ExpressionVocabulary.Separator}{ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Visits} {ExpressionVocabulary.EqualTo} 1."),
             new(AuthoringTokenKind.SceneContext, ExpressionVocabulary.Scene, $"{ExpressionVocabulary.ScenePrefix}{ExpressionVocabulary.Player}:{ExpressionVocabulary.Visits}: the current scene's visit count.", ExpressionToken: true),
