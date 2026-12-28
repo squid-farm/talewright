@@ -74,9 +74,11 @@ style.
 
 `subscribe(listener)` returns an unsubscribe function. Listeners receive one
 `{ type, meta, frame }` event for each committed start, choice/frame, back, forward, load,
-restart, or ending transition. A listener exception is logged and does not prevent other
-listeners or player transitions. Replacing or unmounting a story tears down its API; a
-replacement story receives its own current snapshot.
+restart, or ending transition. An autosave prompt does not publish a snapshot before the
+player chooses: resuming publishes `load`, and starting over publishes `start`.
+A listener exception is logged and does not prevent other listeners or player transitions.
+Replacing or unmounting a story tears down its API; a replacement story receives its own
+current snapshot.
 
 `renderDocument(containerEl, blocks)` safely renders frame blocks using DOM nodes and the
 player's `.tw-*` classes. Story text, notes, speaker names, and alternative text are treated

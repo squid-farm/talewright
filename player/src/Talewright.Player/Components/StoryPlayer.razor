@@ -209,6 +209,7 @@
     private bool _apiBridgeFailed;
     private bool _apiSyncInProgress;
     private int _apiRevision;
+    private string _initialApiTransitionType = "start";
     private StoryImageWarmer ImageWarmer => SharedImageWarmer ?? (_ownedImageWarmer ??= new StoryImageWarmer(JS));
 
     protected override void OnParametersSet()
@@ -222,8 +223,9 @@
             ResetSession(ResumeHistory ?? new StoryHistory(Story, Seed, Character),
                 initialAutosave: ResumeHistory is null, preserveExistingFocus: true,
                 initialTriggerSave: ResumeHistory is null, revealStoryBeginning: ResumeHistory is null);
-            QueueApiTransition(ResumeHistory is not null || !initialMount ? "load" : "start");
+            _initialApiTransitionType = ResumeHistory is not null || !initialMount ? "load" : "start";
             _autosaveCheckComplete = AutosaveResumeChecked || SaveStore is null || ResumeHistory is not null;
+            if (_autosaveCheckComplete) QueueApiTransition(_initialApiTransitionType);
             _resumePrompt = false;
             _startupResumeHistory = null;
             _autosaveStartupError = null;
@@ -370,6 +372,7 @@
                 _autosaveStartupError = null;
                 _autosaveReadFailed = false;
                 _autosaveRecovery = null;
+                QueueApiTransition(_initialApiTransitionType);
             }
         }
         catch (Exception ex) when (IsAutosaveFailure(ex) || ex is InvalidDataException)
