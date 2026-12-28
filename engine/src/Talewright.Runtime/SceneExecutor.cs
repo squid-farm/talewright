@@ -318,7 +318,8 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     public CheckExecution ResolveCheck(CheckBranch check, string stepId)
     {
         var result = SkillCheckResolver.Resolve(check.Check, check.Identity, log, story.Randomness, story.Predicates,
-            observer is null ? null : decision => observer(decision with { Subject = stepId }));
+            observer is null ? null : decision => observer(decision with { Subject = stepId }),
+            _pass.Length == 0 ? null : _pass);
         var success = result.Success
             ?? throw new InvalidOperationException("A check with no difficulty cannot select a success or failure outcome.");
         var outcome = success ? check.Success : check.Failure;
@@ -431,7 +432,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     {
         var check = new SkillCheck(expression.Actor, expression.Skill, expression.Difficulty, expression.IsHidden);
         var result = SkillCheckResolver.Resolve(check, expression.Identity, log, story.Randomness, story.Predicates,
-            observer);
+            observer, _pass.Length == 0 ? null : _pass);
         return expression.Type == ExprType.Number
             ? Value.Of(result.Total)
             : Value.Of(result.Success

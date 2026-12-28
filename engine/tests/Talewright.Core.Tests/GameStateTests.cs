@@ -472,6 +472,35 @@ public class GameStateTests
         Assert.Equal(0, log.State.VisitCount(new SceneId("b")));
     }
 
+    [Fact]
+    public void Current_visit_check_lookup_follows_scene_entry_replay_and_truncate()
+    {
+        var world = CreateWorld();
+        var log = new EventLog(world, 42);
+        var scene = new SceneId("a");
+        var identity = new SkillCheckIdentity(scene, EntityId.Player, GenericRuleset.Dexterity, 0);
+        var firstPass = new SkillCheckResolved(identity.Actor, identity.Skill, identity, scene, 1, null,
+            7, 0, 7, null, LoopPass: "[0]");
+        var secondPass = firstPass with { Roll = 8, Total = 8, LoopPass = "[1]" };
+        log.AppendRange([new SceneEntered(scene), firstPass, secondPass]);
+        var firstVisitEnd = log.Events.Count;
+
+        log.Append(new SceneEntered(scene));
+        Assert.Null(log.FindSkillCheckInCurrentVisit(identity, "[0]"));
+        var nextVisit = firstPass with { Visit = 2, Roll = 11, Total = 11 };
+        log.Append(nextVisit);
+
+        var replayed = EventLog.Replay(world, 42, log.Events);
+        Assert.Equal(nextVisit, replayed.FindSkillCheckInCurrentVisit(identity, "[0]"));
+        Assert.Null(replayed.FindSkillCheckInCurrentVisit(identity, "[1]"));
+
+        log.Truncate(firstVisitEnd);
+        Assert.Equal(firstPass, log.FindSkillCheckInCurrentVisit(identity, "[0]"));
+        Assert.Equal(secondPass, log.FindSkillCheckInCurrentVisit(identity, "[1]"));
+        log.Truncate(0);
+        Assert.Null(log.FindSkillCheckInCurrentVisit(identity, "[0]"));
+    }
+
     [Theory]
     [InlineData(0UL, 2UL, 3UL, 0UL)]
     [InlineData(null, 2UL, 3UL, 2UL)]
