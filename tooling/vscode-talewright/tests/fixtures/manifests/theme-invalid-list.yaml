@@ -1,0 +1,4 @@
+game: {id: theme-invalid-list, title: Invalid theme list, start: beginning}
+characters: {player: {first-name: Ada}}
+theme:
+  stylesheets: styles/base.css

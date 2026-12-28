@@ -1,0 +1,17 @@
+game: {id: theme-invalid-paths, title: Invalid stylesheet paths, start: beginning}
+characters: {player: {first-name: Ada}}
+theme:
+  stylesheets:
+    - {path: styles/base.css}
+    - ""
+    - styles/theme.scss
+    - ../styles/base.css
+    - /styles/base.css
+    - C:/styles/base.css
+    - https://cdn.example/theme.css
+    - data:text/css,theme.css
+    - 'styles\base.css'
+    - styles/base.css?version=1
+    - styles/base.css#draft
+    - styles/base.css
+    - styles/base.css

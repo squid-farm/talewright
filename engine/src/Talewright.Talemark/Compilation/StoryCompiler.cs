@@ -258,6 +258,7 @@ public static class StoryCompiler
                 ? null : $"{ReplayVersion}\n{options.CompatibilityId}",
             UndoEnabled = manifest.UndoEnabled,
             AutosaveEnabled = manifest.AutosaveEnabled,
+            Theme = manifest.Theme,
             CharacterSheet = characterSheet,
             Creation = manifest.Creation,
             Start = new SceneId(manifest.Start),

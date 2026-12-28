@@ -1,0 +1,4 @@
+game: {id: theme-stylesheets-empty, title: Empty theme stylesheets, start: beginning}
+characters: {player: {first-name: Ada}}
+theme:
+  stylesheets: []

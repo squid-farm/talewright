@@ -21,6 +21,8 @@ internal static class StoryYamlAssembler
         var flagLocations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
         YamlNode? triggers = null;
         SourceLocation? triggerLocation = null;
+        YamlNode? theme = null;
+        SourceLocation? themeLocation = null;
         void Duplicate(string kind, string id, YamlNode node, SourceLocation first) =>
             yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration, $"{kind} '{id}' is declared more than once (first at {first}).", yaml.At(node));
         void AddFlag(YamlNode key, YamlNode value)
@@ -41,7 +43,7 @@ internal static class StoryYamlAssembler
         }
         void Collect(YamlMappingNode document)
         {
-            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars, ManifestVocabulary.Triggers);
+            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars, ManifestVocabulary.Triggers, ManifestVocabulary.Theme);
             foreach (var name in new[] { ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Vars })
             {
                 if (Get(document, name) is not { } node || yaml.Mapping(node, name) is not { } map) continue;
@@ -87,6 +89,17 @@ internal static class StoryYamlAssembler
                     triggerLocation = yaml.At(triggerNode);
                 }
             }
+            if (Get(document, ManifestVocabulary.Theme) is { } themeNode)
+            {
+                if (themeLocation is { } first)
+                    yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration,
+                        $"Only one '{ManifestVocabulary.Theme}:' section is allowed (first at {first}).", yaml.At(themeNode));
+                else
+                {
+                    theme = themeNode;
+                    themeLocation = yaml.At(themeNode);
+                }
+            }
         }
         Collect(root);
         foreach (var (file, text) in source.Files
@@ -115,6 +128,7 @@ internal static class StoryYamlAssembler
         }
         var assembled = new YamlMappingNode();
         if (Get(root, ManifestVocabulary.Game) is { } rootGame) assembled.Add(ManifestVocabulary.Game, rootGame);
+        if (theme is not null) assembled.Add(ManifestVocabulary.Theme, theme);
         foreach (var (name, map) in sections) assembled.Add(name, map);
         assembled.Add(ManifestVocabulary.Flags, flags);
         if (triggers is not null) assembled.Add(ManifestVocabulary.Triggers, triggers);

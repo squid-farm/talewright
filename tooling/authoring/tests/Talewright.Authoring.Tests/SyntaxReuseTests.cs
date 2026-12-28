@@ -39,7 +39,7 @@ public sealed class SyntaxReuseTests
         {
             files[path] = source.Files[path] + $"\n// edit {edit}";
             workspace.UpdateFile(path, files[path]);
-            var snapshot = new StorySource(files, source.ImagePaths);
+            var snapshot = new StorySource(files, source.ImagePaths, source.StylesheetPaths);
             var before = GC.GetAllocatedBytesForCurrentThread();
             var analysis = workspace.AnalyzeSnapshot(snapshot, CompilerOptions.Default, CancellationToken.None);
             var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
