@@ -35,7 +35,6 @@ internal static class ChoiceReplayIdentity
         IReadOnlyList<TriggerDefinition>? triggers, Func<byte[], byte[]>? hash, bool attach)
     {
         var allScenes = scenes.ToArray();
-        var scenesById = allScenes.ToDictionary(scene => scene.Id);
         var triggerTargets = triggers?
             .Select(trigger => trigger.Divert?.Scene)
             .OfType<SceneId>()
@@ -74,23 +73,7 @@ internal static class ChoiceReplayIdentity
             {
                 if (step is ChoiceStep choice)
                 {
-                    var effects = choice.Choice.Effects;
-                    var check = choice.Choice.Check;
-                    if (check is null && choice.Choice.Divert?.Scene is { } target)
-                    {
-                        if (scenesById.TryGetValue(target, out var destination))
-                            effects = AppendDestinationEffects(effects, destination.ChoiceEffects);
-                    }
-                    else if (check is not null)
-                    {
-                        check = check with
-                        {
-                            Success = AddDestinationEffectsToOutcome(check.Success, scenesById),
-                            Failure = AddDestinationEffectsToOutcome(check.Failure, scenesById),
-                        };
-                    }
-
-                    Add(scene, choice.Choice.Divert?.Scene, effects, check, choice.Choice);
+                    Add(scene, choice.Choice.Divert?.Scene, choice.Choice.Effects, choice.Choice.Check, choice.Choice);
                 }
             }
             foreach (var target in SyntheticTargets(scene, allScenes, triggerTargets))
@@ -104,9 +87,9 @@ internal static class ChoiceReplayIdentity
             {
                 foreach (var storylet in allScenes)
                 {
-                    if (storylet.Id != scene.Id && storylet.ChoiceEffects.Count > 0)
+                    if (storylet.Id != scene.Id && storylet.HubEffects.Count > 0)
                     {
-                        Add(scene, storylet.Id, storylet.ChoiceEffects, check: null, choice: null,
+                        Add(scene, storylet.Id, storylet.HubEffects, check: null, choice: null,
                             hubOffer: (scene.Id, storylet.Id));
                     }
                 }
@@ -150,19 +133,6 @@ internal static class ChoiceReplayIdentity
         }
         table.Data = replayIdentityData.WrittenMemory;
         return table;
-
-        static IReadOnlyList<Effect> AppendDestinationEffects(IReadOnlyList<Effect> effects,
-            IReadOnlyList<Effect> destinationEffects) =>
-            destinationEffects.Count == 0 ? effects : effects.Concat(destinationEffects).ToArray();
-
-        static CheckOutcome AddDestinationEffectsToOutcome(CheckOutcome outcome,
-            IReadOnlyDictionary<SceneId, SceneDefinition> scenesById) =>
-            outcome.Divert?.Scene is { } target && scenesById.TryGetValue(target, out var destination)
-                ? outcome with
-                {
-                    Effects = AppendDestinationEffects(outcome.Effects, destination.ChoiceEffects),
-                }
-                : outcome;
 
         void Add(SceneDefinition scene, SceneId? divert, IReadOnlyList<Effect> effects, CheckBranch? check,
             ChoiceDefinition? choice, (SceneId Hub, SceneId Storylet)? hubOffer = null)
@@ -775,10 +745,10 @@ internal sealed class ReplayIdentityTable
         throw ChoiceReplayIdentity.NotPrecomputed(source, target);
     }
 
-    /// <summary>The identity of a generated offer, including its offered scene's choice effects.</summary>
+    /// <summary>The identity of a generated offer, including its offered scene's hub effects.</summary>
     internal ReadOnlyMemory<byte> ForHubOffer(SceneId hub, SceneDefinition storylet)
     {
-        if (storylet.ChoiceEffects.Count == 0)
+        if (storylet.HubEffects.Count == 0)
             return ForDivert(hub, new DivertTarget(storylet.Id));
         return _hubOffers.TryGetValue((hub, storylet.Id), out var identity)
             ? identity

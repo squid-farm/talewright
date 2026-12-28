@@ -181,6 +181,13 @@ internal sealed partial class TaleBinder
             PruneBlankLines(_scene.Steps);
         if (_sceneSyntax!.DeclarationKind == TaleDeclarationKind.Scene)
         {
+            if (_scene.HubEffectLocation is { } location && _scene.Tags.Count == 0)
+            {
+                _diagnostics.Warning(CompilerDiagnosticCodes.UntaggedHubEffect,
+                    $"'{SceneVocabulary.MetadataMarker}{SceneVocabulary.HubEffect}' runs only on a generated hub choice. " +
+                    $"Add matching '{SceneVocabulary.MetadataMarker}{SceneVocabulary.Tags}' to the offered scene or remove the effect.",
+                    location);
+            }
             _scenes.Add(new ParsedScene(_scene.Build(_symbols.World.TalemarkVersion), _scene.Location)
             {
                 EndLine = _sceneSyntax.Line + _sceneSyntax.LineCount,
@@ -490,11 +497,14 @@ internal sealed partial class TaleBinder
             case SceneMetadataKey.HubLimit:
                 scene.HubLimit = int.Parse(value);
                 return true;
-            case SceneMetadataKey.ChoiceEffect:
+            case SceneMetadataKey.HubEffect:
                 var effects = ExpressionParser.ParseEffects(value, At(metadataPart.ValueStart), _symbols, _diagnostics,
                     SkillCheckIdentityFactory, scene.Id);
                 if (effects is not null)
-                    scene.ChoiceEffects = effects;
+                {
+                    scene.HubEffects = effects;
+                    scene.HubEffectLocation = At(metadataPart.HeadStart - 1);
+                }
                 return true;
             default:
                 throw new ArgumentOutOfRangeException(nameof(key), key, null);
@@ -1321,7 +1331,8 @@ internal sealed partial class TaleBinder
         public bool Once { get; set; }
         public Talewright.Rules.Storylets.StoryletTags? Hub { get; set; }
         public int? HubLimit { get; set; }
-        public IReadOnlyList<Effect> ChoiceEffects { get; set; } = [];
+        public IReadOnlyList<Effect> HubEffects { get; set; } = [];
+        public SourceLocation? HubEffectLocation { get; set; }
         public List<SceneStep> Steps { get; } = [];
         public int ChoiceCount { get; set; }
         public bool DroppedMalformedChoice { get; set; }
@@ -1349,7 +1360,7 @@ internal sealed partial class TaleBinder
             Once = Once,
             Hub = Hub,
             HubLimit = HubLimit,
-            ChoiceEffects = ChoiceEffects,
+            HubEffects = HubEffects,
             Steps = Steps,
         };
     }

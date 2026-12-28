@@ -23,6 +23,27 @@ public sealed class TalemarkClassifierTests
     }
 
     [Fact]
+    public void Choice_effect_metadata_classifies_the_directive_and_effect_references()
+    {
+        const string tale = """
+            === start
+            @hub-effect var:coins += 1; set flag:ready
+            """;
+        var tokens = TalemarkClassifier.Classify("main.tale", tale);
+
+        Assert.Contains(tokens, token => TextOf(tale, token) == "hub-effect" &&
+            token.Kind == TalemarkClassificationKind.Keyword);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "var" &&
+            token.Kind == TalemarkClassificationKind.Namespace);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "coins" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "flag" &&
+            token.Kind == TalemarkClassificationKind.Namespace);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "ready" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+    }
+
+    [Fact]
     public void One_many_argument_substitutions_are_classified_in_talemark_two()
     {
         const string tale = """

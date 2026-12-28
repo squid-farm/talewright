@@ -53,7 +53,7 @@ internal static class TaleDeclarations
 
                 if (line.Kind == TaleLineKind.Metadata && !line.IsInvalid &&
                     sceneSyntax.DeclarationKind == TaleDeclarationKind.Scene &&
-                    line.MetadataKey == SceneMetadataKey.ChoiceEffect)
+                    line.MetadataKey == SceneMetadataKey.HubEffect)
                 {
                     effects(syntax.Value(sceneSyntax, line).ToString(),
                         At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart));

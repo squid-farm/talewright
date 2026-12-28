@@ -1,0 +1,28 @@
+=== office
+@title Choose how to reach the witness
+@hub investigation
+@hub-limit 1
+
+Questions recorded: {var:questions}.
+
+* [Question the witness directly] -> witness
+* [Take the side door] -> side-door
+
+=== witness
+@title The Witness
+@choice-label Question the witness
+@tags investigation
+@hub-effect var:questions += 1; set flag:witness-questioned
+
+{if flag:witness-questioned}
+The hub offer recorded a question.
+~ clear flag:witness-questioned
+{else}
+You reached the witness without recording a question.
+{/if}
+Questions recorded: {var:questions}.
+
+* [Return to the office] -> office
+
+=== side-door
+-> witness

@@ -331,7 +331,7 @@ public class CompilerTests
             === a
             * [Go] -> offered
             === offered
-            @choice-effect var:leads += var:later; set flag:questioned
+            @hub-effect var:leads += var:later; set flag:questioned
             * [Finish] -> END
             === later
             ~ var:later = 2
@@ -339,18 +339,18 @@ public class CompilerTests
             """);
 
         var scene = story.GetScene(new SceneId("offered"));
-        Assert.Equal(2, scene.ChoiceEffects.Count);
+        Assert.Equal(2, scene.HubEffects.Count);
         Assert.Contains(new VarId("leads"), story.World.Variables.Keys);
         Assert.Contains(new VarId("later"), story.World.Variables.Keys);
         Assert.Contains(new FlagId("questioned"), story.World.Flags);
     }
 
     [Fact]
-    public void Choice_effect_metadata_reports_invalid_effect_syntax()
+    public void Hub_effect_metadata_reports_invalid_effect_syntax()
     {
-        var error = Error("=== a\n@choice-effect var:visits\n* [End] -> END", "TW1003");
+        var error = Error("=== a\n@hub-effect var:visits\n* [End] -> END", "TW1003");
 
-        Assert.Equal(new SourceLocation("main.tale", 2, 26), error.Location);
+        Assert.Equal(new SourceLocation("main.tale", 2, 23), error.Location);
     }
 
     [Fact]

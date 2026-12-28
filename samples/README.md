@@ -19,6 +19,13 @@ the other two copies.
 
 Run it with `dotnet run --project apps/desktop -- samples/Blacksmith`.
 
+## Hub Effects (`ChoiceEffect/`)
+
+A short story showing `@hub-effect` on an offered scene. Pick the generated offer to record a
+question. The authored choice and the side-door divert reach the same witness without recording one.
+
+Run it with `dotnet run --project apps/desktop -- samples/ChoiceEffect`.
+
 ## The Lost Relic (`LostRelic/`)
 
 A four-chapter adventure with three endings. Mara Burns (or your created

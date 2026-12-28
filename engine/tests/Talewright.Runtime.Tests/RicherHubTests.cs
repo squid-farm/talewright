@@ -157,10 +157,10 @@ public sealed class RicherHubTests
     }
 
     [Fact]
-    public void Generated_and_authored_choices_apply_destination_effects_before_trigger_redirect()
+    public void Only_generated_choices_apply_hub_effects_before_trigger_redirect()
     {
         const string yaml = """
-            game: { id: hub-choice-effect, title: Hub choice effect, start: hub }
+            game: { id: hub-hub-effect, title: Hub choice effect, start: hub }
             characters: { player: { first-name: Ada } }
             triggers:
               - id: settle-batch
@@ -179,12 +179,14 @@ public sealed class RicherHubTests
             * [Leave] -> END
             === witness
             @tags room
-            @choice-effect set flag:ready; var:count = 1
+            @hub-effect set flag:ready; var:count = 1
             Offered scene.
             * [Done] -> END
             === direct
             -> witness
             === redirected
+            @tags other
+            @hub-effect var:count += 100
             Count: {var:count}.
             * [Done] -> END
             """;
@@ -221,13 +223,13 @@ public sealed class RicherHubTests
 
         var authored = new StoryHistory(story, 42);
         authored.Choose("c0");
-        Assert.Equal(11, authored.State.GetVariable(new VarId("count")));
-        Assert.True(authored.State.GetFlag(new FlagId("ready")));
-        Assert.Equal(new SceneId("redirected"), authored.Current.Scene);
+        Assert.Equal(2, authored.State.GetVariable(new VarId("count")));
+        Assert.False(authored.State.GetFlag(new FlagId("ready")));
+        Assert.Equal(new SceneId("witness"), authored.Current.Scene);
 
         var inlineTrigger = new StoryHistory(story, 42);
         inlineTrigger.Choose("c1");
-        Assert.Equal(11, inlineTrigger.State.GetVariable(new VarId("count")));
+        Assert.Equal(10, inlineTrigger.State.GetVariable(new VarId("count")));
         Assert.True(inlineTrigger.State.GetFlag(new FlagId("ready")));
         Assert.Equal(new SceneId("redirected"), inlineTrigger.Current.Scene);
 
@@ -239,22 +241,23 @@ public sealed class RicherHubTests
     }
 
     [Fact]
-    public void Choice_effect_runs_for_a_skill_check_destination()
+    public void Skill_check_outcome_does_not_apply_hub_effect()
     {
         var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
             ["story.talewright.yaml"] = """
-                game: { id: choice-effect-check, title: Choice effect check, start: camp, ruleset: rpg }
+                game: { id: hub-effect-check, title: Choice effect check, start: camp, ruleset: rpg }
                 characters:
                   player: { first-name: Tester }
                 """,
             ["main.tale"] = """
                 === camp
                 * [Climb] skill-check athletics dc 1
-                  success: -> top
+                  success: { var:count = 2 } -> top
                   failure: -> bottom
                 === top
-                @choice-effect var:count += 1
+                @tags room
+                @hub-effect var:count += 1
                 -> END
                 === bottom
                 -> END
@@ -265,16 +268,16 @@ public sealed class RicherHubTests
         var history = new StoryHistory(result.Story!, 42);
         history.Choose("c0");
 
-        Assert.Equal(1, history.State.GetVariable(new VarId("count")));
+        Assert.Equal(2, history.State.GetVariable(new VarId("count")));
         Assert.True(history.Current.IsEnded);
     }
 
     [Fact]
-    public void Authored_choice_effect_replay_continues_without_reapplying_changed_destination_effect()
+    public void Authored_choice_replays_after_destination_hub_effect_changes()
     {
         static StoryDefinition Compile(int amount)
         {
-            var manifest = new ManifestFaker("authored-choice-effect-replay", "Authored choice effect replay", "start");
+            var manifest = new ManifestFaker("authored-hub-effect-replay", "Authored choice effect replay", "start");
             manifest.Character("player", "Tester");
             manifest.Number("count", 0);
             var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -284,7 +287,8 @@ public sealed class RicherHubTests
                     SceneFaker.Header("start"),
                     ChoiceFaker.Create("finish", "Continue"),
                     SceneFaker.Header("finish"),
-                    $"@choice-effect var:count += {amount}",
+                    "@tags room",
+                    $"@hub-effect var:count += {amount}",
                     ChoiceFaker.Create("END", "Done")),
             }));
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));
@@ -296,8 +300,9 @@ public sealed class RicherHubTests
 
         var restored = StoryHistory.Restore(Compile(2), original.Save());
 
-        Assert.NotNull(restored.Continuation);
-        Assert.Equal(1, restored.State.GetVariable(new VarId("count")));
+        Assert.Null(restored.Continuation);
+        Assert.Equal(0, restored.State.GetVariable(new VarId("count")));
+        Assert.Equal(original.Events, restored.Events);
         Assert.Equal(
             original.Transcript.Select(frame => frame.Frame.Document.ToPlainText()),
             restored.Transcript.Select(frame => frame.Frame.Document.ToPlainText()));
@@ -319,7 +324,7 @@ public sealed class RicherHubTests
                     ChoiceFaker.Create("END", "Exit"),
                     SceneFaker.Header("witness"),
                     SceneFaker.Tags(tags),
-                    "@choice-effect var:questions += 1",
+                    "@hub-effect var:questions += 1",
                     DivertFaker.To("END")),
             }));
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));
@@ -351,7 +356,7 @@ public sealed class RicherHubTests
                     ChoiceFaker.Create("END", "Exit"),
                     SceneFaker.Header("witness"),
                     SceneFaker.Tags("room"),
-                    $"@choice-effect var:questions += {amount}",
+                    $"@hub-effect var:questions += {amount}",
                     ChoiceFaker.Create("END", "Done")),
             }));
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));
@@ -462,7 +467,7 @@ public sealed class RicherHubTests
     }
 
     // Characterizes the current collision between a hub offer and an automatic Continue with the same
-    // source and target. The @choice-effect slice of #910 deliberately separates these for effectful offers.
+    // source and target. The @hub-effect slice of #910 deliberately separates these for effectful offers.
     [Fact]
     public void Hub_offer_and_automatic_continue_between_the_same_scenes_share_identity_and_replay_target()
     {
@@ -538,7 +543,7 @@ public sealed class RicherHubTests
                     ChoiceFaker.Create("END", "Close the case"),
                     SceneFaker.Header("witness"),
                     SceneFaker.Tags("investigation"),
-                    "@choice-effect var:questions += 1",
+                    "@hub-effect var:questions += 1",
                     ChoiceFaker.Create("END", "Return")),
             }));
             Assert.True(result.Success, string.Join("\n", result.Diagnostics));

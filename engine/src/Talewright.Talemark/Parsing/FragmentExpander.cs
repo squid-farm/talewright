@@ -154,7 +154,7 @@ internal static class FragmentExpander
                 Once = scene.Once,
                 Hub = scene.Hub,
                 HubLimit = scene.HubLimit,
-                ChoiceEffects = scene.ChoiceEffects,
+                HubEffects = scene.HubEffects,
                 Steps = ExpandSteps(scene.Steps, owner, path),
                 ReplayIdentityCache = scene.ReplayIdentityCache,
             };

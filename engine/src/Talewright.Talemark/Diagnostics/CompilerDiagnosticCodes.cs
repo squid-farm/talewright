@@ -58,6 +58,7 @@ public static class CompilerDiagnosticCodes
     public const string SceneCharacterIdCollision = "TW3014";
     public const string UnusedFragment = "TW3015";
     public const string UnusedPartial = "TW3016";
+    public const string UntaggedHubEffect = "TW3017";
 
     public const string InvalidYaml = "TW4001";
     public const string MissingRequiredConfiguration = "TW4002";

@@ -51,6 +51,40 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Choice_effect_directive_and_effect_references_keep_semantic_roles()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: { id: hub-effect, title: Choice effect, start: start, talemark: 2 }
+            flags: [ready]
+            vars: { coins: 0 }
+            """);
+        var initialized = await client.Initialize();
+        const string tale = """
+            === start
+            @hub-effect var:coins += 1; set flag:ready
+            * [Continue] -> END
+            """;
+        await client.Open("start.tale", tale, 1);
+        var response = await client.Request("textDocument/semanticTokens/full", new
+        {
+            textDocument = new { uri = client.UriOf("start.tale") }
+        });
+        var data = response.GetProperty("result").GetProperty("data")
+            .EnumerateArray().Select(value => value.GetInt32()).ToArray();
+        var legend = initialized.GetProperty("result").GetProperty("capabilities")
+            .GetProperty("semanticTokensProvider").GetProperty("legend").GetProperty("tokenTypes")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+        var tokens = Decode(data, legend, tale);
+
+        Assert.Contains(tokens, token => token.Text == "hub-effect" && token.Type == "keyword");
+        Assert.Contains(tokens, token => token.Text == "var" && token.Type == "namespace");
+        Assert.Contains(tokens, token => token.Text == "coins" && token.Type == "variable");
+        Assert.Contains(tokens, token => token.Text == "flag" && token.Type == "namespace");
+        Assert.Contains(tokens, token => token.Text == "ready" && token.Type == "variable");
+    }
+
+    [Fact]
     public async Task Inventory_references_highlight_the_namespace_item_and_count_roles()
     {
         const string tale = """
