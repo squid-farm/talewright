@@ -104,18 +104,23 @@ internal sealed class StoryYamlReader(StorySource source, StoryYamlContext yaml,
         }
 
         ReadTriggers(Get(root, ManifestVocabulary.Triggers), manifest.Triggers);
-        manifest.ThemeStylesheets = ReadThemeStylesheets(Get(root, ManifestVocabulary.Theme));
+        manifest.Theme = ReadTheme(Get(root, ManifestVocabulary.Theme));
         manifest.Creation = world.ReadCreation(Get(game, ManifestVocabulary.Creation), ruleset);
         return manifest;
     }
 
-    private IReadOnlyList<string>? ReadThemeStylesheets(YamlNode? node)
+    private StoryTheme ReadTheme(YamlNode? node)
     {
         if (node is null || _yaml.Mapping(node, ManifestVocabulary.Theme) is not { } theme)
-            return null;
+            return StoryTheme.Default;
 
         _yaml.CheckKeys(theme, ManifestVocabulary.Stylesheets);
-        if (Get(theme, ManifestVocabulary.Stylesheets) is not { } stylesheetsNode)
+        return new StoryTheme { Stylesheets = ReadThemeStylesheets(Get(theme, ManifestVocabulary.Stylesheets)) };
+    }
+
+    private IReadOnlyList<string>? ReadThemeStylesheets(YamlNode? stylesheetsNode)
+    {
+        if (stylesheetsNode is null)
             return null;
 
         if (stylesheetsNode is not YamlSequenceNode stylesheets)

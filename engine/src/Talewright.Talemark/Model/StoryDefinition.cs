@@ -31,8 +31,8 @@ public sealed class StoryDefinition
     public string? ReplayCompatibilityId { get; init; }
     public bool UndoEnabled { get; init; } = true;
     public bool AutosaveEnabled { get; init; } = true;
-    /// <summary>Ordered, story-relative CSS paths, or null when <c>theme.stylesheets</c> is omitted.</summary>
-    public IReadOnlyList<string>? ThemeStylesheets { get; init; }
+    /// <summary>Presentation settings from <c>theme:</c>.</summary>
+    public StoryTheme Theme { get; init; } = StoryTheme.Default;
     /// <summary>Character sheet sections and stats to present; hidden stats remain available to story rules.</summary>
     public CharacterSheetVisibility CharacterSheet { get; init; } = CharacterSheetVisibility.Shown;
     /// <summary>Authored creation settings; use <see cref="GetCreationOptions(ulong?)"/> for selectable stats.</summary>

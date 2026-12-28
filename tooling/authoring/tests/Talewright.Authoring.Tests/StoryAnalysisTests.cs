@@ -435,7 +435,7 @@ public class StoryAnalysisTests
 
         Assert.DoesNotContain(analysis.Analysis.Diagnostics,
             diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidThemeStylesheet);
-        Assert.Equal(["styles/base.css"], analysis.Analysis.Story!.ThemeStylesheets);
+        Assert.Equal(["styles/base.css"], analysis.Analysis.Story!.Theme.Stylesheets);
     }
 
     [Fact]

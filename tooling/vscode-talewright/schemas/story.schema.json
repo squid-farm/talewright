@@ -629,8 +629,8 @@
     "stylesheetPath": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^(?!/)(?!.*[\\\\?#:])(?!.*[\\u0000-\\u001F\\u007F])(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+\\.[cC][sS][sS]$",
-      "description": "A unique story-relative .css path using / separators, with no URL, traversal, query, or fragment."
+      "pattern": "^(?!/)(?!.*//)(?!.*[\\\\?#:])(?!.*[\\u0000-\\u001F\\u007F-\\u009F])(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+\\.[cC][sS][sS]$",
+      "description": "A unique story-relative .css path using / separators, with no empty segments, control characters, URL, traversal, query, or fragment."
     },
     "triggerAction": {
       "type": "object",

@@ -43,7 +43,7 @@ internal sealed class StoryManifest
     public IReadOnlyDictionary<EntityId, SourceLocation> CharacterLocations { get; init; } =
         new Dictionary<EntityId, SourceLocation>();
     public List<RawTrigger> Triggers { get; } = [];
-    public IReadOnlyList<string>? ThemeStylesheets { get; set; }
+    public StoryTheme Theme { get; set; } = StoryTheme.Default;
 
     /// <summary>Raw trigger text, for the flag/variable pre-scan.</summary>
     public IEnumerable<string> EffectText => Triggers.Where(trigger => trigger.Effect is not null)

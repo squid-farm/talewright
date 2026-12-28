@@ -330,11 +330,11 @@ public sealed class CompilerDiagnosticCoverageTests
             ["vendor/base.css", "styles/dark.CSS"]));
 
         Assert.True(omitted.Success, string.Join("\n", omitted.Diagnostics));
-        Assert.Null(omitted.Story!.ThemeStylesheets);
+        Assert.Null(omitted.Story!.Theme.Stylesheets);
         Assert.True(empty.Success, string.Join("\n", empty.Diagnostics));
-        Assert.Empty(empty.Story!.ThemeStylesheets!);
+        Assert.Empty(empty.Story!.Theme.Stylesheets!);
         Assert.True(ordered.Success, string.Join("\n", ordered.Diagnostics));
-        Assert.Equal(["styles/dark.CSS", "vendor/base.css"], ordered.Story!.ThemeStylesheets);
+        Assert.Equal(["styles/dark.CSS", "vendor/base.css"], ordered.Story!.Theme.Stylesheets);
     }
 
     [Fact]

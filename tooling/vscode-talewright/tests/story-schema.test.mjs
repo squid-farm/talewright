@@ -65,10 +65,12 @@ test('theme stylesheet schema accepts ordered relative CSS paths and rejects uns
   const theme = compileSubschema(schema.definitions.theme);
   assertValid(theme, { stylesheets: [] }, 'empty stylesheet list');
   assertValid(theme, { stylesheets: ['styles/base.css', 'styles/dark.CSS'] }, 'ordered stylesheet paths');
+  assertValid(theme, { stylesheets: ['styles/\u00A0base.css'] }, 'non-control character after the C1 range');
   for (const path of [
     '', 'styles/theme.scss', '../styles/base.css', '/styles/base.css', 'C:/styles/base.css',
     'https://example.test/theme.css', 'data:text/css,theme.css', 'styles\\base.css',
-    'styles/base.css?version=1', 'styles/base.css#draft',
+    'styles/base.css?version=1', 'styles/base.css#draft', 'styles//base.css', 'styles/\u0001base.css',
+    'styles/\u007Fbase.css', 'styles/\u0085base.css', 'styles/\u009Fbase.css',
   ]) {
     assertInvalid(theme, { stylesheets: [path] }, `invalid stylesheet path ${JSON.stringify(path)}`);
   }

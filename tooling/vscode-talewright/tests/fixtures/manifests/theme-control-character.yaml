@@ -1,0 +1,5 @@
+game: {id: theme-control-character, title: Stylesheet path control character, start: beginning}
+characters: {player: {first-name: Ada}}
+theme:
+  stylesheets:
+    - "styles/\x85base.css"

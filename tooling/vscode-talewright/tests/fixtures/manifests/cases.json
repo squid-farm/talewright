@@ -37,6 +37,8 @@
   { "file": "theme-unknown-key.yaml", "schemaValid": false, "compilerCodes": ["TW4006"] },
   { "file": "theme-invalid-paths.yaml", "schemaValid": false, "compilerCodes": ["TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008", "TW4008"], "stylesheetPaths": ["styles/base.css"] },
   { "file": "theme-missing-file.yaml", "schemaValid": true, "compilerCodes": ["TW4008"] },
+  { "file": "theme-empty-segment.yaml", "schemaValid": false, "compilerCodes": ["TW4008"] },
+  { "file": "theme-control-character.yaml", "schemaValid": false, "compilerCodes": ["TW4008"] },
   { "file": "boolean-true.yaml", "schemaValid": true, "compilerCodes": [], "booleanValue": true },
   { "file": "boolean-false.yaml", "schemaValid": true, "compilerCodes": [], "booleanValue": false },
   { "file": "boolean-quoted-true.yaml", "schemaValid": true, "compilerCodes": [], "booleanValue": true },
