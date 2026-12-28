@@ -16,6 +16,8 @@ internal enum TaleLineKind : byte
     BlockIf,
     BlockElse,
     BlockEndIf,
+    BlockFor,
+    BlockEndFor,
     /// <summary>An own-line <c>{partial name}</c> use.</summary>
     PartialUse,
     Speech,
@@ -113,13 +115,14 @@ internal readonly record struct TaleLineSyntax(
 }
 
 /// <summary>
-/// The parts of a metadata, speech, effects, divert or <c>{if}</c> line. Columns are relative to the raw line start.
+/// The parts of a metadata, speech, effects, divert or block directive line. Columns are relative to the raw line start.
 /// </summary>
 /// <param name="HeadStart">Column of the leading part: the metadata keyword, speaker or block keyword.</param>
 /// <param name="HeadLength">Length of the leading part.</param>
 /// <param name="ValueStart">
 /// Column of the value: speech text retains indentation after its delimiter; metadata, effects and divert values are
-/// trimmed. For <c>{if}</c> it is the text after the <c>if </c> prefix, untrimmed so expression offsets match the source.
+/// trimmed. For <c>{if}</c> it is the condition, and for <c>{for}</c> it is the loop header; both are untrimmed so
+/// expression or token offsets match the source.
 /// </param>
 /// <param name="ValueLength">Length of the value.</param>
 internal readonly record struct TaleLinePart(int HeadStart, int HeadLength, int ValueStart, int ValueLength)

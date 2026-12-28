@@ -250,9 +250,9 @@ public sealed class TaleSyntaxTests
 
         Assert.Equal(
         [
-            (CompilerDiagnosticCodes.UnbalancedCondition, 1, 0), (CompilerDiagnosticCodes.UnbalancedCondition, 2, 0),
-            (CompilerDiagnosticCodes.UnbalancedCondition, 5, 0), (CompilerDiagnosticCodes.UnbalancedCondition, 6, 0),
-            (CompilerDiagnosticCodes.UnbalancedCondition, 3, 2),
+            (CompilerDiagnosticCodes.UnbalancedBlock, 1, 0), (CompilerDiagnosticCodes.UnbalancedBlock, 2, 0),
+            (CompilerDiagnosticCodes.UnbalancedBlock, 5, 0), (CompilerDiagnosticCodes.UnbalancedBlock, 6, 0),
+            (CompilerDiagnosticCodes.UnbalancedBlock, 3, 2),
         ], scene.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Line, diagnostic.Column)));
         Assert.Equal([true, true, false, false, true, false], scene.Lines.Select(line => line.IsInvalid));
     }
@@ -271,7 +271,7 @@ public sealed class TaleSyntaxTests
         Assert.All(scene.Lines.Skip(depth + 1).Take(4), line => Assert.True(line.IsSuppressed));
         Assert.False(scene.Lines[depth + 5].IsSuppressed);
         Assert.DoesNotContain(scene.Diagnostics, item => item.Code == CompilerDiagnosticCodes.MalformedDialogue);
-        Assert.Equal(depth, scene.Diagnostics.Count(item => item.Code == CompilerDiagnosticCodes.UnbalancedCondition));
+        Assert.Equal(depth, scene.Diagnostics.Count(item => item.Code == CompilerDiagnosticCodes.UnbalancedBlock));
     }
 
     [Theory]
@@ -449,7 +449,7 @@ public sealed class TaleSyntaxTests
         }));
 
         Assert.Single(result.Diagnostics, item => item.Code == CompilerDiagnosticCodes.NestingLimitExceeded);
-        Assert.DoesNotContain(result.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnbalancedCondition);
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == CompilerDiagnosticCodes.UnbalancedBlock);
     }
 
     [Fact]

@@ -198,7 +198,7 @@ internal sealed class FragmentSyntaxIndex
                         new SourceLocation(source.File, source.Scene.FileLine(line.Line) + 1, 1));
                     continue;
                 case TaleLineKind.Prose or TaleLineKind.Speech or TaleLineKind.BlockIf or TaleLineKind.BlockElse or
-                    TaleLineKind.BlockEndIf:
+                    TaleLineKind.BlockEndIf or TaleLineKind.BlockFor or TaleLineKind.BlockEndFor:
                     return BodyShape.Incompatible;
                 // Metadata and comments carry no text; prohibited lines are reported at the declaration.
                 default:

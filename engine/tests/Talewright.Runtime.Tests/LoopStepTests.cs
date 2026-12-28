@@ -99,6 +99,41 @@ public sealed class LoopStepTests
         frame.Document.Blocks.Select(block => block.ToPlainText()).Where(text => text == "Pass.").ToArray();
 
     [Fact]
+    public void Compiled_inventory_loop_replays_and_restores_the_same_frame()
+    {
+        const string manifest = """
+            game: {id: loops, title: Loops, start: start, talemark: 2, randomness: off}
+            characters: {player: {first-name: Ada}}
+            items:
+              sword: {name: sword, sharpness: 5}
+              water: {name: water, divisible: true}
+            """;
+        var story = Compile("""
+            === start
+            ~ give player sword 2; give player water 1.5
+            ~ player:inventory:sword:sharpness = 6
+            {for gear in player:inventory}
+            Pass.
+            {/for}
+            -> END
+            """, manifest);
+
+        var loop = Assert.IsType<LoopStep>(Assert.Single(story.GetScene(story.Start).Steps
+            .OfType<LoopStep>()));
+        Assert.Equal("gear", loop.Name);
+        Assert.Equal(new InventoryLoopSource(EntityId.Player), loop.Collection);
+
+        var history = new StoryHistory(story, 42);
+        var frame = history.Current;
+        Assert.Equal(3, LoopBodyText(frame).Length);
+
+        var restored = StoryHistory.Restore(story, history.Save());
+        Assert.Equal(frame.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(history.Save(), restored.Save());
+    }
+
+    [Fact]
     public void Loop_runs_once_per_held_item_and_leaves_outside_step_ids_unchanged()
     {
         const string manifest = """

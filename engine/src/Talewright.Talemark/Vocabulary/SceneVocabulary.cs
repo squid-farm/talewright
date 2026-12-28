@@ -46,6 +46,10 @@ public static class SceneVocabulary
     internal const string IfPrefix = "if ";
     internal const string Else = "else";
     internal const string EndIf = "/if";
+    internal const string For = "for";
+    internal const string ForPrefix = For + " ";
+    internal const string EndFor = "/for";
+    internal const string In = "in";
 
     internal const string Title = "title";
     internal const string ChoiceLabel = "choice-label";
