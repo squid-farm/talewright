@@ -124,7 +124,32 @@ public sealed class AuthorInspection
     public IReadOnlyList<AuthorTriggerInspection> Triggers { get; }
 
     public SourceRange? SourceFor(RuleDecision decision) =>
-        decision.Scene is { } scene ? _stepSources.GetValueOrDefault((scene, decision.Subject)) : null;
+        decision.Scene is { } scene
+            ? _stepSources.GetValueOrDefault((scene, WithoutLoopPasses(decision.Subject)))
+            : null;
+
+    private static string WithoutLoopPasses(string subject)
+    {
+        while (subject.Length > 2 && subject[^1] == ']')
+        {
+            var open = subject.LastIndexOf('[', subject.Length - 2);
+            if (open < 0 || open == subject.Length - 2)
+                break;
+            var numeric = true;
+            for (var index = open + 1; index < subject.Length - 1; index++)
+            {
+                if (subject[index] is < '0' or > '9')
+                {
+                    numeric = false;
+                    break;
+                }
+            }
+            if (!numeric)
+                break;
+            subject = subject[..open];
+        }
+        return subject;
+    }
 
     public IEnumerable<RuleDecision> FindDecisions(string query = "", DecisionKind? kind = null)
     {

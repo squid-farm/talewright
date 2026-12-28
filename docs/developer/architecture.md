@@ -555,6 +555,10 @@ flowchart LR
 `StorySession` owns transitions and presentation. `SceneExecutor` interprets the compiled
 `SceneDefinition.Steps`; the same nested step model is used by validation and inspection.
 
+Loop bodies snapshot their held-item entries when the loop starts. Each pass appends `[p]` to
+the body's step IDs (for example, `step:7:5[2]`), keeping render, decision, and refresh state
+separate per pass while leaving steps outside loops unchanged.
+
 **Entering a scene** (`Enter`):
 
 1. Append `SceneEntered(scene)` (this increments the visit count).

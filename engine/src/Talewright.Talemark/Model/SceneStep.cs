@@ -1,3 +1,4 @@
+using Talewright.Core.Identity;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Effects;
 using Talewright.Rules.Expressions;
@@ -12,6 +13,12 @@ public sealed record ProseStep(string Id, SourceRange Source, TemplateBlock Bloc
 public sealed record EffectStep(string Id, SourceRange Source, IReadOnlyList<Effect> Effects) : SceneStep(Id, Source);
 public sealed record ConditionalStep(string Id, SourceRange Source, Expr Condition,
     IReadOnlyList<SceneStep> Then, IReadOnlyList<SceneStep> Else) : SceneStep(Id, Source);
+/// <summary>What a loop iterates. #877 adds a counted source.</summary>
+public abstract record LoopSource;
+public sealed record InventoryLoopSource(EntityId Character) : LoopSource;
+/// <summary>A block that runs once per pass. Name is the loop variable, or null when it has none.</summary>
+public sealed record LoopStep(string Id, SourceRange Source, LoopSource Collection, string? Name,
+    IReadOnlyList<SceneStep> Body) : SceneStep(Id, Source);
 public sealed record ChoiceStep(string Id, SourceRange Source, ChoiceDefinition Choice) : SceneStep(Id, Source);
 public sealed record DivertStep(string Id, SourceRange Source, DivertTarget Target) : SceneStep(Id, Source);
 public sealed record CheckStep(string Id, SourceRange Source, CheckBranch Check) : SceneStep(Id, Source);
@@ -34,6 +41,11 @@ public static class SceneSteps
                 foreach (var child in WalkWithBlocks(branch.Then, [.. blocks, new(branch.Condition, false)]))
                     yield return child;
                 foreach (var child in WalkWithBlocks(branch.Else, [.. blocks, new(branch.Condition, true)]))
+                    yield return child;
+            }
+            else if (step is LoopStep loop)
+            {
+                foreach (var child in WalkWithBlocks(loop.Body, blocks))
                     yield return child;
             }
         }
@@ -62,6 +74,11 @@ public static class SceneSteps
                     foreach (var child in ReachableWithBlocks(branch.Else, [.. blocks, new(branch.Condition, true)], checkpoint))
                         yield return child;
             }
+            else if (step is LoopStep loop)
+            {
+                foreach (var child in ReachableWithBlocks(loop.Body, blocks, checkpoint))
+                    yield return child;
+            }
             if (!CanContinue(step, checkpoint))
                 yield break;
         }
@@ -88,6 +105,7 @@ public static class SceneSteps
             ConditionalStep { Condition: BoolLiteral literal } branch =>
                 CanContinue(literal.Value ? branch.Then : branch.Else, checkpoint),
             ConditionalStep branch => CanContinue(branch.Then, checkpoint) || CanContinue(branch.Else, checkpoint),
+            LoopStep => true,
             ProseStep or EffectStep or ChoiceStep => true,
             _ => throw new NotSupportedException($"Unknown scene step '{step.GetType().Name}'."),
         };
