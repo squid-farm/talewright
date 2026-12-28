@@ -20,6 +20,8 @@ internal static class ManifestVocabulary
     internal const string Flags = "flags";
     internal const string Vars = "vars";
     internal const string Triggers = "triggers";
+    internal const string Theme = "theme";
+    internal const string Stylesheets = "stylesheets";
 
     internal const string Id = "id";
     internal const string Title = SceneVocabulary.Title;
@@ -118,7 +120,7 @@ internal static class ManifestVocabulary
 
     internal static readonly ImmutableArray<string> PropertyKeys =
     [
-        Game, Characters, Factions, Items, Flags, Vars, Triggers,
+        Game, Characters, Factions, Items, Flags, Vars, Triggers, Theme, Stylesheets,
         Id, Title, Version, Talemark, Start, Randomness, Seed, Undo, Autosave, CharacterSheet, Ruleset, Creation,
         When, Do, Effect, Divert, Once, Save, Base, Disable, Stats, Shown, Name, Category, Min, Max, Default, GoverningAttribute,
         FirstName, LastName, Pronouns, Inventory, NameAgreement, Subject, Object, PossessivePronoun, Reflexive,

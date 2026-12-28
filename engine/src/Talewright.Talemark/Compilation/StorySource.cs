@@ -15,6 +15,7 @@ public sealed class StorySource
     // These bound damaged or hostile archives (ZIP bombs), not story size, so they sit far above any real story.
     private const int MaxStoryFiles = 100_000;
     private const long MaxStoryFileBytes = 256L * 1024 * 1024;
+    private const int MaxStoryNesting = 64;
     /// <summary>Defensive expanded-text bound for story archives; not a folder or archive-image budget.</summary>
     public const long MaxArchiveExpandedBytes = 1024L * 1024 * 1024;
 
@@ -31,10 +32,12 @@ public sealed class StorySource
     /// <summary>Extension of narrative files.</summary>
     public const string TaleExtension = ".tale";
 
-    public StorySource(IReadOnlyDictionary<string, string> files, IEnumerable<string>? imagePaths = null)
+    public StorySource(IReadOnlyDictionary<string, string> files, IEnumerable<string>? imagePaths = null,
+        IEnumerable<string>? stylesheetPaths = null)
     {
         Files = new ReadOnlyDictionary<string, string>(files.ToDictionary(StringComparer.Ordinal));
         ImagePaths = (imagePaths ?? []).ToFrozenSet(StringComparer.Ordinal);
+        StylesheetPaths = CreateStylesheetPaths(stylesheetPaths);
     }
 
     /// <summary>Relative path → file text.</summary>
@@ -42,6 +45,9 @@ public sealed class StorySource
 
     /// <summary>Story-root-relative image file paths, including the <c>images/</c> prefix. No image bytes are loaded.</summary>
     public IReadOnlySet<string> ImagePaths { get; }
+
+    /// <summary>Safe story-root-relative CSS file paths. Stylesheet bytes are not loaded.</summary>
+    public IReadOnlySet<string> StylesheetPaths { get; }
 
     /// <summary>The <c>.tale</c> files in stable (ordinal path) order.</summary>
     public IEnumerable<KeyValuePair<string, string>> TaleFiles =>
@@ -52,6 +58,7 @@ public sealed class StorySource
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var imagePaths = new List<string>();
+        var stylesheetPaths = new List<string>();
         var pending = new Stack<(string Path, int Depth)>();
         pending.Push((directory, 0));
         while (pending.TryPop(out var current))
@@ -66,9 +73,9 @@ public sealed class StorySource
 
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
-                    if (current.Depth >= 64)
+                    if (current.Depth >= MaxStoryNesting)
                     {
-                        throw new InvalidDataException("Story folders may be nested at most 64 levels deep.");
+                        throw new InvalidDataException($"Story folders may be nested at most {MaxStoryNesting} levels deep.");
                     }
 
                     pending.Push((path, current.Depth + 1));
@@ -81,6 +88,11 @@ public sealed class StorySource
                         imagePaths.Add(relativePath);
                     }
 
+                    if (IsStylesheetPath(relativePath))
+                    {
+                        stylesheetPaths.Add(relativePath);
+                    }
+
                     if (!IsStoryFile(path)) continue;
                     using var reader = new StreamReader(path);
                     files[relativePath] = reader.ReadToEnd();
@@ -88,7 +100,7 @@ public sealed class StorySource
             }
         }
 
-        return new StorySource(files, imagePaths);
+        return new StorySource(files, imagePaths, stylesheetPaths);
     }
 
     /// <summary>
@@ -105,10 +117,10 @@ public sealed class StorySource
     }
 
     /// <summary>
-    /// Loads source text and maps story-relative image paths to archive members in the same discovery pass.
+    /// Loads source text and catalogs story-relative image and stylesheet paths in the same discovery pass.
     /// The caller owns the archive and must keep it open while using the returned members. The source's text and
     /// image catalogue are detached from the archive; only the caller-held mapping depends on its lifetime.
-    /// Unsafe member names and duplicate normalized image paths are rejected, not silently remapped.
+    /// Unsafe member names and duplicate normalized image or stylesheet paths are rejected, not silently remapped.
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries)
         => FromZip(archive, out imageEntries, out _);
@@ -149,11 +161,30 @@ public sealed class StorySource
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var images = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        var stylesheetPaths = new List<string>();
+        var stylesheetSet = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
         {
             var normalized = entry.FullName.Replace('\\', '/');
             if (string.IsNullOrEmpty(entry.Name) || !normalized.StartsWith(root, StringComparison.Ordinal)) continue;
             var path = normalized[root.Length..];
+            if (IsStylesheetPath(path))
+            {
+                EnsureStylesheetNesting(path);
+
+                if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+                {
+                    throw new InvalidDataException($"Story stylesheets cannot be symbolic links: '{entry.FullName}'.");
+                }
+
+                if (!stylesheetSet.Add(path))
+                {
+                    throw new InvalidDataException($"Story stylesheet '{path}' has duplicate archive entries.");
+                }
+
+                stylesheetPaths.Add(path);
+            }
+
             if (!IsImagePath(path)) continue;
             if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
             {
@@ -176,7 +207,34 @@ public sealed class StorySource
 
         imageEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(images);
         expandedTextBytes = totalBytes;
-        return new StorySource(files, images.Keys);
+        return new StorySource(files, images.Keys, stylesheetPaths);
+    }
+
+    private static IReadOnlySet<string> CreateStylesheetPaths(IEnumerable<string>? paths)
+    {
+        var stylesheets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in paths ?? [])
+        {
+            if (!StoryImageResolver.IsSafePath(path) ||
+                !path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Unsafe story stylesheet path '{path}'. Use a relative .css path with / separators and no traversal, query, fragment, or web address.");
+            }
+
+            EnsureStylesheetNesting(path);
+            if (!stylesheets.Add(path))
+            {
+                throw new InvalidDataException($"Story stylesheet '{path}' is listed more than once.");
+            }
+        }
+
+        return stylesheets.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    private static void EnsureStylesheetNesting(string path)
+    {
+        if (path.Count(character => character == '/') > MaxStoryNesting)
+            throw new InvalidDataException($"Story folders may be nested at most {MaxStoryNesting} levels deep.");
     }
 
     private static string ReadText(Stream input, string path, ref long totalBytes, ArchiveLimits limits)
@@ -312,4 +370,7 @@ public sealed class StorySource
 
     private static bool IsImagePath(string path) =>
         path.StartsWith("images/", StringComparison.Ordinal) && path.Length > "images/".Length;
+
+    private static bool IsStylesheetPath(string path) =>
+        path.EndsWith(".css", StringComparison.OrdinalIgnoreCase);
 }

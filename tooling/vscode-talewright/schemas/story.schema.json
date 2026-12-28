@@ -157,6 +157,10 @@
         "$ref": "#/definitions/trigger"
       },
       "description": "Optional story-wide condition/effect triggers."
+    },
+    "theme": {
+      "$ref": "#/definitions/theme",
+      "description": "Optional presentation configuration for this story."
     }
   },
   "additionalProperties": false,
@@ -607,6 +611,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "stylesheets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/stylesheetPath"
+          },
+          "uniqueItems": true,
+          "description": "Ordered story-relative CSS paths. The compiler verifies that each file exists; player/browser loading is a separate feature."
+        }
+      },
+      "additionalProperties": false
+    },
+    "stylesheetPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*[\\\\?#:])(?!.*[\\u0000-\\u001F\\u007F])(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+\\.[cC][sS][sS]$",
+      "description": "A unique story-relative .css path using / separators, with no URL, traversal, query, or fragment."
     },
     "triggerAction": {
       "type": "object",

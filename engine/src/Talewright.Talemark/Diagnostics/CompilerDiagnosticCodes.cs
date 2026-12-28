@@ -67,5 +67,6 @@ public static class CompilerDiagnosticCodes
     public const string UnknownConfigurationReference = "TW4005";
     public const string UnknownConfigurationKey = "TW4006";
     public const string DuplicateConfigurationDeclaration = "TW4007";
+    public const string InvalidThemeStylesheet = "TW4008";
     public const string PossibleItemEngineKey = "TW4009";
 }

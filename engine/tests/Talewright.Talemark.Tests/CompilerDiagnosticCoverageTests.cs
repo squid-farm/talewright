@@ -198,12 +198,53 @@ public sealed class CompilerDiagnosticCoverageTests
             characters: {player: {first-name: Ada, stats: {bogus: 1}}}
             """)),
         Error("TW4006", Story("=== start\n-> END", MinimalYaml + "\nunknown: true")),
+        Error("TW4003", ThemeStory("theme: []"), new(StorySource.ManifestFileName, 4, 8),
+            Story("=== start\n-> END")),
+        Error("TW4003", ThemeStory("theme:\n  stylesheets: not-a-list"), new(StorySource.ManifestFileName, 5, 16),
+            ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4006", ThemeStory("theme:\n  palette: dusk"), new(StorySource.ManifestFileName, 5, 3),
+            ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - {path: styles/base.css}"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - \"\""),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - styles/theme.scss"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - ../styles/base.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - /styles/base.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets:\n    - styles/base.css",
+                ["styles/base.css"])),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - C:/styles/base.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - https://example.test/theme.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - data:text/css,theme.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - 'styles\\base.css'"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - styles/base.css?version=1"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - styles/base.css#draft"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - styles/missing.css"),
+            new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - styles/base.css\n    - styles/base.css",
+                ["styles/base.css"]),
+            new(StorySource.ManifestFileName, 7, 7),
+            ThemeStory("theme:\n  stylesheets:\n    - styles/base.css", ["styles/base.css"])),
         Error("TW4007", new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = TestStories.DefaultYaml,
             [MainFile] = "=== start\n-> END",
             ["extra/duplicate.talewright.yaml"] = "characters: {player: {first-name: Other}}",
         })),
+        new("TW4007", ThemeStory("theme:\n  stylesheets: []", supportingFiles:
+            new Dictionary<string, string>
+            {
+                ["extra/theme.talewright.yaml"] = "theme: {stylesheets: []}",
+            }), DiagnosticSeverity.Error, new("extra/theme.talewright.yaml", 1, 8),
+            ThemeStory("theme:\n  stylesheets: []")),
         new("TW4009", Story("=== start\n-> END", """
             game: {id: coverage, title: Coverage, start: start}
             characters: {player: {first-name: Ada}}
@@ -277,6 +318,23 @@ public sealed class CompilerDiagnosticCoverageTests
         var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == "TW3001");
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(new SourceLocation(StorySource.ManifestFileName, 0, 0), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Compiled_theme_stylesheets_preserve_order_and_distinguish_omission_from_empty()
+    {
+        var omitted = StoryCompiler.Compile(Story("=== start\n-> END"));
+        var empty = StoryCompiler.Compile(ThemeStory("theme:\n  stylesheets: []"));
+        var ordered = StoryCompiler.Compile(ThemeStory(
+            "theme:\n  stylesheets:\n    - styles/dark.CSS\n    - vendor/base.css",
+            ["vendor/base.css", "styles/dark.CSS"]));
+
+        Assert.True(omitted.Success, string.Join("\n", omitted.Diagnostics));
+        Assert.Null(omitted.Story!.ThemeStylesheets);
+        Assert.True(empty.Success, string.Join("\n", empty.Diagnostics));
+        Assert.Empty(empty.Story!.ThemeStylesheets!);
+        Assert.True(ordered.Success, string.Join("\n", ordered.Diagnostics));
+        Assert.Equal(["styles/dark.CSS", "vendor/base.css"], ordered.Story!.ThemeStylesheets);
     }
 
     [Fact]
@@ -595,6 +653,20 @@ public sealed class CompilerDiagnosticCoverageTests
             [StorySource.ManifestFileName] = yaml ?? TestStories.DefaultYaml,
             [MainFile] = tale,
         }, imagePaths);
+
+    private static StorySource ThemeStory(string theme, IEnumerable<string>? stylesheetPaths = null,
+        IReadOnlyDictionary<string, string>? supportingFiles = null)
+    {
+        var files = new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = MinimalYaml + "\n" + theme,
+            [MainFile] = "=== start\n-> END",
+        };
+        if (supportingFiles is not null)
+            foreach (var (path, text) in supportingFiles)
+                files.Add(path, text);
+        return new StorySource(files, stylesheetPaths: stylesheetPaths);
+    }
 
     private static StorySource FragmentChain(int fragmentCount)
     {

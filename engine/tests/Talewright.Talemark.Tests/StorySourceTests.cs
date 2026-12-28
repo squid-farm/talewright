@@ -639,6 +639,81 @@ public sealed class StorySourceTests : IDisposable
     }
 
     [Fact]
+    public void Stylesheet_catalogues_exclude_css_bytes_and_match_folder_zip_and_memory_sources()
+    {
+        var styles = Path.Combine(_root, "styles");
+        Directory.CreateDirectory(styles);
+        File.WriteAllText(Path.Combine(styles, "base.css"), "body {}");
+        File.WriteAllText(Path.Combine(styles, "dark.CSS"), "body {}");
+        var directory = StorySource.FromDirectory(_root);
+        Assert.Equal(["styles/base.css", "styles/dark.CSS"], directory.StylesheetPaths.Order(StringComparer.Ordinal));
+        Assert.Empty(directory.Files);
+
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var css = new StreamWriter(archive.CreateEntry("wrapped/styles/base.css").Open()))
+                css.Write("body {}");
+            using (var css = new StreamWriter(archive.CreateEntry("wrapped/styles/dark.CSS").Open()))
+                css.Write("body {}");
+            using (var manifest = new StreamWriter(archive.CreateEntry($"wrapped/{StorySource.ManifestFileName}").Open()))
+                manifest.Write(Manifest);
+        }
+
+        buffer.Position = 0;
+        var zipped = StorySource.FromZip(buffer);
+        Assert.Equal(directory.StylesheetPaths.Order(StringComparer.Ordinal), zipped.StylesheetPaths.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(zipped.Files.Keys, path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
+
+        var paths = new List<string> { "styles/base.css", "styles/dark.CSS" };
+        var memory = new StorySource(new Dictionary<string, string>(), stylesheetPaths: paths);
+        paths.Clear();
+        Assert.Equal(directory.StylesheetPaths.Order(StringComparer.Ordinal), memory.StylesheetPaths.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Direct_stylesheet_catalogues_reject_unsafe_and_duplicate_paths()
+    {
+        var files = new Dictionary<string, string>();
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, stylesheetPaths: ["styles/../base.css"]));
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, stylesheetPaths: ["styles/base.css", "styles/base.css"]));
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, stylesheetPaths: ["styles/base.scss"]));
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, stylesheetPaths: [string.Join('/', Enumerable.Repeat("d", 65)) + "/base.css"]));
+    }
+
+    [Fact]
+    public void Zip_stylesheet_catalogues_reject_duplicate_members_links_and_excessive_nesting()
+    {
+        using var duplicate = new MemoryStream();
+        using (var archive = new ZipArchive(duplicate, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.CreateEntry("styles/base.css");
+            archive.CreateEntry("styles/base.css");
+        }
+        duplicate.Position = 0;
+        Assert.Contains("duplicate", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(duplicate)).Message);
+
+        using var symbolicLink = new MemoryStream();
+        using (var archive = new ZipArchive(symbolicLink, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var css = archive.CreateEntry("styles/base.css");
+            css.ExternalAttributes = unchecked((int)0xA1FF0000);
+        }
+        symbolicLink.Position = 0;
+        Assert.Contains("symbolic links", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(symbolicLink)).Message);
+
+        using var nested = new MemoryStream();
+        using (var archive = new ZipArchive(nested, ZipArchiveMode.Create, leaveOpen: true))
+            archive.CreateEntry(string.Join('/', Enumerable.Repeat("d", 65)) + "/base.css");
+        nested.Position = 0;
+        Assert.Contains("64 levels", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(nested)).Message);
+    }
+
+    [Fact]
     public void Binary_images_are_not_read_as_text_or_subject_to_text_size_limits()
     {
         Directory.CreateDirectory(Path.Combine(_root, "images"));
