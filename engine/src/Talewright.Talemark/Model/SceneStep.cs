@@ -16,6 +16,7 @@ public sealed record ConditionalStep(string Id, SourceRange Source, Expr Conditi
 /// <summary>What a loop iterates. #877 adds a counted source.</summary>
 public abstract record LoopSource;
 public sealed record InventoryLoopSource(EntityId Character) : LoopSource;
+public sealed record CountLoopSource(Expr Count) : LoopSource;
 /// <summary>A block that runs once per pass. Name is the loop variable, or null when it has none.</summary>
 public sealed record LoopStep(string Id, SourceRange Source, LoopSource Collection, string? Name,
     IReadOnlyList<SceneStep> Body) : SceneStep(Id, Source);
