@@ -59,22 +59,26 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
 
     public Task OpenBundledAsync() =>
         page.GetByRole(AriaRole.Button, new() { Name = "The Lost Relic Built-in", Exact = true }).ClickAsync();
-    public Task ClickAsync(string name) => page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+    public async Task ClickAsync(string name)
+    {
+        await WaitUntilReadyAsync($"click \"{name}\"");
+        await page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+    }
+
     public Task ChooseAsync(string label) => ChooseAsync(label, passageTimeout: null);
 
     public async Task ChooseAsync(string label, float? passageTimeout)
     {
-        var previous = await page.GetByRole(AriaRole.Region, new() { Name = "Current passage" }).ElementHandleAsync()
-            ?? throw new InvalidOperationException("Cannot choose without a current passage.");
+        var choice = page.GetByRole(AriaRole.List, new() { Name = "Story choices" })
+            .GetByRole(AriaRole.Button).Filter(new()
+            {
+                HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*\d+\.\s*" + System.Text.RegularExpressions.Regex.Escape(label) + @"\s*$"),
+            });
+        // Readiness, the choice lookup and the current passage are read in one live-DOM pass.
+        var previous = await WhenReadyAsync($"choose \"{label}\"", ChoiceReadiness, new { label, diagnose = false },
+            () => page.EvaluateAsync<string>(ChoiceReadiness, new { label, diagnose = true }));
         try
         {
-            var previousIndex = await previous.GetAttributeAsync("data-tw-passage-index");
-            var choice = page.GetByRole(AriaRole.List, new() { Name = "Story choices" })
-                .GetByRole(AriaRole.Button).Filter(new()
-                {
-                    HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*\d+\.\s*" + System.Text.RegularExpressions.Regex.Escape(label) + @"\s*$"),
-                });
-            await WaitForChoiceMediaAsync(choice);
             await choice.ClickAsync();
             // A completed mouse click does not mean Blazor has rendered the next passage.
             await page.WaitForFunctionAsync("""
@@ -84,7 +88,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                         (current !== previous.element || (previous.index !== null &&
                             current.getAttribute('data-tw-passage-index') !== previous.index));
                 }
-                """, new { element = previous, index = previousIndex }, new() { Timeout = passageTimeout });
+                """, previous, new() { Timeout = passageTimeout });
         }
         finally
         {
@@ -92,54 +96,98 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
         }
     }
 
-    private async Task WaitForChoiceMediaAsync(ILocator choice)
-    {
-        const string settled = """
-            media => {
+    // Waits for the choice and for media above it, so a late image cannot move the choice under the
+    // pointer. Pending lazy media is scrolled into view because it only loads near the viewport.
+    private const string ChoiceReadiness = """
+        ({ label, diagnose }) => {
+            const normalize = text => text.replace(/\s+/g, ' ').trim();
+            const passage = document.querySelector('[aria-label="Current passage"]');
+            if (passage === null) return diagnose ? 'there is no current passage' : false;
+            const choice = Array.from(document.querySelectorAll('[aria-label="Story choices"] button'))
+                .find(button => {
+                    const text = normalize(button.textContent);
+                    return /^\d+\.\s*/.test(text) && text.replace(/^\d+\.\s*/, '') === label;
+                });
+            if (choice === undefined) return diagnose ? `there is no "${label}" choice` : false;
+            const settled = media => {
                 const image = media.querySelector('img');
                 const failure = media.querySelector('.tw-media-error [role="status"]');
                 return image !== null && (
                     (image.hidden && failure !== null && failure.checkVisibility()) ||
                     (image.currentSrc !== '' && image.complete && image.naturalWidth > 0));
+            };
+            const transcript = choice.closest('[aria-label="Story transcript"]');
+            for (const media of transcript?.querySelectorAll('.tw-media') ?? []) {
+                if (!media.checkVisibility() || settled(media) ||
+                    !(media.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+                if (diagnose) return `media above the choice has not settled: ${media.querySelector('img')?.alt || 'image'}`;
+                const bounds = media.getBoundingClientRect();
+                if (bounds.bottom <= 0 || bounds.top >= innerHeight) media.scrollIntoView({ block: 'nearest' });
+                return false;
             }
-            """;
-        var button = await choice.ElementHandleAsync()
-            ?? throw new InvalidOperationException("Cannot find the requested story choice.");
-        IReadOnlyList<IElementHandle> media = [];
+            return diagnose ? 'ready' : { element: passage, index: passage.getAttribute('data-tw-passage-index') };
+        }
+        """;
+
+    // The player marks in-flight work with aria-busy; hidden regions such as closed dialogs do not count.
+    private const string BusyRegions = """
+        () => Array.from(document.querySelectorAll('[aria-busy="true"]'))
+            .filter(element => element.checkVisibility())
+            .map(element => element.getAttribute('aria-label') || element.getAttribute('class') || element.localName)
+        """;
+
+    // Every action and observation waits for the player's readiness contract before touching the page.
+    private async Task<IJSHandle> WhenReadyAsync(string action, string script, object? argument = null,
+        Func<Task<string>>? describe = null)
+    {
         try
         {
-            media = await page.Locator("[aria-label=\"Story transcript\"]:visible .tw-media").ElementHandlesAsync();
-            foreach (var element in media)
-            {
-                if (!await element.EvaluateAsync<bool>("""
-                    (media, button) => media.checkVisibility() &&
-                        media.closest('[aria-label="Story transcript"]') === button.closest('[aria-label="Story transcript"]') &&
-                        Boolean(media.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)
-                    """, button))
-                {
-                    continue;
-                }
-
-                if (await element.EvaluateAsync<bool>(settled)) continue;
-                // Trigger viewport-lazy loading before waiting; no-src images report complete.
-                await element.ScrollIntoViewIfNeededAsync();
-                await page.WaitForFunctionAsync(settled, element);
-            }
+            return await page.WaitForFunctionAsync($$"""
+                argument => ({{BusyRegions}})().length === 0 && ({{script}})(argument)
+                """, argument);
         }
-        finally
+        catch (TimeoutException ex)
         {
-            foreach (var element in media) await element.DisposeAsync();
-            await button.DisposeAsync();
+            throw new TimeoutException($"Could not {action}: {await DescribeUnreadyAsync(describe)}.", ex);
         }
     }
 
-    public Task PressAsync(string key) => page.Keyboard.PressAsync(key);
+    private async Task WaitUntilReadyAsync(string action) =>
+        await (await WhenReadyAsync(action, "() => true")).DisposeAsync();
+
+    private async Task<string> DescribeUnreadyAsync(Func<Task<string>>? describe)
+    {
+        try
+        {
+            var busy = await page.EvaluateAsync<string[]>(BusyRegions);
+            return busy.Length != 0 ? "the player stayed busy: " + string.Join(", ", busy)
+                : describe is null ? "the page did not become ready" : await describe();
+        }
+        catch (PlaywrightException ex)
+        {
+            return "the page could not be inspected: " + ex.Message;
+        }
+    }
+
+    public async Task PressAsync(string key)
+    {
+        await WaitUntilReadyAsync($"press {key}");
+        await page.Keyboard.PressAsync(key);
+    }
+
     public Task ResizeAsync(int width, int height) => page.SetViewportSizeAsync(width, height);
 
-    // One synchronous DOM read prevents observations from straddling a Blazor render.
+    // One synchronous DOM read, taken only when the player is ready, cannot straddle a Blazor render.
     public async Task<PlayerObservation> ObserveAsync()
     {
-        var snapshot = await page.EvaluateAsync<JsonElement>("""
+        var handle = await WhenReadyAsync("observe the player", ObservationScript);
+        var snapshot = await handle.JsonValueAsync<JsonElement>();
+        await handle.DisposeAsync();
+        return snapshot.Deserialize<PlayerObservation>()
+            ?? throw new InvalidDataException("Missing browser observation.");
+    }
+
+    private const string ObservationScript = """
         () => {
             const passage = document.querySelector('[aria-label="Current passage"]');
             const transcript = document.querySelector('[aria-label="Story transcript"]');
@@ -176,10 +224,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                 WindowTitle: document.title
             };
         }
-        """);
-        return snapshot.Deserialize<PlayerObservation>()
-            ?? throw new InvalidDataException("Missing browser observation.");
-    }
+        """;
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
