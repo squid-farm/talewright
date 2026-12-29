@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Numerics;
+using Talewright.Core;
 using Talewright.Core.Events;
 using Talewright.Core.State;
 using Talewright.Narrative.Rendering;
@@ -28,6 +30,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly Dictionary<string, IReadOnlyList<RenderedBlock>> _prose = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _branches = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<ItemReference>> _loopSnapshots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _loopCounts = new(StringComparer.Ordinal);
     private readonly List<string> _visits = [];
     private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
     private readonly List<ChoiceStep> _replayChoices = [];
@@ -82,6 +85,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         _prose.Clear();
         _branches.Clear();
         _loopSnapshots.Clear();
+        _loopCounts.Clear();
         _visits.Clear();
         _settled.Clear();
         _replayChoices.Clear();
@@ -200,24 +204,60 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         if (rememberEntry)
                             _entryReplay.Add(new("loop", snapshot.Select(item => item.Encode()).ToArray()));
                     }
-                    for (var pass = 0; pass < snapshot.Count; pass++)
+                    target = ExecuteLoopPasses(scene, loop, snapshot.Count, snapshot, blocks, choices,
+                        replayChoices, refresh, out stopReason);
+                    break;
+                case LoopStep { Collection: CountLoopSource source } loop:
+                    int passCount;
+                    if (refresh)
                     {
-                        var previousPass = _pass;
-                        var previousItems = _loopItems;
-                        _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
-                        try
+                        if (_loopCounts.TryGetValue(id, out var savedCount))
                         {
-                            _loopItems = LoopItemBindings.ForPass(previousItems, loop.Name, snapshot[pass]);
-                            target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
+                            passCount = savedCount;
                         }
-                        finally
+                        else
                         {
-                            _pass = previousPass;
-                            _loopItems = previousItems;
+                            RequireSettled(settled);
+                            throw new InvalidOperationException("The saved counted-loop entry is missing.");
                         }
-                        if (target is not null)
-                            break;
                     }
+                    else
+                    {
+                        var mark = log.Events.Count;
+                        var value = RuleObservation.Evaluate(source.Count, Context, observer is not null, out var trace);
+                        if (value.Type != ExprType.Number)
+                            throw new InvalidOperationException("A counted-loop expression must evaluate to a number.");
+
+                        if (observer is not null && trace is not null &&
+                            RuleObservation.ContainsExecutedDivisionByZero(trace))
+                        {
+                            observer(new(DecisionKind.RenderedExpression, id, log.State.CurrentScene,
+                                DecisionOutcome.Evaluated, DecisionReason.DivisionByZero,
+                                trace, mark, log.Events.Count));
+                        }
+
+                        var count = value.ExactNumber;
+                        if (count.Denominator != BigInteger.One ||
+                            count > ExactNumber.FromInteger(int.MaxValue))
+                        {
+                            passCount = 0;
+                            observer?.Invoke(new(DecisionKind.Loop, id, log.State.CurrentScene,
+                                DecisionOutcome.NotEvaluated, DecisionReason.InvalidLoopCount,
+                                trace, mark, log.Events.Count));
+                        }
+                        else
+                        {
+                            passCount = count <= ExactNumber.Zero ? 0 : count.ToInt32RoundedAwayFromZero();
+                        }
+
+                        if (rememberEntry)
+                        {
+                            _loopCounts[id] = passCount;
+                            _entryReplay.Add(new("count-loop", passCount));
+                        }
+                    }
+                    target = ExecuteLoopPasses(scene, loop, passCount, null, blocks, choices,
+                        replayChoices, refresh, out stopReason);
                     break;
                 case ChoiceStep choice:
                     replayChoices.Add(choice);
@@ -419,6 +459,34 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
 
     private bool Test(Expr? expression, out ExpressionTrace? trace) =>
         RuleObservation.Test(expression, Context, observer is not null, out trace);
+
+    private DivertTarget? ExecuteLoopPasses(SceneDefinition scene, LoopStep loop, int passCount,
+        IReadOnlyList<ItemReference>? snapshot, List<RenderedBlock> blocks, List<VisibleChoice> choices,
+        List<ChoiceStep> replayChoices, bool refresh, out DecisionReason stopReason)
+    {
+        DivertTarget? target = null;
+        stopReason = DecisionReason.EarlierDivert;
+        for (var pass = 0; pass < passCount; pass++)
+        {
+            var previousPass = _pass;
+            var previousItems = _loopItems;
+            _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
+            try
+            {
+                if (snapshot is not null)
+                    _loopItems = LoopItemBindings.ForPass(previousItems, loop.Name, snapshot[pass]);
+                target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
+            }
+            finally
+            {
+                _pass = previousPass;
+                _loopItems = previousItems;
+            }
+            if (target is not null)
+                break;
+        }
+        return target;
+    }
 
     private EvaluationContext TemplateContext(string subject)
     {

@@ -55,7 +55,8 @@ internal static class TaleDeclarations
                 {
                     (outerScopes ??= new()).Push(loopNames);
                     var tokens = Lexer.Tokenize(syntax.Value(sceneSyntax, line).ToString());
-                    if (LoopName(tokens[0]) is { } name)
+                    if (tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In) &&
+                        LoopName(tokens[0]) is { } name)
                         loopNames = [.. loopNames, name];
                     continue;
                 }
