@@ -1,0 +1,77 @@
+@using Talewright.Runtime.Saves
+
+@if (State == AutosaveResumeState.Checking)
+{
+    <section class="tw-resume-prompt" aria-label="Checking saved progress" aria-busy="true">
+        <p>Checking for an autosave…</p>
+    </section>
+}
+else if (State == AutosaveResumeState.Available)
+{
+    <section class="tw-resume-prompt" aria-labelledby="@_headingId">
+        <h2 id="@_headingId">Resume this story?</h2>
+        <p>An autosave is available. You can resume it or start a new playthrough.</p>
+        @if (Summary is { } summary)
+        {
+            <p>
+                @summary.SceneTitle
+                @if (!string.IsNullOrWhiteSpace(summary.CharacterName))
+                {
+                    <span> · @summary.CharacterName</span>
+                }
+                <span aria-hidden="true"> · </span>
+                <time datetime="@summary.SavedAt.UtcDateTime.ToString("O")">@summary.SavedAt.ToLocalTime().ToString("g")</time>
+            </p>
+        }
+        <button type="button" class="tw-choice" @onclick="OnResume">Resume saved game</button>
+        <button type="button" class="tw-choice" @onclick="OnStartNewGame">Start a new game</button>
+    </section>
+}
+else
+{
+    <section class="tw-resume-prompt" aria-label="Autosave unavailable">
+        <p class="tw-error" role="alert">@Error</p>
+        @if (CanRetryCheck)
+        {
+            <button type="button" class="tw-choice" @onclick="OnRetryCheck">Retry autosave check</button>
+        }
+        <button type="button" class="tw-choice" @onclick="OnStartNewGame">Start a new game</button>
+    </section>
+}
+
+@code {
+    private readonly string _headingId = $"tw-resume-heading-{Guid.NewGuid():N}";
+
+    protected override void OnParametersSet()
+    {
+        if (State is not (AutosaveResumeState.Checking or AutosaveResumeState.Available or AutosaveResumeState.Unavailable))
+        {
+            throw new ArgumentOutOfRangeException(nameof(State), State, "Unknown autosave resume state.");
+        }
+        if (State == AutosaveResumeState.Unavailable && string.IsNullOrWhiteSpace(Error))
+        {
+            throw new InvalidOperationException("An unavailable autosave resume prompt requires an error message.");
+        }
+    }
+
+    [Parameter, EditorRequired]
+    public AutosaveResumeState State { get; set; }
+
+    [Parameter]
+    public SaveSummary? Summary { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public bool CanRetryCheck { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnResume { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnStartNewGame { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnRetryCheck { get; set; }
+}

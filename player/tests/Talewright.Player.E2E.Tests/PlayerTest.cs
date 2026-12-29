@@ -175,7 +175,7 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
             () => {
                 const visible = element => element !== null && element.checkVisibility();
                 if (visible(document.querySelector('.tw-library'))) return false;
-                const resume = document.querySelector('[aria-labelledby="tw-resume-heading"]');
+                const resume = document.querySelector('[aria-labelledby^="tw-resume-heading-"]');
                 const passage = document.querySelector('[aria-label="Current passage"]');
                 const buttons = Array.from(document.querySelectorAll('button')).filter(visible)
                     .map(button => button.textContent.trim());

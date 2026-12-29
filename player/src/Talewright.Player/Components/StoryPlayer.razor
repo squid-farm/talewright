@@ -8,31 +8,16 @@
 @using Talewright.Runtime.Saves
 
 <div class="tw-player">
-    @if (!_autosaveCheckComplete)
+    @if (!_autosaveCheckComplete || _resumePrompt || _autosaveStartupError is not null)
     {
-        <section class="tw-resume-prompt" aria-label="Checking saved progress" aria-busy="true">
-            <p>Checking for an autosave…</p>
-        </section>
-    }
-    else if (_resumePrompt)
-    {
-        <section class="tw-resume-prompt" aria-labelledby="tw-resume-heading">
-            <h2 id="tw-resume-heading">Resume this story?</h2>
-            <p>An autosave is available. You can resume it or start a new playthrough.</p>
-            <button type="button" class="tw-choice" @onclick="ResumeAutosave">Resume saved game</button>
-            <button type="button" class="tw-choice" @onclick="StartNewGame">Start a new game</button>
-        </section>
-    }
-    else if (_autosaveStartupError is not null)
-    {
-        <section class="tw-resume-prompt" aria-label="Autosave unavailable">
-            <p class="tw-error" role="alert">@_autosaveStartupError</p>
-            @if (_autosaveReadFailed)
-            {
-                <button type="button" class="tw-choice" @onclick="RetryAutosaveCheckAsync">Retry autosave check</button>
-            }
-            <button type="button" class="tw-choice" @onclick="StartNewGame">Start a new game</button>
-        </section>
+        <AutosaveResumePrompt State="@(!_autosaveCheckComplete
+                                          ? AutosaveResumeState.Checking
+                                          : _resumePrompt
+                                              ? AutosaveResumeState.Available
+                                              : AutosaveResumeState.Unavailable)"
+                              Error="@_autosaveStartupError" CanRetryCheck="_autosaveReadFailed"
+                              OnResume="ResumeAutosave" OnStartNewGame="StartNewGame"
+                              OnRetryCheck="RetryAutosaveCheckAsync" />
     }
     else
     {
