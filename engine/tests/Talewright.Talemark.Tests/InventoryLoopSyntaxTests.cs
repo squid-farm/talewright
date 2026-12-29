@@ -58,6 +58,41 @@ public sealed class InventoryLoopSyntaxTests
     }
 
     [Fact]
+    public void Counted_loop_headers_bind_number_literals_variables_and_arithmetic()
+    {
+        var result = Compile("""
+            === camp
+            {for 3}
+            Literal.
+            {/for}
+            {for var:rounds}
+            Variable.
+            {/for}
+            {for var:rounds + 1}
+            Arithmetic.
+            {/for}
+            {for player:level + 1}
+            Stat arithmetic.
+            {/for}
+            -> END
+            """, Manifest.Replace("start: camp", "start: camp\n  ruleset: rpg", StringComparison.Ordinal)
+                + "\nvars: {rounds: 3}");
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var loops = result.Story!.GetScene(new SceneId("camp")).Steps.OfType<LoopStep>().ToArray();
+        Assert.Equal(4, loops.Length);
+        Assert.All(loops, loop =>
+        {
+            Assert.Null(loop.Name);
+            Assert.IsType<CountLoopSource>(loop.Collection);
+        });
+        Assert.Equal(new NumberLiteral(3), Assert.IsType<CountLoopSource>(loops[0].Collection).Count);
+        Assert.Equal(new VarRef(new VarId("rounds")),
+            Assert.IsType<CountLoopSource>(loops[1].Collection).Count);
+        Assert.IsType<BinaryExpr>(Assert.IsType<CountLoopSource>(loops[2].Collection).Count);
+    }
+
+    [Fact]
     public void Conditional_blocks_and_inventory_loops_can_contain_each_other()
     {
         var result = Compile("""
@@ -136,7 +171,7 @@ public sealed class InventoryLoopSyntaxTests
 
     [Theory]
     [InlineData("{for var:gear in player:inventory}\n{/for}", "A loop name is a bare name")]
-    [InlineData("{for 3}\n{/for}", "Counted loops")]
+    [InlineData("{for 2.5}\n{/for}", "whole number")]
     [InlineData("{for gear in guide:inventory}\n{/for}", "only go through `player:inventory`")]
     [InlineData("{for true in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for guide in player:inventory}\n{/for}", "reserved word")]
@@ -151,6 +186,36 @@ public sealed class InventoryLoopSyntaxTests
         var diagnostic = Assert.Single(result.Errors);
         Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
         Assert.Contains(message, diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("{for 2147483648}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 2,147,483,647")]
+    [InlineData("{for \"three\"}", CompilerDiagnosticCodes.TypeMismatch, "number")]
+    [InlineData("{for var:x in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]
+    [InlineData("{for scene:player:visits in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]
+    public void Invalid_counted_loop_headers_report_clear_diagnostics(string loop, string code, string message)
+    {
+        var result = Compile($"=== camp\n{loop}\nBody.\n{{/for}}\n-> END", Manifest + "\nvars: {x: 1}");
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(code, diagnostic.Code);
+        Assert.Contains(message, diagnostic.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Counted_loop_choices_report_the_loop_diagnostic()
+    {
+        var result = Compile("""
+            === camp
+            {for 3}
+            * [Choose] -> END
+            {/for}
+            -> END
+            """);
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
+        Assert.Contains("Choices can't be inside a counted loop", diagnostic.Message);
     }
 
     [Fact]
@@ -428,6 +493,28 @@ public sealed class InventoryLoopSyntaxTests
             token.Kind == TalemarkClassificationKind.Namespace);
         Assert.Contains(tokens, token => TextOf(tale, token) == "inventory" &&
             token.Kind == TalemarkClassificationKind.Property);
+    }
+
+    [Fact]
+    public void Counted_loop_header_classifies_its_expression()
+    {
+        const string tale = """
+            === camp
+            {for var:rounds + 1}
+            Body.
+            {/for}
+            """;
+
+        var tokens = TalemarkClassifier.Classify("main.tale", tale);
+
+        Assert.Contains(tokens, token => TextOf(tale, token) == "var" &&
+            token.Kind == TalemarkClassificationKind.Namespace);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "rounds" &&
+            token.Kind == TalemarkClassificationKind.Identifier);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "+" &&
+            token.Kind == TalemarkClassificationKind.Operator);
+        Assert.Contains(tokens, token => TextOf(tale, token) == "1" &&
+            token.Kind == TalemarkClassificationKind.Number);
     }
 
     private static string TextOf(string source, TalemarkClassification classification)

@@ -5,6 +5,7 @@ using Talewright.Narrative.Rendering;
 using Talewright.Narrative.Templates;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Model;
+using Talewright.Talemark.Formatting;
 
 namespace Talewright.Runtime;
 
@@ -54,6 +55,12 @@ public static class ScenePreview
                             {
                                 LoopItems = LoopItemBindings.ForPass(scope.LoopItems, loop.Name, item),
                             });
+                        break;
+                    case LoopStep { Collection: CountLoopSource source } loop:
+                        blocks.Add(new RenderedParagraph([
+                            new RenderedText($"Repeats {ExpressionFormatter.Format(source.Count)} times.", TextStyle.None),
+                        ]));
+                        Walk(loop.Body, scope);
                         break;
                     case LoopStep loop:
                         throw new NotSupportedException($"Unknown loop source '{loop.Collection.GetType().Name}'.");

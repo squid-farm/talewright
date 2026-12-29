@@ -433,12 +433,13 @@ public static class TalemarkClassifier
         {
             var header = syntax.Value(scene, line);
             var tokens = Lexer.Tokenize(header.ToString(), talemarkVersion);
-            if (tokens[0] is { Kind: TokenKind.Identifier } name)
+            var hasIn = tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In);
+            if (hasIn && tokens[0] is { Kind: TokenKind.Identifier } name)
                 Add(At(scene, line, part.ValueStart + name.Offset),
                     At(scene, line, part.ValueStart + name.Offset + name.Length),
                     TalemarkClassificationKind.Identifier, TalemarkClassificationModifiers.Declaration);
 
-            if (tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In))
+            if (hasIn)
             {
                 var inToken = tokens[1];
                 Add(At(scene, line, part.ValueStart + inToken.Offset),
@@ -446,10 +447,14 @@ public static class TalemarkClassifier
                     TalemarkClassificationKind.Keyword);
             }
 
-            if (tokens.Count > 3)
+            if (hasIn && tokens.Count > 3)
             {
                 var source = tokens[2];
                 ClassifyExpression(header[source.Offset..], At(scene, line, part.ValueStart + source.Offset));
+            }
+            else if (!hasIn)
+            {
+                ClassifyExpression(header, At(scene, line, part.ValueStart));
             }
         }
 
