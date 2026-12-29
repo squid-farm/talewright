@@ -2,31 +2,41 @@
 
 Runs a compiled `StoryDefinition`. It is the only project that touches every layer: Core state, Rules
 (effects, checks, triggers, storylets), Narrative (rendering) and the compiled Talemark model. Use
-`StoryHistory` for player-facing play, including headless interfaces: it automatically accepts bare
-diverts, retains every reached passage and exposes replay, saves and navigation.
+`StoryPlaythrough` to own player navigation in a host-independent way. It wraps `StoryHistory`, which
+automatically accepts bare diverts, retains every reached passage and exposes replay and saves.
 
 ```csharp
-var history = new StoryHistory(story, seed: 1234);
+var playthrough = new StoryPlaythrough(story, seed: 1234);
+playthrough.Transitioned += transition =>
+    Console.WriteLine($"{transition.Type} at revision {transition.Revision}");
+playthrough.Start();
 var presented = 0;
 while (true)
 {
-    foreach (var passage in history.Transcript.Skip(presented))
+    foreach (var passage in playthrough.Transcript.Skip(presented))
         Console.WriteLine(passage.Frame.Document.ToPlainText());
-    presented = history.Transcript.Count;
-    if (history.AutomaticContinuationError is { } error)
+    presented = playthrough.Transcript.Count;
+    if (playthrough.AutomaticContinuationError is { } error)
         throw new InvalidOperationException(error);
-    if (history.Current.IsEnded) break;
-    foreach (var entry in history.Current.Menu)
+    if (playthrough.Current.IsEnded) break;
+    foreach (var entry in playthrough.Current.Menu)
         Console.WriteLine($"{entry.Number}. {entry.Text}{(entry.IsAvailable ? "" : " (unavailable)")}");
-    if (history.Current.Choices.Count == 0) break;
-    history.Choose(history.Current.Choices[0].Key);
+    if (playthrough.Current.Choices.Count == 0) break;
+    playthrough.Choose(playthrough.Current.Choices[0].Key);
 }
 ```
 
+`Start` is explicit so a host can wait for a resume/new-game decision before signaling startup. A
+successful start, choice, back, forward, restart or history replacement increments the playthrough's
+local `Revision` and raises `Transitioned` once; rejected operations raise no notification. The event
+contains only the transition type and revision, not a copied frame or state snapshot. Hosts own save
+storage and presentation; read the current `StoryFrame`, `IGameStateView`, transcript and cursor from
+the playthrough when notified.
+
 `Menu` contains every shown entry in display order; `Choices` contains only entries that can be selected now.
-An active frame may have no available choices. `StorySession` and `IStorySession` expose lower-level
-individual transitions for replay and author tooling, including synthetic Continue choices; they do not
-perform `StoryHistory`'s automatic orchestration.
+An active frame may have no available choices. `StoryHistory` is the lower-level history primitive, while
+`StorySession` and `IStorySession` expose individual transitions for replay and author tooling, including
+synthetic Continue choices.
 
 ## Files
 
@@ -309,10 +319,10 @@ the engine, and their exceptions propagate.
 
 ## History and saves
 
-`StoryHistory` starts a session and owns its transcript and choice history. `Choose`, `Back`, and `Forward`
-maintain a linear undo/redo cursor; choosing after Back discards redo. Rebuilding fresh sessions restores
-trigger edge state and deterministic dice, not just event-backed state. Manifest `undo: false` disables
-navigation, not persistence.
+`StoryPlaythrough` owns the active `StoryHistory` for host-driven navigation. `StoryHistory` remains the
+history primitive: `Choose`, `Back`, and `Forward` maintain a linear undo/redo cursor; choosing after
+Back discards redo. Rebuilding fresh sessions restores trigger edge state and deterministic dice, not
+just event-backed state. Manifest `undo: false` disables navigation, not persistence.
 
 `Save()` returns bounded compressed MessagePack bytes. `StoryHistory.Restore(story, bytes)` creates and
 validates a separate candidate, including redo choices when replaying. Only replace an active history after this succeeds.
