@@ -170,20 +170,21 @@ public sealed class LoopStepTests
     }
 
     [Fact]
-    public void Inserted_partial_reads_and_changes_each_loop_group()
+    public void Partial_inside_inventory_loop_uses_explicit_item_variable()
     {
         var story = Compile("""
             === start
             ~ give player rope; give player apple
             {for gear in player:inventory}
+            ~ var:current = gear
             {partial pack}
             {/for}
             * [Finish] -> END
 
             === pack
             @partial
-            Packed {gear#a}.
-            ~ take player gear
+            Packed {var:current#a}.
+            ~ take player var:current
             """);
         var history = new StoryHistory(story, 42);
 

@@ -36,9 +36,6 @@ internal sealed class StorySymbols
     public required TextModifierRegistry Modifiers { get; init; }
     public bool UsesCustomInterpolatedModifiers { get; set; }
     public FragmentSyntaxIndex Fragments { get; init; } = new();
-    public IReadOnlyList<PartialUseScope> PartialUses { get; init; } = [];
-    public IReadOnlyDictionary<SceneId, IReadOnlyList<string>> PartialLoopNames { get; init; } =
-        new Dictionary<SceneId, IReadOnlyList<string>>();
     public IReadOnlyList<string> LoopNames { get; set; } = [];
 
     private StorySymbols? _withoutAnalysis;

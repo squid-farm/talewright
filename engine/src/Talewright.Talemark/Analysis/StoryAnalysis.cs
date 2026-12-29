@@ -324,26 +324,23 @@ public static class StoryAnalyzer
             var localFlags = new HashSet<FlagId>();
             var localVariables = new HashSet<VarId>();
             var currentDeclarations = new List<TaleDeclaration>();
-            var currentPartialUses = new List<PartialUseScope>();
-            void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames, SceneId? partial) =>
+            void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames) =>
                 ExpressionParser.CollectDeclarations(text, localFlags, discoveredNumbers,
                     declaration: (name, flag, _) =>
                     {
                         if (flag) localFlags.Add(new FlagId(name));
                         else localVariables.Add(new VarId(name));
                     },
-                    typedDeclaration: declaration => declarations.Add(declaration with { Partial = partial }), location: location,
+                    typedDeclaration: declarations.Add, location: location,
                     talemarkVersion: collector.TalemarkVersion, loopNames: loopNames);
 
             TaleDeclarations.CollectScoped(file, syntax, declaration =>
             {
                 currentDeclarations.Add(declaration);
                 collector.Declaration(declaration);
-            }, DiscoverEffects, cancellationToken, currentPartialUses.Add);
+            }, DiscoverEffects, cancellationToken);
             collector.SkillCheckOutcomeSites(file, syntax);
 
-            var partialUses = (context?.PartialUses ?? []).Where(use => use.File != file).Concat(currentPartialUses).ToArray();
-            var partialLoopNames = TaleDeclarations.CommonPartialLoopNames(partialUses);
             var variableDeclarations = (context?.VariableDeclarations ?? [])
                 .Where(declaration => declaration.Location.File != file)
                 .Concat(declarations).ToArray();
@@ -369,9 +366,6 @@ public static class StoryAnalyzer
             var unchangedDeclarations = context is not null &&
                 !previousFileSymbols.Any(symbol => symbol.Kind is AuthoringSymbolKind.Flag or AuthoringSymbolKind.Variable) &&
                 localFlags.Count == 0 && localVariables.Count == 0 &&
-                !variableDeclarations.Any(declaration => declaration.Partial is { } partial &&
-                    !partialLoopNames.GetValueOrDefault(partial, []).SequenceEqual(
-                        context.PartialLoopNames.GetValueOrDefault(partial, []), StringComparer.Ordinal)) &&
                 currentIdentities.SetEquals(previousFileSymbols
                     .Where(symbol => AnalysisCollector.DeclarationKind(symbol.Kind) is not null)
                     .Select(symbol => (symbol.Name, AnalysisCollector.DeclarationKind(symbol.Kind)!.Value)));
@@ -429,8 +423,7 @@ public static class StoryAnalyzer
                 var discoveryDiagnostics = context is not null
                     ? new DiagnosticBag() : diagnostics;
                 var localUnresolved = VariableDiscovery.Resolve(baseWorld, mutableFlags, mutableScenes,
-                    resolveDeclarations.ToArray(), numbers, textVariables, options, discoveryDiagnostics,
-                    mutableItemVariables, partialLoopNames);
+                    resolveDeclarations.ToArray(), numbers, textVariables, options, discoveryDiagnostics, mutableItemVariables);
                 if (!ReferenceEquals(discoveryDiagnostics, diagnostics))
                     foreach (var diagnostic in discoveryDiagnostics.Items.Where(diagnostic => diagnostic.Location.File == file))
                         diagnostics.Error(diagnostic.Code, diagnostic.Message, diagnostic.Location);
@@ -474,8 +467,6 @@ public static class StoryAnalyzer
                 Modifiers = context?.Modifiers ?? options.Modifiers,
                 StatGuidance = context?.StatGuidance,
                 Fragments = fragmentSyntax,
-                PartialUses = partialUses,
-                PartialLoopNames = partialLoopNames,
             };
             collector.SymbolContext = currentSymbols;
             var currentFragments = new List<ParsedFragment>();

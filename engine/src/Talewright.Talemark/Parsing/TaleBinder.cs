@@ -161,8 +161,6 @@ internal sealed partial class TaleBinder
         _scene = new SceneBuilder(new SceneId(syntax.Id), location);
         if (syntax.DeclarationKind == TaleDeclarationKind.Fragment)
             _symbols.Fragments.BeginDeclaration(_scene.Id);
-        else if (syntax.DeclarationKind == TaleDeclarationKind.Partial)
-            _symbols.LoopNames = _symbols.PartialLoopNames.GetValueOrDefault(_scene.Id, []);
         TaleFileSyntax.Report(_file, syntax, _diagnostics);
     }
 
@@ -205,8 +203,6 @@ internal sealed partial class TaleBinder
                 new(nameStart, nameStart.Offset(_sceneSyntax.Id.Length))));
         }
         _scene = null;
-        if (_sceneSyntax.DeclarationKind == TaleDeclarationKind.Partial)
-            _symbols.LoopNames = [];
         _symbols.Fragments.EndDeclaration();
     }
 

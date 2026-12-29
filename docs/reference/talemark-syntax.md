@@ -510,10 +510,6 @@ may insert fragments, but neither fragments nor partials can use partials. A use
 speech or choice label is an error. Inserted lines get the same ordering and unreachable-line checks
 as the rest of the scene. A partial with no valid use anywhere in the story receives an unused warning.
 
-Inside `{for gear in player:inventory}`, a line such as `{partial show-gear}` lets that partial
-read `{gear}` or use `gear` in an effect. Every insertion of a partial that uses `gear` from its
-surroundings must be inside a loop where `gear` is in scope.
-
 Partial effects settle triggers like any other effect line. If a trigger diverts, the containing scene
 stops there: the rest of the partial and the lines after the use do not run.
 
@@ -659,7 +655,10 @@ does not add, remove or reorder passes. A divert ends the loop immediately, incl
 trigger or skill-check outcome.
 
 Inside the loop, `gear` refers to the current group of held copies. It works like an
-[item variable](#remember-an-item), but the name is only available inside the loop.
+[item variable](#remember-an-item), but the name is only available in the loop body as written.
+Partials and fragments inserted there cannot read `gear` directly. To share the current group,
+write `~ var:current = gear` before the insertion and use `{var:current}` in the inserted passage.
+This sets a story variable; it is not local to the loop.
 
 | To… | Write |
 | --- | --- |

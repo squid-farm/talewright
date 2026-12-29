@@ -82,14 +82,12 @@ public static class StoryCompiler
         var variables = manifest.World.ExactVariables.ToDictionary();
         var textVariables = manifest.World.TextVariables.ToDictionary();
         var declarations = new List<VariableDeclaration>();
-        var partialUses = new List<PartialUseScope>();
         var discoveredNumbers = new Dictionary<VarId, Talewright.Core.ExactNumber>();
-        void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames, SceneId? partial)
+        void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ExpressionParser.CollectDeclarations(text, flags, discoveredNumbers,
-                typedDeclaration: declaration => declarations.Add(declaration with { Partial = partial }),
-                location: location, talemarkVersion: manifest.TalemarkVersion,
+                typedDeclaration: declarations.Add, location: location, talemarkVersion: manifest.TalemarkVersion,
                 loopNames: loopNames);
         }
         var syntaxes = new List<(string Path, TaleFileSyntax Syntax)>(taleFiles.Count);
@@ -119,7 +117,7 @@ public static class StoryCompiler
                         scenes.Add(id, location);
                     fragmentSyntax.Add(path, syntax, declaration.Syntax);
                 }
-            }, DiscoverEffects, cancellationToken, partialUses.Add);
+            }, DiscoverEffects, cancellationToken);
         }
 
         foreach (var (scene, location) in scenes)
@@ -136,14 +134,13 @@ public static class StoryCompiler
         {
             if (trigger.Effect is { } effect)
             {
-                DiscoverEffects(effect, trigger.EffectLocation!.Value, [], null);
+                DiscoverEffects(effect, trigger.EffectLocation!.Value, []);
             }
         }
 
         var itemVariables = manifest.InitialItemVariables.Keys.ToHashSet();
-        var partialLoopNames = TaleDeclarations.CommonPartialLoopNames(partialUses);
         var unresolved = VariableDiscovery.Resolve(manifest.World, flags, scenes.Keys.ToHashSet(),
-            declarations, variables, textVariables, options, diagnostics, itemVariables, partialLoopNames);
+            declarations, variables, textVariables, options, diagnostics, itemVariables);
         var variableTypeOrigins = manifest.World.ExactVariables.Keys.Concat(manifest.World.TextVariables.Keys)
             .ToDictionary(id => id, _ => (SourceLocation?)null);
         foreach (var declaration in declarations)
@@ -170,8 +167,6 @@ public static class StoryCompiler
             Analysis = analysis,
             ImageSource = source,
             Fragments = fragmentSyntax,
-            PartialUses = partialUses,
-            PartialLoopNames = partialLoopNames,
         };
         if (analysis is not null) analysis.SymbolContext = symbols;
 
