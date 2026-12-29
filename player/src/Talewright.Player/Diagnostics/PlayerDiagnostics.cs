@@ -22,6 +22,7 @@ public enum PlayerDiagnosticOperation
     PreferencesRead,
     PreferencesWrite,
     ReportExport,
+    BrowserApi,
 }
 
 public enum PlayerDiagnosticCause
@@ -159,6 +160,7 @@ public sealed class PlayerDiagnostics
         PlayerDiagnosticOperation.StoryOpen => "Open story",
         PlayerDiagnosticOperation.StoryUpload => "Upload story",
         PlayerDiagnosticOperation.StoryCompile => "Compile story",
+        PlayerDiagnosticOperation.BrowserApi => "Update browser API",
         PlayerDiagnosticOperation.ImageLoad => "Load image",
         PlayerDiagnosticOperation.AutosaveRead => "Read autosave",
         PlayerDiagnosticOperation.AutosaveWrite => "Write autosave",

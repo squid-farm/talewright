@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using Talewright.Core.Identity;
 using Talewright.Core.Randomness;
@@ -47,6 +48,9 @@ public sealed class StoryDefinition
 
     /// <summary>Scenes in declaration order.</summary>
     public required IReadOnlyList<SceneDefinition> Scenes { get; init; }
+
+    /// <summary>Text variables declared or used as item references.</summary>
+    public IReadOnlySet<VarId> ItemVariables { get; init; } = Array.Empty<VarId>().ToFrozenSet();
 
     public required IReadOnlyList<TriggerDefinition> Triggers { get; init; }
 

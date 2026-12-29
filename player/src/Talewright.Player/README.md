@@ -36,6 +36,60 @@ After navigation, independently arriving images can bring the start of the curre
 to the toolbar when the page grows. Reader scrolling or interaction ends this realignment, without
 moving focus or delaying choices; the first passage retains the title-bar-at-top behavior.
 
+## Browser API (`window.Talewright`)
+
+While a story is mounted, the player exposes a read-only, deeply frozen API with
+`apiVersion === 1` and `capabilities: { invoke: false, fragments: false, pluginData: false }`.
+The synchronous getters return snapshots of the latest committed player state; they do not
+expose mutable engine objects or a Blazor interop reference.
+
+```js
+const api = window.Talewright;
+if (api?.apiVersion === 1) {
+    const meta = api.getMeta();
+    const frame = api.getFrame();
+    const unsubscribe = api.subscribe(({ type, meta, frame }) => {
+        console.log(type, meta.currentScene, frame);
+    });
+    // Call unsubscribe() when the consumer no longer needs updates.
+}
+```
+
+The read surface returns these snapshot shapes:
+
+| Getter | Snapshot |
+|---|---|
+| `getMeta()` | `{ storyId, storyVersion, currentScene, isEnded, revision }` |
+| `getCharacters()` / `getCharacter(id)` | `{ id, firstName, lastName, pronouns, stats }`; each stat has `{ base, effective }`. Unknown character ids return `null`. |
+| `getInventory(characterId)` | Held item groups in engine order: `{ itemId, count, displayName, properties, declaredProperties, definitionOverrides, metadata }`. Metadata includes `stowable`, `divisible`, and `uncountable`; an unknown character id throws `RangeError`. |
+| `getState()` | `{ flags, vars, textVars, itemVars, factions, sceneVisits }`; factions include standing and the current tier, and item variables are structured item references or `null`. |
+| `getFrame()` | `{ scene, title, blocks, choices, menu, isEnded, continuesPrevious, clearsPrevious }`, or `null` when the mounted story has no frame. Menu entries retain their availability. |
+
+Every `ExactNumber` is represented as `{ exact, number }`, preserving its rational string
+alongside its JavaScript number projection. Item properties carry a `type` and typed `value`.
+Getters expose current snapshots only; the API provides no state mutation, story execution,
+save, filesystem, or network methods.
+
+Frame blocks and inlines use discriminated `kind` values matching the engine's `RenderedDocument`:
+paragraphs, blank lines, speech, and notes contain text, line breaks, blank-line inlines, or media.
+Text style flags are explicit booleans, and media preserves its id, alt text, accessibility, and
+style.
+
+`subscribe(listener)` returns an unsubscribe function and immediately receives the most recently
+committed `{ type, meta, frame }` event when the story is already mounted. It then receives each
+subsequent committed start, choice/frame, back, forward, load, restart, or ending transition.
+An autosave prompt does not publish a snapshot before the player chooses: resuming publishes
+`load`, and starting over publishes `start`.
+A listener exception is logged and does not prevent other listeners or player transitions.
+Replacing or unmounting a story tears down its API; a replacement story receives its own
+current snapshot.
+
+The API is player-independent: frames are structured data, not markup, and the API defines
+no DOM structure or `.tw-*` classes, so consumers choose how to display them. Media is
+described by id, alt text, accessibility and style; the API does not expose a story image URL
+or a media-loading capability. Helpers tied to this player's markup are tracked separately in
+[#988](https://github.com/squid-farm/talewright/issues/988).
+
 ## Player preferences
 
 The shared player exposes per-device theme, text-size, reading-width (narrow / normal / wide),
