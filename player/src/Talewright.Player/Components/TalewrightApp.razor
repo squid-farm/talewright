@@ -19,42 +19,16 @@
         <CascadingValue Value="_loaded!.Images" @key="_loaded">
         <CascadingValue Value="_imageWarmer">
         <div hidden="@_showLibrary">
-            @if (!_resumeCheckComplete)
+            @if (!_resumeCheckComplete || (_resumeHistory is not null && !_resumeAccepted) || _resumeCheckError is not null)
             {
-                <section class="tw-resume-prompt" aria-label="Checking saved progress" aria-busy="true">
-                    <p>Checking for an autosave…</p>
-                </section>
-            }
-            else if (_resumeHistory is not null && !_resumeAccepted)
-            {
-                <section class="tw-resume-prompt" aria-labelledby="tw-resume-heading">
-                    <h2 id="tw-resume-heading">Resume this story?</h2>
-                    <p>An autosave is available. You can resume it or start a new playthrough.</p>
-                    @if (_resumeSummary is { } summary)
-                    {
-                        <p>@summary.SceneTitle
-                            @if (!string.IsNullOrWhiteSpace(summary.CharacterName))
-                            {
-                                <span> · @summary.CharacterName</span>
-                            }
-                            <span aria-hidden="true"> · </span>
-                            <time datetime="@summary.SavedAt.UtcDateTime.ToString("O")">@summary.SavedAt.ToLocalTime().ToString("g")</time>
-                        </p>
-                    }
-                    <button type="button" class="tw-choice" @onclick="ResumeAutosave">Resume saved game</button>
-                    <button type="button" class="tw-choice" @onclick="StartNewGame">Start a new game</button>
-                </section>
-            }
-            else if (_resumeCheckError is not null)
-            {
-                <section class="tw-resume-prompt" aria-label="Autosave unavailable">
-                    <p class="tw-error" role="alert">@_resumeCheckError</p>
-                    @if (_resumeReadFailed)
-                    {
-                        <button type="button" class="tw-choice" @onclick="RetryAutosaveCheckAsync">Retry autosave check</button>
-                    }
-                    <button type="button" class="tw-choice" @onclick="StartNewGame">Start a new game</button>
-                </section>
+                <AutosaveResumePrompt State="@(!_resumeCheckComplete
+                                                  ? AutosaveResumeState.Checking
+                                                  : _resumeHistory is not null && !_resumeAccepted
+                                                      ? AutosaveResumeState.Available
+                                                      : AutosaveResumeState.Unavailable)"
+                                      Summary="_resumeSummary" Error="@_resumeCheckError"
+                                      CanRetryCheck="_resumeReadFailed" OnResume="ResumeAutosave"
+                                      OnStartNewGame="StartNewGame" OnRetryCheck="RetryAutosaveCheckAsync" />
             }
             else if (_story.Creation is not null && _character is null)
             {
@@ -75,92 +49,22 @@
 
     @if (!LibraryEnabled && _story is null && !_startupComplete)
     {
-        <section aria-label="Loading story" aria-busy="true">
-            <h1>Talewright</h1>
-            <p>Loading story…</p>
-        </section>
+        <LibraryStartupStatus State="LibraryStartupState.Loading" OnRetry="RetryStoryAsync"
+                              OnOpenDiagnostics="OpenDiagnosticsAsync" />
     }
     else if (!LibraryEnabled && _story is null)
     {
-        <section aria-label="Story startup">
-            <h1>@(_failedTitle ?? "Talewright")</h1>
-            @if (_error is not null)
-            {
-                <p class="tw-error" role="alert">@_error</p>
-            }
-            @if (_diagnostics.Count > 0)
-            {
-                <DiagnosticList Diagnostics="_diagnostics" />
-            }
-            @if (_entries?.Any(entry => entry.Id == AutoStartStoryId) == true)
-            {
-                <button type="button" class="tw-choice" @onclick="RetryStoryAsync">Retry opening story</button>
-            }
-            <div class="tw-app-footer">
-                @if (_error is not null || _diagnostics.Count > 0)
-                {
-                    <button type="button" class="tw-link" @onclick="() => OpenDiagnosticsAsync(_startupDiagnostics)" @ref="_startupDiagnostics">Diagnostics</button>
-                }
-                <BuildIdentity />
-            </div>
-        </section>
+        <LibraryStartupStatus State="LibraryStartupState.Failed" Title="@(_failedTitle ?? "Talewright")"
+                              Error="@_error" Diagnostics="_diagnostics"
+                              CanRetry="@(_entries?.Any(entry => entry.Id == AutoStartStoryId) == true)"
+                              OnRetry="RetryStoryAsync" OnOpenDiagnostics="OpenDiagnosticsAsync" />
     }
     else if (LibraryEnabled && (_story is null || _showLibrary))
     {
-        <section class="tw-library">
-            <h1>Talewright</h1>
-
-            @if (_story is not null)
-            {
-                <button type="button" class="tw-choice tw-resume" @onclick="ResumeStory">
-                    <span class="tw-story-title">Back to @_story.Title</span>
-                    <span class="tw-story-origin">Continue where you left off</span>
-                </button>
-            }
-
-            @if (_entries is null)
-            {
-                <p>Loading stories…</p>
-            }
-            else
-            {
-                <h2>Stories</h2>
-                @if (_entries.Count == 0)
-                {
-                    <p class="tw-empty">No stories found.</p>
-                }
-                <ul class="tw-story-list">
-                    @foreach (var entry in _entries)
-                    {
-                        <li>
-                            <button type="button" class="tw-choice" @onclick="() => OpenAsync(entry)">
-                                <span class="tw-story-title">@entry.Title</span>
-                                <span class="tw-story-origin">@entry.Origin</span>
-                            </button>
-                        </li>
-                    }
-                </ul>
-
-                <h2>Open a story file</h2>
-                <p>Choose a <code>.zip</code> containing <code>story.talewright.yaml</code> and its <code>.tale</code> files.</p>
-                <InputFile OnChange="UploadAsync" accept=".zip" aria-label="Story archive" />
-            }
-
-            @if (_error is not null)
-            {
-                <p class="tw-error" role="alert">@_error</p>
-            }
-
-            @if (_diagnostics.Count > 0)
-            {
-                <h2>@(_failedTitle ?? "Story") has problems</h2>
-                <DiagnosticList Diagnostics="_diagnostics" />
-            }
-            <div class="tw-app-footer">
-                <button type="button" class="tw-link" @onclick="() => OpenDiagnosticsAsync(_libraryDiagnostics)" @ref="_libraryDiagnostics">Diagnostics</button>
-                <BuildIdentity />
-            </div>
-        </section>
+        <StoryLibraryView Entries="_entries" CurrentStoryTitle="@_story?.Title" Error="@_error"
+                          FailedTitle="@_failedTitle" Diagnostics="_diagnostics" OnOpen="OpenAsync"
+                          OnUpload="UploadAsync" OnResumeStory="ResumeStory"
+                          OnOpenDiagnostics="OpenDiagnosticsAsync" />
     }
 </div>
 <DiagnosticReport @ref="_diagnosticReport" Diagnostics="Report" />
@@ -210,8 +114,6 @@
     private string? _failedTitle;
     private readonly PlayerDiagnostics _fallbackReport = new();
     private DiagnosticReport _diagnosticReport = default!;
-    private ElementReference _libraryDiagnostics;
-    private ElementReference _startupDiagnostics;
     private PlayerDiagnostics Report => Services.GetService<PlayerDiagnostics>() ?? _fallbackReport;
     private ISaveStore? SaveStore => Services.GetService<ISaveStore>();
 
