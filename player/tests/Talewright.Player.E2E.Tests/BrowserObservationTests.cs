@@ -153,8 +153,8 @@ public sealed class BrowserObservationTests(WebHostFixture host, ITestOutputHelp
             }
             """);
 
-        Context.SetDefaultTimeout(500);
-        var choose = Choose("Continue");
+        var driver = Assert.IsType<BrowserPlayerDriver>(Driver);
+        var choose = driver.ChooseAsync("Continue", mediaTimeout: 500);
         try
         {
             await requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -164,7 +164,6 @@ public sealed class BrowserObservationTests(WebHostFixture host, ITestOutputHelp
         finally
         {
             release.TrySetResult();
-            Context.SetDefaultTimeout(10_000);
         }
 
         // The first attempt must leave the choice untouched; once media settles it can advance.
@@ -176,9 +175,9 @@ public sealed class BrowserObservationTests(WebHostFixture host, ITestOutputHelp
     public async Task Choosing_reports_unsettled_media_without_clicking()
     {
         await SetMediaChoiceAsync(0);
-        Context.SetDefaultTimeout(500);
 
-        await Assert.ThrowsAsync<TimeoutException>(() => Choose("Continue"));
+        var driver = Assert.IsType<BrowserPlayerDriver>(Driver);
+        await Assert.ThrowsAsync<TimeoutException>(() => driver.ChooseAsync("Continue", mediaTimeout: 500));
         Assert.Null(await Page.Locator("button").GetAttributeAsync("data-clicked"));
         Assert.Equal("First", (await Driver.ObserveAsync()).Passage);
     }
