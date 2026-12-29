@@ -1549,6 +1549,75 @@ public class StoryHistoryTests
         Assert.Equal(original, history.Save());
     }
 
+    [Fact]
+    public void Playthrough_requires_committed_start_and_notifies_ordered_transitions()
+    {
+        var playthrough = new StoryPlaythrough(Compile(), 7);
+        var transitions = new List<StoryPlaythroughTransition>();
+        playthrough.Transitioned += transitions.Add;
+
+        Assert.False(playthrough.IsStarted);
+        Assert.Throws<InvalidOperationException>(() => playthrough.Choose("c0"));
+        Assert.Empty(transitions);
+
+        playthrough.Start();
+        Assert.True(playthrough.IsStarted);
+        Assert.Equal("a", playthrough.Current.Scene?.Value);
+        Assert.Equal("Tester", playthrough.State.GetCharacterDefinition(EntityId.Player).FullName);
+        Assert.Single(playthrough.Transcript);
+        Assert.Equal(0, playthrough.Cursor);
+        Assert.Throws<InvalidOperationException>(() => playthrough.Choose("missing"));
+        Assert.Single(transitions);
+
+        playthrough.Choose("c0");
+        Assert.Equal(1, playthrough.Cursor);
+        playthrough.Back();
+        Assert.Equal(0, playthrough.Cursor);
+        playthrough.Forward();
+        Assert.Equal(1, playthrough.Cursor);
+        playthrough.Restart();
+        Assert.Equal(0, playthrough.Cursor);
+
+        Assert.Equal(
+            new[]
+            {
+                new StoryPlaythroughTransition(StoryPlaythroughTransitionType.Started, 1),
+                new StoryPlaythroughTransition(StoryPlaythroughTransitionType.Choice, 2),
+                new StoryPlaythroughTransition(StoryPlaythroughTransitionType.Back, 3),
+                new StoryPlaythroughTransition(StoryPlaythroughTransitionType.Forward, 4),
+                new StoryPlaythroughTransition(StoryPlaythroughTransitionType.Restart, 5),
+            },
+            transitions);
+    }
+
+    [Fact]
+    public void Playthrough_can_adopt_resume_and_replaced_histories()
+    {
+        var story = Compile();
+        var savedHistory = new StoryHistory(story, 7);
+        savedHistory.Choose("c0");
+        savedHistory.Back();
+        var playthrough = new StoryPlaythrough(story);
+        var transitions = new List<StoryPlaythroughTransition>();
+        playthrough.Transitioned += transitions.Add;
+
+        playthrough.Start(savedHistory);
+        Assert.Equal(savedHistory.Cursor, playthrough.Cursor);
+        Assert.True(playthrough.CanForward);
+
+        var replacement = StoryHistory.Restore(story, savedHistory.Save());
+        playthrough.ReplaceHistory(replacement);
+        Assert.Equal(replacement.Cursor, playthrough.Cursor);
+        Assert.Equal(2, playthrough.Revision);
+        Assert.Equal(
+            new[]
+            {
+                StoryPlaythroughTransitionType.Started,
+                StoryPlaythroughTransitionType.HistoryReplaced,
+            },
+            transitions.Select(transition => transition.Type));
+    }
+
     private static byte[] Mutate(byte[] save, Func<SavedGame, SavedGame> change) =>
         SaveFormat.Write(change(SaveFormat.Read(save)));
 
