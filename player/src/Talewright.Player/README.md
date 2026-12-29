@@ -83,9 +83,9 @@ connected to the host:
 ```razor
 <main class="my-player-layout">
     <StoryLibraryView Entries="entries"
-                      CurrentStoryTitle="activeStory?.Title"
-                      Error="libraryError"
-                      FailedTitle="failedStoryTitle"
+                      CurrentStoryTitle="@activeStory?.Title"
+                      Error="@libraryError"
+                      FailedTitle="@failedStoryTitle"
                       Diagnostics="diagnostics"
                       OnOpen="OpenStoryAsync"
                       OnUpload="UploadAsync"
@@ -94,7 +94,7 @@ connected to the host:
 
     <AutosaveResumePrompt State="resumeState"
                           Summary="resumeSummary"
-                          Error="resumeError"
+                          Error="@resumeError"
                           CanRetryCheck="canRetryAutosaveCheck"
                           OnResume="ResumeAutosaveAsync"
                           OnStartNewGame="StartNewGameAsync"

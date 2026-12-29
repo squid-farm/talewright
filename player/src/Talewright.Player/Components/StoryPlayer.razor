@@ -14,7 +14,7 @@
                                           : _resumePrompt
                                               ? AutosaveResumeState.Available
                                               : AutosaveResumeState.Unavailable)"
-                              Error="_autosaveStartupError" CanRetryCheck="_autosaveReadFailed"
+                              Error="@_autosaveStartupError" CanRetryCheck="_autosaveReadFailed"
                               OnResume="ResumeAutosave" OnStartNewGame="StartNewGame"
                               OnRetryCheck="RetryAutosaveCheckAsync" />
     }

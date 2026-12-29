@@ -26,7 +26,7 @@
                                                   : _resumeHistory is not null && !_resumeAccepted
                                                       ? AutosaveResumeState.Available
                                                       : AutosaveResumeState.Unavailable)"
-                                      Summary="_resumeSummary" Error="_resumeCheckError"
+                                      Summary="_resumeSummary" Error="@_resumeCheckError"
                                       CanRetryCheck="_resumeReadFailed" OnResume="ResumeAutosave"
                                       OnStartNewGame="StartNewGame" OnRetryCheck="RetryAutosaveCheckAsync" />
             }
@@ -55,14 +55,14 @@
     else if (!LibraryEnabled && _story is null)
     {
         <LibraryStartupStatus State="LibraryStartupState.Failed" Title="@(_failedTitle ?? "Talewright")"
-                              Error="_error" Diagnostics="_diagnostics"
+                              Error="@_error" Diagnostics="_diagnostics"
                               CanRetry="@(_entries?.Any(entry => entry.Id == AutoStartStoryId) == true)"
                               OnRetry="RetryStoryAsync" OnOpenDiagnostics="OpenDiagnosticsAsync" />
     }
     else if (LibraryEnabled && (_story is null || _showLibrary))
     {
-        <StoryLibraryView Entries="_entries" CurrentStoryTitle="@_story?.Title" Error="_error"
-                          FailedTitle="_failedTitle" Diagnostics="_diagnostics" OnOpen="OpenAsync"
+        <StoryLibraryView Entries="_entries" CurrentStoryTitle="@_story?.Title" Error="@_error"
+                          FailedTitle="@_failedTitle" Diagnostics="_diagnostics" OnOpen="OpenAsync"
                           OnUpload="UploadAsync" OnResumeStory="ResumeStory"
                           OnOpenDiagnostics="OpenDiagnosticsAsync" />
     }
