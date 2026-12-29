@@ -75,10 +75,11 @@ paragraphs, blank lines, speech, and notes contain text, line breaks, blank-line
 Text style flags are explicit booleans, and media preserves its id, alt text, accessibility, and
 style.
 
-`subscribe(listener)` returns an unsubscribe function. Listeners receive one
-`{ type, meta, frame }` event for each committed start, choice/frame, back, forward, load,
-restart, or ending transition. An autosave prompt does not publish a snapshot before the
-player chooses: resuming publishes `load`, and starting over publishes `start`.
+`subscribe(listener)` returns an unsubscribe function and immediately receives the most recently
+committed `{ type, meta, frame }` event when the story is already mounted. It then receives each
+subsequent committed start, choice/frame, back, forward, load, restart, or ending transition.
+An autosave prompt does not publish a snapshot before the player chooses: resuming publishes
+`load`, and starting over publishes `start`.
 A listener exception is logged and does not prevent other listeners or player transitions.
 Replacing or unmounting a story tears down its API; a replacement story receives its own
 current snapshot.

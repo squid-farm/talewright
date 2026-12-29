@@ -40,15 +40,6 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
                         }));
                     },
                 };
-                const defineProperty = Object.defineProperty;
-                Object.defineProperty = function (target, property, descriptor) {
-                    const result = defineProperty.call(this, target, property, descriptor);
-                    if (target === window && property === "Talewright" && descriptor.value) {
-                        probe.attach(descriptor.value);
-                    }
-                    return result;
-                };
-                probe.restore = () => { Object.defineProperty = defineProperty; };
                 window.__twApiProbe = probe;
             }
             """);
@@ -56,9 +47,9 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         await Upload(TestStories.Linear);
         await Page.WaitForFunctionAsync("""
             () => window.Talewright?.apiVersion === 1 &&
-                window.Talewright.getMeta()?.storyId === "player-test" &&
-                window.__twApiProbe?.api === window.Talewright
+                window.Talewright.getMeta()?.storyId === "player-test"
             """);
+        await Page.EvaluateAsync("() => window.__twApiProbe.attach(window.Talewright)");
         var firstEvent = await Page.EvaluateAsync<JsonElement>("""
             () => ({
                 meta: window.Talewright.getMeta(),
@@ -149,6 +140,14 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         await WaitForApiEvents(initialEventCount + 4);
         await Expect(Latest).ToContainTextAsync("First passage");
         Assert.Equal("start", await Page.EvaluateAsync<string>("() => window.Talewright.getMeta().currentScene"));
+        Assert.Equal(["load"], await Page.EvaluateAsync<string[]>("""
+            () => {
+                const events = [];
+                const unsubscribe = window.Talewright.subscribe(event => events.push(event.type));
+                unsubscribe();
+                return events;
+            }
+            """));
 
         await Driver.ClickAsync("More actions");
         await Driver.ClickAsync("Restart");
@@ -158,8 +157,9 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         Assert.Equal("start", await Page.EvaluateAsync<string>("() => window.Talewright.getMeta().currentScene"));
         await Page.EvaluateAsync("""
             () => {
-                window.__twStoppedEvents = [];
-                const unsubscribe = window.Talewright.subscribe(event => window.__twStoppedEvents.push(event.type));
+                window.__twRestartSubscriptionEvents = [];
+                const unsubscribe = window.Talewright.subscribe(event =>
+                    window.__twRestartSubscriptionEvents.push(event.type));
                 unsubscribe();
             }
             """);
@@ -169,7 +169,8 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         Assert.True(await Page.EvaluateAsync<bool>("""
             () => window.Talewright.getMeta().isEnded
                 && window.Talewright.getFrame().isEnded
-                && window.__twStoppedEvents.length === 0
+                && window.__twRestartSubscriptionEvents.length === 1
+                && window.__twRestartSubscriptionEvents[0] === "restart"
             """));
 
         var firstStoryEventTypes = await Page.EvaluateAsync<string[]>(
@@ -208,8 +209,9 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
             """));
         await Page.WaitForFunctionAsync("""
             id => window.Talewright?.getMeta()?.storyId === id &&
-                window.__twApiProbe?.events.some(event => event.storyId === id)
+                window.__twApiProbe?.api !== window.Talewright
             """, replacementId);
+        await Page.EvaluateAsync("() => window.__twApiProbe.attach(window.Talewright)");
         var replacementEventTypes = await Page.EvaluateAsync<string[]>("""
             id => window.__twApiProbe.events.filter(event => event.storyId === id).map(event => event.type)
             """, replacementId);
@@ -250,8 +252,6 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
                     && api.getFrame().scene === "opening";
             }
             """));
-
-        await Page.EvaluateAsync("() => window.__twApiProbe.restore()");
     }
 
     private Task WaitForApiEvents(int count) =>

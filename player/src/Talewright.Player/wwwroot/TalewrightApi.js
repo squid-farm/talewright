@@ -14,8 +14,17 @@ function requireString(value, name) {
     return value;
 }
 
+function notifyListener(listener, event) {
+    try {
+        listener(event);
+    } catch (error) {
+        console.error("A window.Talewright subscriber failed.", error);
+    }
+}
+
 function createInstallation() {
     let current = null;
+    let currentEvent = null;
     let active = true;
     const listeners = new Set();
     const installedApi = Object.create(null);
@@ -49,6 +58,7 @@ function createInstallation() {
                 if (!active) throw new Error("The Talewright API is no longer active.");
                 if (typeof listener !== "function") throw new TypeError("listener must be a function.");
                 listeners.add(listener);
+                if (currentEvent !== null) notifyListener(listener, currentEvent);
                 let subscriptionActive = true;
                 return () => {
                     if (!subscriptionActive) return;
@@ -65,14 +75,8 @@ function createInstallation() {
         if (snapshot === null || typeof snapshot !== "object") throw new TypeError("snapshot must be an object.");
 
         current = deepFreeze(snapshot);
-        const event = deepFreeze({ type, meta: current.meta, frame: current.frame });
-        for (const listener of [...listeners]) {
-            try {
-                listener(event);
-            } catch (error) {
-                console.error("A window.Talewright subscriber failed.", error);
-            }
-        }
+        currentEvent = deepFreeze({ type, meta: current.meta, frame: current.frame });
+        for (const listener of [...listeners]) notifyListener(listener, currentEvent);
     }
 
     return {
@@ -81,6 +85,7 @@ function createInstallation() {
         uninstall() {
             active = false;
             current = null;
+            currentEvent = null;
             listeners.clear();
         },
     };

@@ -125,16 +125,29 @@ public sealed class PlayerApiStartupTests
             return DispatchEventAsync(handler, null, new MouseEventArgs());
         }
 
-        private ulong FindButtonHandler(string label)
+        private ulong FindButtonHandler(string label) => FindButtonHandler(_rootId, label);
+
+        private ulong FindButtonHandler(int componentId, string label)
         {
-            var frames = GetCurrentRenderTreeFrames(_rootId);
+            var frames = GetCurrentRenderTreeFrames(componentId);
             var handler = 0UL;
+            List<int>? childComponents = null;
             foreach (var frame in frames.Array.AsSpan(0, frames.Count))
             {
                 if (frame.FrameType == RenderTreeFrameType.Element) handler = 0;
                 if (frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick")
                     handler = frame.AttributeEventHandlerId;
                 if (frame.FrameType == RenderTreeFrameType.Text && frame.TextContent == label) return handler;
+                if (frame.FrameType == RenderTreeFrameType.Component)
+                    (childComponents ??= []).Add(frame.ComponentId);
+            }
+            if (childComponents is not null)
+            {
+                foreach (var childComponent in childComponents)
+                {
+                    handler = FindButtonHandler(childComponent, label);
+                    if (handler != 0) return handler;
+                }
             }
             return 0;
         }
