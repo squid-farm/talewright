@@ -186,8 +186,9 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.Else, SceneVocabulary.Else, $"Alternative text for the preceding {inlineOpen}{SceneVocabulary.If} condition{inlineClose}.", ExpressionToken: true),
             new(AuthoringTokenKind.EndIf, SceneVocabulary.EndIf, "Closes the current conditional text block."),
             new(AuthoringTokenKind.For, SceneVocabulary.For,
-                $"Repeats the lines up to {inlineOpen}{SceneVocabulary.EndFor}{inlineClose} once for each held item: " +
-                $"{inlineOpen}{SceneVocabulary.For} gear {SceneVocabulary.In} {ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Inventory}{inlineClose}."),
+                $"Repeats the lines up to {inlineOpen}{SceneVocabulary.EndFor}{inlineClose} once for each held item, or a number of times given by a number expression: " +
+                $"{inlineOpen}{SceneVocabulary.For} gear {SceneVocabulary.In} {ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Inventory}{inlineClose} or " +
+                $"{inlineOpen}{SceneVocabulary.For} 3{inlineClose}."),
             new(AuthoringTokenKind.In, SceneVocabulary.In, "Separates a loop name from its collection."),
             new(AuthoringTokenKind.EndFor, SceneVocabulary.EndFor, "Closes the current loop block."),
             new(AuthoringTokenKind.Visited, ExpressionVocabulary.Visited, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.Visited} scene: true when the player has visited the scene.", ExpressionToken: true),
