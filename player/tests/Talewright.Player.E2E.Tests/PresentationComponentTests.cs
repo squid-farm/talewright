@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,35 @@ public sealed class PresentationComponentTests
         Assert.Equal(2, Regex.Matches(html, "id=\"tw-resume-heading-[a-f0-9]+\"").Count);
         Assert.Equal(2, Regex.Matches(html, "aria-labelledby=\"tw-resume-heading-[a-f0-9]+\"").Count);
         Assert.DoesNotContain("id=\"tw-resume-heading\"", html);
+    }
+
+    [Fact]
+    public async Task Custom_layout_controls_invoke_their_host_actions()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new InteractionRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var layout = new CustomLayout();
+            var (library, firstPrompt, secondPrompt) = await renderer.MountAsync(layout);
+
+            // Blazor populates the capture frame's ID on the initial render.
+            var diagnosticsButtonId = await renderer.ClickAsync(library, "Diagnostics");
+            Assert.False(string.IsNullOrEmpty(diagnosticsButtonId));
+            Assert.Equal(diagnosticsButtonId, layout.DiagnosticsReturnFocus.Id);
+
+            await renderer.ClickAsync(library, CustomLayout.Story.Title);
+            Assert.Same(CustomLayout.Story, layout.OpenedStory);
+            await renderer.ClickAsync(library, "Back to The Observatory");
+
+            await renderer.ClickAsync(firstPrompt, "Resume saved game");
+            await renderer.ClickAsync(secondPrompt, "Start a new game");
+            Assert.Equal(new[] { "back to story", "resume first", "new second" }, layout.Actions);
+        });
     }
 
     [Fact]
@@ -141,32 +171,92 @@ public sealed class PresentationComponentTests
 
     private sealed class CustomLayout : ComponentBase
     {
+        public static readonly StoryEntry Story = new("gate", "The Old Gate", "Test library");
+        public StoryEntry? OpenedStory { get; private set; }
+        public ElementReference DiagnosticsReturnFocus { get; private set; }
+        public List<string> Actions { get; } = [];
+
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenElement(0, "main");
             builder.AddAttribute(1, "aria-label", "Story library");
             builder.OpenComponent<StoryLibraryView>(2);
-            builder.AddAttribute(3, nameof(StoryLibraryView.Entries), Array.Empty<StoryEntry>());
-            builder.AddAttribute(4, nameof(StoryLibraryView.OnOpen), EventCallback.Factory.Create<StoryEntry>(this, _ => Task.CompletedTask));
+            builder.AddAttribute(3, nameof(StoryLibraryView.Entries), new[] { new StoryEntry("observatory", "The Observatory", "Test library"), Story });
+            builder.AddAttribute(4, nameof(StoryLibraryView.OnOpen), EventCallback.Factory.Create<StoryEntry>(this, entry => { OpenedStory = entry; }));
             builder.AddAttribute(5, nameof(StoryLibraryView.OnUpload), EventCallback.Factory.Create<InputFileChangeEventArgs>(this, _ => Task.CompletedTask));
-            builder.AddAttribute(6, nameof(StoryLibraryView.OnResumeStory), EventCallback.Factory.Create(this, () => Task.CompletedTask));
-            builder.AddAttribute(7, nameof(StoryLibraryView.OnOpenDiagnostics), EventCallback.Factory.Create<ElementReference>(this, _ => Task.CompletedTask));
+            builder.AddAttribute(6, nameof(StoryLibraryView.OnResumeStory), EventCallback.Factory.Create(this, () => Actions.Add("back to story")));
+            builder.AddAttribute(7, nameof(StoryLibraryView.OnOpenDiagnostics), EventCallback.Factory.Create<ElementReference>(this, button => { DiagnosticsReturnFocus = button; }));
+            builder.AddAttribute(8, nameof(StoryLibraryView.CurrentStoryTitle), "The Observatory");
             builder.CloseComponent();
-            builder.OpenComponent<AutosaveResumePrompt>(8);
-            builder.AddAttribute(9, nameof(AutosaveResumePrompt.State), AutosaveResumeState.Available);
-            builder.AddAttribute(10, nameof(AutosaveResumePrompt.OnResume), EventCallback.Factory.Create(this, () => Task.CompletedTask));
-            builder.AddAttribute(11, nameof(AutosaveResumePrompt.OnStartNewGame), EventCallback.Factory.Create(this, () => Task.CompletedTask));
-            builder.AddAttribute(12, nameof(AutosaveResumePrompt.OnRetryCheck), EventCallback.Factory.Create(this, () => Task.CompletedTask));
+            builder.OpenComponent<AutosaveResumePrompt>(9);
+            builder.AddAttribute(10, nameof(AutosaveResumePrompt.State), AutosaveResumeState.Available);
+            builder.AddAttribute(11, nameof(AutosaveResumePrompt.OnResume), EventCallback.Factory.Create(this, () => Actions.Add("resume first")));
+            builder.AddAttribute(12, nameof(AutosaveResumePrompt.OnStartNewGame), EventCallback.Factory.Create(this, () => Actions.Add("new first")));
+            builder.AddAttribute(13, nameof(AutosaveResumePrompt.OnRetryCheck), EventCallback.Factory.Create(this, () => Actions.Add("retry first")));
             builder.CloseComponent();
-            builder.OpenComponent<AutosaveResumePrompt>(13);
-            builder.AddAttribute(14, nameof(AutosaveResumePrompt.State), AutosaveResumeState.Available);
-            builder.AddAttribute(15, nameof(AutosaveResumePrompt.OnResume), EventCallback.Factory.Create(this, () => Task.CompletedTask));
-            builder.AddAttribute(16, nameof(AutosaveResumePrompt.OnStartNewGame), EventCallback.Factory.Create(this, () => Task.CompletedTask));
-            builder.AddAttribute(17, nameof(AutosaveResumePrompt.OnRetryCheck), EventCallback.Factory.Create(this, () => Task.CompletedTask));
+            builder.OpenComponent<AutosaveResumePrompt>(14);
+            builder.AddAttribute(15, nameof(AutosaveResumePrompt.State), AutosaveResumeState.Available);
+            builder.AddAttribute(16, nameof(AutosaveResumePrompt.OnResume), EventCallback.Factory.Create(this, () => Actions.Add("resume second")));
+            builder.AddAttribute(17, nameof(AutosaveResumePrompt.OnStartNewGame), EventCallback.Factory.Create(this, () => Actions.Add("new second")));
+            builder.AddAttribute(18, nameof(AutosaveResumePrompt.OnRetryCheck), EventCallback.Factory.Create(this, () => Actions.Add("retry second")));
             builder.CloseComponent();
             builder.CloseElement();
         }
     }
+
+#pragma warning disable BL0006
+    private sealed class InteractionRenderer(IServiceProvider services, ILoggerFactory loggerFactory) : Renderer(services, loggerFactory)
+    {
+        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+
+        public async Task<(int Library, int FirstPrompt, int SecondPrompt)> MountAsync(CustomLayout layout)
+        {
+            var rootId = AssignRootComponentId(layout);
+            await RenderRootComponentAsync(rootId, ParameterView.Empty);
+            var children = Frames(rootId).Where(frame => frame.FrameType == RenderTreeFrameType.Component).ToArray();
+            var library = Assert.Single(children, frame => frame.ComponentType == typeof(StoryLibraryView));
+            var prompts = children.Where(frame => frame.ComponentType == typeof(AutosaveResumePrompt)).ToArray();
+            Assert.Equal(2, prompts.Length);
+            return (library.ComponentId, prompts[0].ComponentId, prompts[1].ComponentId);
+        }
+
+        public async Task<string?> ClickAsync(int componentId, string label)
+        {
+            var frames = Frames(componentId).ToArray();
+            var matches = new List<RenderTreeFrame[]>();
+            for (var i = 0; i < frames.Length; i++)
+            {
+                var frame = frames[i];
+                if (frame.FrameType != RenderTreeFrameType.Element || frame.ElementName != "button")
+                    continue;
+
+                var contents = frames[(i + 1)..(i + frame.ElementSubtreeLength)];
+                var text = string.Concat(contents.Where(child => child.FrameType == RenderTreeFrameType.Text)
+                    .Select(child => child.TextContent));
+                if (text.StartsWith(label, StringComparison.Ordinal))
+                    matches.Add(contents);
+            }
+
+            var button = Assert.Single(matches);
+            var click = Assert.Single(button, frame => frame.FrameType == RenderTreeFrameType.Attribute && frame.AttributeName == "onclick");
+            Assert.NotEqual(0UL, click.AttributeEventHandlerId);
+            var referenceId = button.SingleOrDefault(frame => frame.FrameType == RenderTreeFrameType.ElementReferenceCapture)
+                .ElementReferenceCaptureId;
+            await DispatchEventAsync(click.AttributeEventHandlerId, null, new MouseEventArgs());
+            return referenceId;
+        }
+
+        private IEnumerable<RenderTreeFrame> Frames(int componentId)
+        {
+            var frames = GetCurrentRenderTreeFrames(componentId);
+            return frames.Array.Take(frames.Count);
+        }
+
+        // No browser DOM is mounted, so skip DOM-dependent OnAfterRender callbacks such as InputFile initialization.
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.FromCanceled(new CancellationToken(canceled: true));
+        protected override void HandleException(Exception exception) => throw exception;
+    }
+#pragma warning restore BL0006
 
     private sealed class UnusedJsRuntime : IJSRuntime
     {
