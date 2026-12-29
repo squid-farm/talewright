@@ -67,16 +67,24 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
 
     public Task ChooseAsync(string label) => ChooseAsync(label, passageTimeout: null);
 
-    public async Task ChooseAsync(string label, float? passageTimeout)
+    public async Task ChooseAsync(string label, float? passageTimeout = null, float? mediaTimeout = null)
     {
         var choice = page.GetByRole(AriaRole.List, new() { Name = "Story choices" })
             .GetByRole(AriaRole.Button).Filter(new()
             {
                 HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*\d+\.\s*" + System.Text.RegularExpressions.Regex.Escape(label) + @"\s*$"),
             });
+        var action = $"choose \"{label}\"";
+        Func<Task<string>> describe = () => page.EvaluateAsync<string>(ChoiceReadiness, new { label, media = true, diagnose = true });
+        if (mediaTimeout is not null)
+        {
+            // A short media deadline must not also shorten the normal wait for the passage and choice.
+            await (await WhenReadyAsync(action, ChoiceReadiness, new { label, media = false, diagnose = false }, describe))
+                .DisposeAsync();
+        }
         // Readiness, the choice lookup and the current passage are read in one live-DOM pass.
-        var previous = await WhenReadyAsync($"choose \"{label}\"", ChoiceReadiness, new { label, diagnose = false },
-            () => page.EvaluateAsync<string>(ChoiceReadiness, new { label, diagnose = true }));
+        var previous = await WhenReadyAsync(action, ChoiceReadiness, new { label, media = true, diagnose = false }, describe,
+            mediaTimeout);
         try
         {
             await choice.ClickAsync();
@@ -99,7 +107,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
     // Waits for the choice and for media above it, so a late image cannot move the choice under the
     // pointer. Pending lazy media is scrolled into view because it only loads near the viewport.
     private const string ChoiceReadiness = """
-        ({ label, diagnose }) => {
+        ({ label, media: waitForMedia, diagnose }) => {
             const normalize = text => text.replace(/\s+/g, ' ').trim();
             const passage = document.querySelector('[aria-label="Current passage"]');
             if (passage === null) return diagnose ? 'there is no current passage' : false;
@@ -117,7 +125,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                     (image.currentSrc !== '' && image.complete && image.naturalWidth > 0));
             };
             const transcript = choice.closest('[aria-label="Story transcript"]');
-            for (const media of transcript?.querySelectorAll('.tw-media') ?? []) {
+            for (const media of waitForMedia ? transcript?.querySelectorAll('.tw-media') ?? [] : []) {
                 if (!media.checkVisibility() || settled(media) ||
                     !(media.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
                 if (diagnose) return `media above the choice has not settled: ${media.querySelector('img')?.alt || 'image'}`;
@@ -138,13 +146,13 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
 
     // Every action and observation waits for the player's readiness contract before touching the page.
     private async Task<IJSHandle> WhenReadyAsync(string action, string script, object? argument = null,
-        Func<Task<string>>? describe = null)
+        Func<Task<string>>? describe = null, float? timeout = null)
     {
         try
         {
             return await page.WaitForFunctionAsync($$"""
                 argument => ({{BusyRegions}})().length === 0 && ({{script}})(argument)
-                """, argument);
+                """, argument, new() { Timeout = timeout });
         }
         catch (TimeoutException ex)
         {

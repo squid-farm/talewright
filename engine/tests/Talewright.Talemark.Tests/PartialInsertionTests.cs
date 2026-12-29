@@ -88,6 +88,22 @@ public sealed class PartialInsertionTests
     }
 
     [Theory]
+    [InlineData("partial", "{partial show-gear}")]
+    [InlineData("fragment", "{fragment show-gear}")]
+    public void Inserted_passages_do_not_inherit_inventory_loop_names(string kind, string insertion)
+    {
+        var result = Compile(new Dictionary<string, string>
+        {
+            ["main.tale"] = $"=== start\n{{for gear in player:inventory}}\n{insertion}\n{{/for}}\n-> END",
+            ["parts.tale"] = $"=== show-gear\n@{kind}\n{{gear}}",
+        });
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, error.Code);
+        Assert.Equal(new SourceLocation("parts.tale", 3, 2), error.Location);
+    }
+
+    [Theory]
     [InlineData("Before {partial shore} after.", 8, 22)]
     [InlineData("* [{partial shore}] -> END", 4, 18)]
     [InlineData("{partial shore} trailing", 1, 15)]

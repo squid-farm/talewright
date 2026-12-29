@@ -457,15 +457,8 @@ internal sealed class ExpressionSyntaxParser
             Next();
             var name = Expect(TokenKind.Identifier, $"a name after '{token.Text}:'");
             if (ExpressionVocabulary.Namespace(token.Text) == ReferenceNamespace.Character &&
-                name.Is(ExpressionVocabulary.Inventory))
+                name.Is(ExpressionVocabulary.Inventory) && Peek.Kind == TokenKind.Colon)
             {
-                if (Peek.Kind != TokenKind.Colon)
-                {
-                    Fail(CompilerDiagnosticCodes.InvalidExpression,
-                        "The inventory namespace requires an item id; use '<character>:inventory:<item>'.",
-                        name.Offset, name.Length);
-                }
-
                 Next();
                 var item = ParseItemOperand(inventory: true);
                 if (Peek.Kind == TokenKind.Colon)
@@ -798,7 +791,7 @@ internal sealed class ExpressionSyntaxParser
             return ParseInventoryPropertyAssignment();
 
         var first = Expect(TokenKind.Identifier, "an effect");
-        if (first.Is(ExpressionVocabulary.Set) || first.Is(ExpressionVocabulary.Clear))
+        if (Peek.Kind != TokenKind.Colon && (first.Is(ExpressionVocabulary.Set) || first.Is(ExpressionVocabulary.Clear)))
         {
             var ns = Expect(TokenKind.Identifier, $"'{ExpressionVocabulary.Flag}'");
             if (!ns.Is(ExpressionVocabulary.Flag))
@@ -812,7 +805,7 @@ internal sealed class ExpressionSyntaxParser
                 new(first.Offset, flag.Offset + flag.Length - first.Offset));
         }
 
-        if (first.Is(ExpressionVocabulary.Give) || first.Is(ExpressionVocabulary.Take))
+        if (Peek.Kind != TokenKind.Colon && (first.Is(ExpressionVocabulary.Give) || first.Is(ExpressionVocabulary.Take)))
         {
             var who = Expect(TokenKind.Identifier, "a character id");
             var item = ParseItemOperand();

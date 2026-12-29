@@ -36,9 +36,17 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly List<AuthorEntryReplayStep> _entryReplay = [];
     private readonly Func<int, IEnumerable<RenderedBlock>> _notesSince = notesSince;
     private string _pass = "";
+    private IReadOnlyDictionary<string, string>? _loopItems;
     private Func<SkillCheckExpr, Value>? _resolveExpressionCheck;
     private Func<SkillCheckExpr, Value> ExpressionCheckResolver => _resolveExpressionCheck ??= ResolveExpressionCheck;
-    internal EvaluationContext Context => renderer.CreateEvaluationContext(log.State, ExpressionCheckResolver);
+    internal EvaluationContext Context
+    {
+        get
+        {
+            var context = renderer.CreateEvaluationContext(log.State, ExpressionCheckResolver);
+            return _loopItems is null ? context : context with { LoopItems = _loopItems };
+        }
+    }
     public IReadOnlyList<ChoiceStep> ReplayChoices => _replayChoices;
     public IReadOnlyList<AuthorEntryReplayStep> EntryReplay => _entryReplay;
 
@@ -195,14 +203,17 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     for (var pass = 0; pass < snapshot.Count; pass++)
                     {
                         var previousPass = _pass;
+                        var previousItems = _loopItems;
                         _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
                         try
                         {
+                            _loopItems = LoopItemBindings.ForPass(previousItems, loop.Name, snapshot[pass]);
                             target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
                         }
                         finally
                         {
                             _pass = previousPass;
+                            _loopItems = previousItems;
                         }
                         if (target is not null)
                             break;
@@ -301,7 +312,8 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             };
         }
 
-        EffectExecutor.ExecuteAll(effects, log, renderer.Predicates, ExpressionCheckResolver, observeExpression);
+        EffectExecutor.ExecuteAll(effects, log, renderer.Predicates, ExpressionCheckResolver, observeExpression,
+            loopItems: _loopItems);
         if (observer is { } observe && divisionsByZero is { } observedTraces)
         {
             foreach (var trace in observedTraces)
@@ -319,7 +331,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     {
         var result = SkillCheckResolver.Resolve(check.Check, check.Identity, log, story.Randomness, story.Predicates,
             observer is null ? null : decision => observer(decision with { Subject = stepId }),
-            _pass.Length == 0 ? null : _pass);
+            _pass.Length == 0 ? null : _pass, _loopItems);
         var success = result.Success
             ?? throw new InvalidOperationException("A check with no difficulty cannot select a success or failure outcome.");
         var outcome = success ? check.Success : check.Failure;
@@ -432,7 +444,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     {
         var check = new SkillCheck(expression.Actor, expression.Skill, expression.Difficulty, expression.IsHidden);
         var result = SkillCheckResolver.Resolve(check, expression.Identity, log, story.Randomness, story.Predicates,
-            observer, _pass.Length == 0 ? null : _pass);
+            observer, _pass.Length == 0 ? null : _pass, _loopItems);
         return expression.Type == ExprType.Number
             ? Value.Of(result.Total)
             : Value.Of(result.Success

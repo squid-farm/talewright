@@ -99,6 +99,9 @@ public static class StateChanges
         if (reference.Holder != character || reference.Resolve(state) is null)
             return [];
 
+        if (state.World.Items[reference.Item].Divisible)
+            return TakeItem(state, character, reference.Item, quantity);
+
         var groups = state.GetItemGroups(character, reference.Item);
         var index = reference.FindGroup(groups, state.World.Items[reference.Item].Name);
         if (index < 0)

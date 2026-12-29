@@ -324,7 +324,7 @@ public static class StoryAnalyzer
             var localFlags = new HashSet<FlagId>();
             var localVariables = new HashSet<VarId>();
             var currentDeclarations = new List<TaleDeclaration>();
-            void DiscoverEffects(string text, SourceLocation location) =>
+            void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames) =>
                 ExpressionParser.CollectDeclarations(text, localFlags, discoveredNumbers,
                     declaration: (name, flag, _) =>
                     {
@@ -332,9 +332,9 @@ public static class StoryAnalyzer
                         else localVariables.Add(new VarId(name));
                     },
                     typedDeclaration: declarations.Add, location: location,
-                    talemarkVersion: collector.TalemarkVersion);
+                    talemarkVersion: collector.TalemarkVersion, loopNames: loopNames);
 
-            TaleDeclarations.Collect(file, syntax, declaration =>
+            TaleDeclarations.CollectScoped(file, syntax, declaration =>
             {
                 currentDeclarations.Add(declaration);
                 collector.Declaration(declaration);

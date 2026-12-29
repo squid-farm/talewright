@@ -84,11 +84,12 @@ public static class StoryCompiler
         var textVariables = manifest.World.TextVariables.ToDictionary();
         var declarations = new List<VariableDeclaration>();
         var discoveredNumbers = new Dictionary<VarId, Talewright.Core.ExactNumber>();
-        void DiscoverEffects(string text, SourceLocation location)
+        void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ExpressionParser.CollectDeclarations(text, flags, discoveredNumbers,
-                typedDeclaration: declarations.Add, location: location, talemarkVersion: manifest.TalemarkVersion);
+                typedDeclaration: declarations.Add, location: location, talemarkVersion: manifest.TalemarkVersion,
+                loopNames: loopNames);
         }
         var syntaxes = new List<(string Path, TaleFileSyntax Syntax)>(taleFiles.Count);
         foreach (var (path, text) in taleFiles)
@@ -98,7 +99,7 @@ public static class StoryCompiler
             syntaxes.Add((path, syntax));
             analysis?.ClassificationSources.Add((path, syntax));
             analysis?.SkillCheckOutcomeSites(path, syntax);
-            TaleDeclarations.Collect(path, syntax, declaration =>
+            TaleDeclarations.CollectScoped(path, syntax, declaration =>
             {
                 var (id, location) = (declaration.Id, declaration.Location);
                 analysis?.Declaration(declaration);
@@ -134,7 +135,7 @@ public static class StoryCompiler
         {
             if (trigger.Effect is { } effect)
             {
-                DiscoverEffects(effect, trigger.EffectLocation!.Value);
+                DiscoverEffects(effect, trigger.EffectLocation!.Value, []);
             }
         }
 

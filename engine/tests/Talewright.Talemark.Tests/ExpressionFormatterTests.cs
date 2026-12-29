@@ -3,9 +3,11 @@ using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Narrative.Templates;
+using Talewright.Rules.Effects;
 using Talewright.Rules.Expressions;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Formatting;
+using Talewright.Talemark.Model;
 using Talewright.Testing;
 
 namespace Talewright.Talemark.Tests;
@@ -225,12 +227,24 @@ public class ExpressionFormatterTests
         var itemVariable = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = Manifest,
-            ["main.tale"] = "=== a\n~ var:tool = item:lantern\n{var:tool == lantern} {var:tool:color}\n-> END",
+            ["main.tale"] = """
+                === a
+                ~ var:tool = item:lantern
+                {var:tool == lantern} {var:tool:color}
+                {for gear in player:inventory}
+                ~ var:captured = gear
+                {/for}
+                -> END
+                """,
         }), Options);
         Assert.True(itemVariable.Success, string.Join("\n", itemVariable.Diagnostics));
         foreach (var substitution in CompilerTests.Templates(itemVariable.Story!.Scenes[0])
                      .OfType<ParagraphTemplate>().SelectMany(paragraph => paragraph.Inlines).OfType<SubstitutionTemplate>())
             covered.Add(substitution.Value.GetType());
+        var loop = Assert.Single(itemVariable.Story!.Scenes[0].Steps.OfType<LoopStep>());
+        var captured = Assert.IsType<SetTextVariable>(Assert.Single(Assert.IsType<EffectStep>(Assert.Single(loop.Body)).Effects));
+        Assert.Equal("gear", ExpressionFormatter.Format(captured.Value));
+        covered.Add(captured.Value.GetType());
         covered.Add(ParseCondition("skill-check perception dc 12").GetType());
         var nodes = typeof(Expr).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract);
         Assert.Equal(nodes.OrderBy(type => type.Name), covered.OrderBy(type => type.Name));

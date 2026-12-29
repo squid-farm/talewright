@@ -45,13 +45,13 @@ page against them.
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
 | TW1023 | A `{partial id}` use is malformed or is not on its own line, such as inside a paragraph, speech or a choice label. | Put `{partial id}` alone on its own line in a scene, with one partial name. |
-| TW1024 | Invalid `{for}` loop. | Use `{for name in player:inventory}` and `{/for}` on their own lines. Choose a bare, non-conflicting name and supported source; loops cannot be nested or contain choices, and the name cannot be used yet. |
+| TW1024 | Invalid `{for}` loop. | Use `{for name in player:inventory}` and `{/for}` on their own lines. Choose a bare, non-conflicting name and supported source; loops cannot be nested or contain choices. |
 
 ## TW2xxx: names and types
 
 | Code | Meaning | Usual fix |
 |---|---|---|
-| TW2001 | Unknown character, stat, item, faction or property; also used for read-only assignment such as `item:<id>:name = ...`. | Fix the spelling, enable the ruleset that provides the stat, or declare the identifier in `story.talewright.yaml`. Use the documented [pronoun properties](talemark-syntax.md#3-substitutions), including the explicit possessive leaves `:determiner` and `:independent`. Item definition names and inventory counts are read-only; held `character:inventory:<item>:name` can be changed in Talemark 2. |
+| TW2001 | Unknown name or property; also used for read-only assignment such as `item:<id>:name = ...`. | Fix the spelling, enable the ruleset that provides the stat, or declare the identifier in `story.talewright.yaml`. To use the current inventory group in a partial or fragment, [assign it to an item variable](talemark-syntax.md#loops) before the insertion. Use the documented [pronoun properties](talemark-syntax.md#3-substitutions), including the explicit possessive leaves `:determiner` and `:independent`. Item definition names and inventory counts are read-only; held `character:inventory:<item>:name` can be changed in Talemark 2. |
 | TW2002 | Unknown scene. | Fix the spelling, or add the scene. |
 | TW2003 | Wrong kind of value, e.g. assigning text or an item to a number, comparing incompatible values, using a non-item variable as an item operand, or using `+=`/`-=` on a text name. | Keep each variable's declared type. Text uses `=` and text-to-text `==` / `!=`; numbers retain arithmetic. Declare text with a quoted initial value under `vars:`. In Talemark 2, initialize an item variable under `vars:` with unquoted `item:<id>`, or omit the declaration and make its first assignment `item:<id>`. Use `player:inventory:var:<id>:count` for its count, and a bare item ID on the right of an item-variable comparison. |
 | TW2004 | A flag or variable is checked but never set. | Fix the spelling, set it somewhere, or declare it under `flags:` / `vars:`. |

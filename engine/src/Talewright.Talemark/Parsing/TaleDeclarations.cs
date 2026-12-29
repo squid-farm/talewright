@@ -25,7 +25,12 @@ internal static class TaleDeclarations
     /// <param name="effects">Receives effect text at its first character, or <see langword="null"/> to skip effects.</param>
     /// <param name="cancellationToken">Stops collection.</param>
     public static void Collect(string file, TaleFileSyntax syntax, Action<TaleDeclaration> declaration,
-        Action<string, SourceLocation>? effects, CancellationToken cancellationToken = default)
+        Action<string, SourceLocation>? effects, CancellationToken cancellationToken = default) =>
+        CollectScoped(file, syntax, declaration,
+            effects is null ? null : (text, location, _) => effects(text, location), cancellationToken);
+
+    internal static void CollectScoped(string file, TaleFileSyntax syntax, Action<TaleDeclaration> declaration,
+        Action<string, SourceLocation, IReadOnlyList<string>>? effects, CancellationToken cancellationToken)
     {
         var lines = 0;
         foreach (var sceneSyntax in syntax.Scenes)
@@ -35,6 +40,8 @@ internal static class TaleDeclarations
             if (effects is null || sceneSyntax.DeclarationKind == TaleDeclarationKind.Fragment)
                 continue;
 
+            Stack<IReadOnlyList<string>>? outerScopes = null;
+            IReadOnlyList<string> loopNames = [];
             foreach (var line in sceneSyntax.Lines)
             {
                 if ((lines++ & 63) == 0)
@@ -44,10 +51,25 @@ internal static class TaleDeclarations
                     line.Kind is TaleLineKind.SuccessOutcome or TaleLineKind.FailureOutcome && !line.IsAttached)
                     continue;
 
+                if (!line.IsInvalid && line.Kind == TaleLineKind.BlockFor)
+                {
+                    (outerScopes ??= new()).Push(loopNames);
+                    var tokens = Lexer.Tokenize(syntax.Value(sceneSyntax, line).ToString());
+                    if (LoopName(tokens[0]) is { } name)
+                        loopNames = [.. loopNames, name];
+                    continue;
+                }
+
+                if (!line.IsInvalid && line.Kind == TaleLineKind.BlockEndFor)
+                {
+                    loopNames = outerScopes!.Pop();
+                    continue;
+                }
+
                 if (line.Kind == TaleLineKind.Effects)
                 {
                     effects(syntax.Value(sceneSyntax, line).ToString(),
-                        At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart));
+                        At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart), loopNames);
                     continue;
                 }
 
@@ -56,7 +78,7 @@ internal static class TaleDeclarations
                     line.MetadataKey == SceneMetadataKey.HubEffect)
                 {
                     effects(syntax.Value(sceneSyntax, line).ToString(),
-                        At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart));
+                        At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart), []);
                     continue;
                 }
 
@@ -68,11 +90,14 @@ internal static class TaleDeclarations
                 {
                     if (clause.Kind == TaleClauseKind.Effects)
                         effects(syntax.Value(sceneSyntax, line, clause).ToString(),
-                            At(file, sceneSyntax, line, clause.ValueStart));
+                            At(file, sceneSyntax, line, clause.ValueStart), loopNames);
                 }
             }
         }
     }
+
+    internal static string? LoopName(Token first) =>
+        first.Kind == TokenKind.Identifier && IdentifierRules.IsValid(first.Text) ? first.Text.ToString() : null;
 
     private static SourceLocation At(string file, TaleSceneSyntax scene, TaleLineSyntax line, int column) =>
         new(file, scene.FileLine(line.Line) + 1, column + 1);
