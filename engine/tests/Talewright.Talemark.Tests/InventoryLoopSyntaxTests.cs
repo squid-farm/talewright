@@ -184,6 +184,50 @@ public sealed class InventoryLoopSyntaxTests
     }
 
     [Theory]
+    [InlineData("fragment", "fragment:name")]
+    [InlineData("partial", "partial:name")]
+    [InlineData("else", "else:name")]
+    [InlineData("gear", "gear")]
+    public void Loop_item_name_formatting_round_trips_in_quoted_text_and_prose(string name, string spelling)
+    {
+        var (label, chosen, prose) = CompileBody($"\"Packed {{{name}:name}}.\"", name, $"{name}:name");
+        var formattedLabel = ExpressionFormatter.Format(label);
+        var formattedChosen = ExpressionFormatter.Format(chosen);
+        var formattedProse = ExpressionFormatter.Format(prose);
+
+        var (reparsedLabel, reparsedChosen, reparsedProse) = CompileBody(formattedLabel, formattedChosen, formattedProse);
+        Assert.Equal($"\"Packed {{{spelling}}}.\"", formattedLabel);
+        Assert.Equal(spelling, formattedProse);
+        Assert.Equal(name, formattedChosen);
+        Assert.Equal(chosen, reparsedChosen);
+        Assert.Equal(prose, reparsedProse);
+        var quotedSubstitution = Assert.Single(reparsedLabel.Template.Parts.OfType<PlainTextSubstitutionPart>());
+        Assert.Equal(prose, quotedSubstitution.Value);
+
+        (InterpolatedTextExpr Label, LoopItemRef Chosen, Expr Prose) CompileBody(
+            string label, string operand, string substitution)
+        {
+            var result = Compile($$"""
+                === camp
+                {for {{name}} in player:inventory}
+                ~ var:label = {{label}}; var:chosen = {{operand}}
+                { {{substitution}} }
+                {/for}
+                -> END
+                """);
+            Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+            var loop = Assert.IsType<LoopStep>(result.Story!.GetScene(result.Story.Start).Steps[0]);
+            var effects = Assert.IsType<EffectStep>(loop.Body[0]).Effects;
+            var proseStep = Assert.IsType<ProseStep>(loop.Body[1]);
+            var paragraph = Assert.IsType<ParagraphTemplate>(proseStep.Block);
+            return (
+                Assert.IsType<InterpolatedTextExpr>(Assert.IsType<SetTextVariable>(effects[0]).Value),
+                Assert.IsType<LoopItemRef>(Assert.IsType<SetTextVariable>(effects[1]).Value),
+                Assert.IsType<SubstitutionTemplate>(Assert.Single(paragraph.Inlines)).Value);
+        }
+    }
+
+    [Theory]
     [InlineData("gear")]
     [InlineData("take")]
     public void Loop_item_effects_bind_through_group_operands_and_discover_item_variables(string loopName)

@@ -672,6 +672,10 @@ This sets a story variable; it is not local to the loop.
 | Read the group's quantity | `{player:inventory:gear:count}` |
 | Remember the group for later | `~ var:chosen = gear` |
 
+If your loop name is `fragment`, `partial`, or `else`, use `:name` to display it in prose or
+quoted text (for example, `{fragment:name}`). Use the bare name to store the group:
+`~ var:chosen = fragment`.
+
 Changing a property may split off a copy. The loop name still refers to the group with the
 original name and properties. For example, if `~ gear:wet = false` changes the last matching copy,
 later reads through `gear` in that pass find nothing. The same applies if you take the last copy.

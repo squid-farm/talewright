@@ -107,6 +107,8 @@ public static class ExpressionFormatter
         ItemNameRef item => item.Item switch
         {
             FixedItemOperand fixedItem => Reference(Item, Name(fixedItem.Item.Value)),
+            ResolvedItemOperand { Expression: LoopItemRef { Name: SceneVocabulary.Fragment or
+                SceneVocabulary.Partial or SceneVocabulary.Else } loop } => Reference(loop.Name, ExpressionVocabulary.Name),
             ResolvedItemOperand resolved => Write(resolved.Expression),
             _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
         },
