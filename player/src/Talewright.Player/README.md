@@ -67,7 +67,7 @@ alongside its JavaScript number projection. Item properties carry a `type` and t
 Getters expose current snapshots only; the API provides no state mutation, story execution,
 save, filesystem, or network methods.
 
-Frame blocks and inlines use discriminated `kind` values matching the current renderer:
+Frame blocks and inlines use discriminated `kind` values matching the engine's `RenderedDocument`:
 paragraphs, blank lines, speech, and notes contain text, line breaks, blank-line inlines, or media.
 Text style flags are explicit booleans, and media preserves its id, alt text, accessibility, and
 style.
@@ -80,10 +80,11 @@ A listener exception is logged and does not prevent other listeners or player tr
 Replacing or unmounting a story tears down its API; a replacement story receives its own
 current snapshot.
 
-`renderDocument(containerEl, blocks)` safely renders frame blocks using DOM nodes and the
-player's `.tw-*` classes. Story text, notes, speaker names, and alternative text are treated
-as text, never parsed as HTML. Rendered media retains its media id in
-`data-tw-media-id`; the API does not expose a story image URL or a media-loading capability.
+The API is player-independent: frames are structured data, not markup, and the API defines
+no DOM structure or `.tw-*` classes, so consumers choose how to display them. Media is
+described by id, alt text, accessibility and style; the API does not expose a story image URL
+or a media-loading capability. Helpers tied to this player's markup are tracked separately in
+[#988](https://github.com/squid-farm/talewright/issues/988).
 
 ## Player preferences
 

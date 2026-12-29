@@ -10,7 +10,7 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
 {
     [Fact]
     [Trait("Host", "Browser")]
-    public async Task Browser_api_tracks_transitions_renders_safely_and_resets_on_story_replacement()
+    public async Task Browser_api_tracks_transitions_and_resets_on_story_replacement()
     {
         ExpectConsoleErrorOnce("A window.Talewright subscriber failed.");
         await Page.EvaluateAsync("""
@@ -97,7 +97,7 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
                     api.getInventory("player") instanceof Array
                         && api.getInventory("guide") instanceof Array,
                     !("DotNet" in api),
-                    !["setFlag", "setVar", "giveItem", "takeItem", "divertTo", "evalTalemark"]
+                    !["setFlag", "setVar", "giveItem", "takeItem", "divertTo", "evalTalemark", "renderDocument"]
                         .some(name => name in api),
                     Object.keys(api).every(name =>
                         !["invoke", "renderFragment", "getPluginData"].includes(name)),
@@ -108,7 +108,7 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         {
             "API frozen", "null prototype", "API version", "capability flags", "frozen capabilities",
             "frozen snapshots", "mutation isolation", "unknown character", "inventories", "no DotNet",
-            "no mutation methods", "no future capability methods",
+            "no mutation or player-specific methods", "no future capability methods",
         };
         for (var index = 0; index < contractChecks.Length; index++)
         {
@@ -126,47 +126,6 @@ public sealed class PlayerApiBrowserTests(WebHostFixture host, ITestOutputHelper
         Assert.Equal(["Walk onward", "Finish early"],
             initialFrame.GetProperty("choices").EnumerateArray().Select(choice => choice.GetString()!).ToArray());
         Assert.Contains("First passage", initialFrame.GetProperty("visible").GetString());
-
-        var rendererIsSafe = await Page.EvaluateAsync<bool>("""
-            () => {
-                const api = window.Talewright;
-                const target = document.createElement("div");
-                const payload = '<img src=x onerror="window.__twXss=1">';
-                window.__twXss = 0;
-                api.renderDocument(target, [
-                    { kind: "paragraph", inlines: [
-                        { kind: "text", text: payload, style: { strong: true, emphasis: true, code: true } },
-                        { kind: "lineBreak" },
-                        { kind: "blankLine" },
-                        { kind: "media", mediaId: "cover", altText: payload, accessibility: "descriptive",
-                          style: { strong: false, emphasis: true, code: false } },
-                        { kind: "media", mediaId: "ornament", altText: "ignored", accessibility: "decorative",
-                          style: { strong: false, emphasis: false, code: false } },
-                    ] },
-                    { kind: "blankLine" },
-                    { kind: "speech", speakerName: payload, paragraphs: [[
-                        { kind: "text", text: "spoken", style: { strong: false, emphasis: false, code: false } }
-                    ], [{ kind: "blankLine" }]] },
-                    { kind: "note", noteKind: "info", text: payload },
-                ]);
-                const images = [...target.querySelectorAll("img")];
-                return target.querySelector("script, svg, [onerror]") === null
-                    && target.querySelector(".tw-paragraph > strong > em > code")?.textContent === payload
-                    && target.querySelector(".tw-paragraph > .tw-blank-line") !== null
-                    && target.querySelector(".tw-speech .tw-speaker")?.textContent === payload
-                    && target.querySelector(".tw-speech .tw-line")?.textContent === "spoken"
-                    && target.querySelector(".tw-speech .tw-blank-line") !== null
-                    && target.querySelector(".tw-note.tw-note-info[role=status]")?.textContent === payload
-                    && images.length === 2
-                    && images[0].alt === payload
-                    && images[0].dataset.twMediaId === "cover"
-                    && images[0].closest(".tw-media")?.classList.contains("tw-media-emphasis")
-                    && images[1].alt === ""
-                    && images[1].closest(".tw-media")?.getAttribute("aria-hidden") === "true"
-                    && window.__twXss === 0;
-            }
-            """);
-        Assert.True(rendererIsSafe);
 
         await Driver.ClickAsync("Saves");
         await Driver.ClickAsync("Save game");
