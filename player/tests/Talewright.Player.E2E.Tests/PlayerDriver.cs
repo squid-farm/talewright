@@ -91,8 +91,10 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
             // A completed mouse click does not mean Blazor has rendered the next passage.
             await page.WaitForFunctionAsync("""
                 previous => {
-                    const current = document.querySelector('[aria-label="Current passage"]');
-                    return current !== null &&
+                    const transcript = Array.from(document.querySelectorAll('[aria-label="Story transcript"]'))
+                        .find(element => element.checkVisibility({ visibilityProperty: true }));
+                    const current = transcript?.querySelector('[aria-label="Current passage"]');
+                    return current !== null && current !== undefined &&
                         (current !== previous.element || (previous.index !== null &&
                             current.getAttribute('data-tw-passage-index') !== previous.index));
                 }
@@ -108,13 +110,17 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
     // pointer. Pending lazy media is scrolled into view because it only loads near the viewport.
     private const string ChoiceReadiness = """
         ({ label, media: waitForMedia, diagnose }) => {
-            const normalize = text => text.replace(/\s+/g, ' ').trim();
-            const passage = document.querySelector('[aria-label="Current passage"]');
-            if (passage === null) return diagnose ? 'there is no current passage' : false;
-            const choice = Array.from(document.querySelectorAll('[aria-label="Story choices"] button'))
+            const visible = element => element !== null && element.checkVisibility({ visibilityProperty: true });
+            const transcript = Array.from(document.querySelectorAll('[aria-label="Story transcript"]'))
+                .find(visible);
+            if (transcript === undefined) return diagnose ? 'there is no visible story transcript' : false;
+            const passage = transcript.querySelector('[aria-label="Current passage"]');
+            if (!visible(passage)) return diagnose ? 'there is no visible current passage' : false;
+            const choice = Array.from(transcript.querySelectorAll('[aria-label="Story choices"] button'))
                 .find(button => {
-                    const text = normalize(button.textContent);
-                    return /^\d+\.\s*/.test(text) && text.replace(/^\d+\.\s*/, '') === label;
+                    const text = button.textContent.trim();
+                    return visible(button) && /^\d+\.\s*/.test(text) &&
+                        text.replace(/^\d+\.\s*/, '') === label;
                 });
             if (choice === undefined) return diagnose ? `there is no "${label}" choice` : false;
             const settled = media => {
@@ -124,7 +130,6 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                     (image.hidden && failure !== null && failure.checkVisibility()) ||
                     (image.currentSrc !== '' && image.complete && image.naturalWidth > 0));
             };
-            const transcript = choice.closest('[aria-label="Story transcript"]');
             for (const media of waitForMedia ? transcript?.querySelectorAll('.tw-media') ?? [] : []) {
                 if (!media.checkVisibility() || settled(media) ||
                     !(media.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
@@ -140,7 +145,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
     // The player marks in-flight work with aria-busy; hidden regions such as closed dialogs do not count.
     private const string BusyRegions = """
         () => Array.from(document.querySelectorAll('[aria-busy="true"]'))
-            .filter(element => element.checkVisibility())
+            .filter(element => element.checkVisibility({ visibilityProperty: true }))
             .map(element => element.getAttribute('aria-label') || element.getAttribute('class') || element.localName)
         """;
 
