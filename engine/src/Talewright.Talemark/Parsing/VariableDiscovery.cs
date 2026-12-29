@@ -11,6 +11,7 @@ namespace Talewright.Talemark.Parsing;
 internal sealed record VariableDeclaration(VarId Id, string Expression, bool Numeric, SourceLocation Location)
 {
     public IReadOnlyList<string> LoopNames { get; init; } = [];
+    public SceneId? Partial { get; init; }
 }
 
 internal static class VariableDiscovery
@@ -18,7 +19,8 @@ internal static class VariableDiscovery
     internal static HashSet<VarId> Resolve(WorldDefinition manifest, HashSet<FlagId> flags,
         HashSet<SceneId> scenes, IReadOnlyList<VariableDeclaration> declarations,
         Dictionary<VarId, ExactNumber> numbers, Dictionary<VarId, string> text,
-        CompilerOptions options, DiagnosticBag diagnostics, HashSet<VarId> itemVariables)
+        CompilerOptions options, DiagnosticBag diagnostics, HashSet<VarId> itemVariables,
+        IReadOnlyDictionary<SceneId, IReadOnlyList<string>>? partialLoopNames = null)
     {
         var first = declarations.DistinctBy(declaration => declaration.Id)
             .Where(declaration => !numbers.ContainsKey(declaration.Id) && !text.ContainsKey(declaration.Id)).ToArray();
@@ -48,6 +50,9 @@ internal static class VariableDiscovery
             foreach (var declaration in first.Where(declaration => unresolved.Contains(declaration.Id)))
             {
                 symbols.LoopNames = declaration.LoopNames;
+                if (declaration.Partial is { } partial &&
+                    partialLoopNames?.GetValueOrDefault(partial) is { Count: > 0 } enclosingNames)
+                    symbols.LoopNames = [.. enclosingNames, .. declaration.LoopNames];
                 // Arithmetic and compound assignment constrain a variable to numbers, including self-increments.
                 var expression = declaration.Numeric ? null :
                     ExpressionBinder.Bind(syntax[declaration.Id], symbols, new DiagnosticBag(),

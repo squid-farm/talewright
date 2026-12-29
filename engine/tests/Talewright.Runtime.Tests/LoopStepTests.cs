@@ -170,6 +170,30 @@ public sealed class LoopStepTests
     }
 
     [Fact]
+    public void Inserted_partial_reads_and_changes_each_loop_group()
+    {
+        var story = Compile("""
+            === start
+            ~ give player rope; give player apple
+            {for gear in player:inventory}
+            {partial pack}
+            {/for}
+            * [Finish] -> END
+
+            === pack
+            @partial
+            Packed {gear#a}.
+            ~ take player gear
+            """);
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(["Packed a rope.", "Packed an apple."],
+            history.Current.Document.Blocks.OfType<RenderedParagraph>().Select(block => block.ToPlainText()));
+        Assert.Empty(history.State.GetItemGroups(EntityId.Player, new ItemId("rope")));
+        Assert.Empty(history.State.GetItemGroups(EntityId.Player, new ItemId("apple")));
+    }
+
+    [Fact]
     public void Loop_keeps_group_references_by_value_through_effects_redisplay_and_save()
     {
         const string manifest = """

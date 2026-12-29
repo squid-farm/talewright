@@ -87,6 +87,75 @@ public sealed class PartialInsertionTests
         Assert.Equal(new SceneId("start"), visits.Scene);
     }
 
+    [Fact]
+    public void Partial_uses_capture_enclosing_loop_names_for_prose_effects_and_variable_discovery()
+    {
+        const string partial = """
+            === show-gear
+            @partial
+            Held: {gear}
+            ~ var:chosen = gear
+            ~ take player gear
+            """;
+        var source = Source(new Dictionary<string, string>
+        {
+            ["main.tale"] = """
+                === start
+                {for gear in player:inventory}
+                {partial show-gear}
+                {/for}
+                {for gear in player:inventory}
+                {if true}
+                {partial show-gear}
+                {/if}
+                {/for}
+                Stored: {var:chosen:name}
+                -> END
+                """,
+            ["parts.tale"] = partial,
+        });
+        var analysis = StoryAnalyzer.Analyze(source);
+        Assert.Empty(analysis.Diagnostics);
+        Assert.Contains("chosen", analysis.ItemVariables);
+        var takes = SceneSteps.Walk(analysis.Story!.GetScene(new("start")).Steps)
+            .OfType<EffectStep>().SelectMany(step => step.Effects).OfType<TakeItem>().ToArray();
+        Assert.Equal(2, takes.Length);
+        Assert.All(takes, take => Assert.Equal(new ResolvedItemOperand(new LoopItemRef("gear")), take.Item));
+
+        var currentFile = StoryAnalyzer.AnalyzeCurrentFile(source, "parts.tale", TaleSyntaxParser.Parse(partial),
+            analysis, CompilerOptions.Default, CancellationToken.None);
+        Assert.Empty(currentFile.Diagnostics);
+        Assert.Contains("chosen", currentFile.ItemVariables);
+
+        const string editedScene = "=== start\n{partial show-gear}\n-> END";
+        var files = source.Files.ToDictionary();
+        files["main.tale"] = editedScene;
+        var movedUse = StoryAnalyzer.AnalyzeCurrentFile(new StorySource(files), "main.tale",
+            TaleSyntaxParser.Parse(editedScene), analysis, CompilerOptions.Default, CancellationToken.None);
+        Assert.DoesNotContain("chosen", movedUse.ItemVariables);
+    }
+
+    [Fact]
+    public void A_partial_cannot_use_a_loop_name_missing_at_one_insertion()
+    {
+        var result = Compile(new Dictionary<string, string>
+        {
+            ["main.tale"] = """
+                === start
+                {for gear in player:inventory}
+                {partial show-gear}
+                {/for}
+                {partial show-gear}
+                -> END
+                """,
+            ["parts.tale"] = "=== show-gear\n@partial\n{gear}",
+        });
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, error.Code);
+        Assert.Equal(new SourceLocation("parts.tale", 3, 2), error.Location);
+    }
+
     [Theory]
     [InlineData("Before {partial shore} after.", 8, 22)]
     [InlineData("* [{partial shore}] -> END", 4, 18)]

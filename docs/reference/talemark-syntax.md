@@ -510,6 +510,10 @@ may insert fragments, but neither fragments nor partials can use partials. A use
 speech or choice label is an error. Inserted lines get the same ordering and unreachable-line checks
 as the rest of the scene. A partial with no valid use anywhere in the story receives an unused warning.
 
+Inside `{for gear in player:inventory}`, a line such as `{partial show-gear}` lets that partial
+read `{gear}` or use `gear` in an effect. Every insertion of a partial that uses `gear` from its
+surroundings must be inside a loop where `gear` is in scope.
+
 Partial effects settle triggers like any other effect line. If a trigger diverts, the containing scene
 stops there: the rest of the partial and the lines after the use do not run.
 
