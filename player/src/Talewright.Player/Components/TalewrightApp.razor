@@ -92,8 +92,12 @@
 
     private IReadOnlyList<StoryEntry>? _entries;
     private StoryDefinition? _story;
+    private CompilationResult? _acceptedCompilation;
+    private StoryImages? _acceptedStyleImages;
     private LoadedStory? _loaded;
     private StoryImageWarmer? _imageWarmer;
+    private StoryStylesheetOwner? _stylesheetOwner;
+    private readonly List<LoadedStory> _storiesAwaitingStylesheetCleanup = [];
     private long _openGeneration;
     private bool _disposed;
     private bool _startupComplete;
@@ -123,6 +127,7 @@
     protected override async Task OnInitializedAsync()
     {
         _imageWarmer = new StoryImageWarmer(JS);
+        _stylesheetOwner = new StoryStylesheetOwner(JS);
         if (!LibraryEnabled && AutoStartStoryId is null)
         {
             throw new InvalidOperationException("A story must be selected when the library is disabled.");
@@ -138,6 +143,26 @@
             Report.Record(PlayerDiagnosticOperation.StoryOpen, PlayerDiagnosticCause.NotFound, includeContext: false);
             _startupComplete = true;
         }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (_showLibrary)
+        {
+            await _stylesheetOwner!.ClearAsync(Report);
+        }
+        else if (_acceptedCompilation is not null)
+        {
+            await _stylesheetOwner!.ApplyAsync(_acceptedCompilation, _acceptedStyleImages, Report);
+        }
+
+        foreach (var story in _storiesAwaitingStylesheetCleanup)
+        {
+            _retiredStories.RemoveAll(task => task.IsCompleted);
+            _retiredStories.Add(DisposeRetiredStoryAsync(story));
+        }
+        _storiesAwaitingStylesheetCleanup.Clear();
     }
 
     private Task RetryStoryAsync() => OpenStartupStoryAsync(_entries!.First(entry => entry.Id == AutoStartStoryId));
@@ -236,6 +261,8 @@
             _imageWarmer?.Clear();
             _loaded = loaded;
             _story = result.Story;
+            _acceptedCompilation = result;
+            _acceptedStyleImages = loaded.Images;
             _creationSeed = DeterministicDice.ResolveSeed(null, _story!.Seed);
             _character = null;
             _resumeAccepted = false;
@@ -250,8 +277,7 @@
             _diagnostics = [];
             if (previous is not null)
             {
-                _retiredStories.RemoveAll(task => task.IsCompleted);
-                _retiredStories.Add(DisposeRetiredStoryAsync(previous));
+                _storiesAwaitingStylesheetCleanup.Add(previous);
             }
             await OnTitleChanged.InvokeAsync(_story!.Title);
             await CheckAutosaveAsync(_story, generation);
@@ -378,8 +404,16 @@
         _disposed = true;
         ++_openGeneration;
         _imageWarmer?.Clear();
-        if (_loaded is not null) await _loaded.DisposeAsync();
-        if (_imageWarmer is not null) await _imageWarmer.DisposeAsync();
-        await Task.WhenAll(_retiredStories);
+        try
+        {
+            if (_stylesheetOwner is not null) await _stylesheetOwner.DisposeAsync();
+        }
+        finally
+        {
+            if (_loaded is not null) await _loaded.DisposeAsync();
+            foreach (var story in _storiesAwaitingStylesheetCleanup) await story.DisposeAsync();
+            if (_imageWarmer is not null) await _imageWarmer.DisposeAsync();
+            await Task.WhenAll(_retiredStories);
+        }
     }
 }

@@ -55,7 +55,7 @@ The [deployment-path test](../../tests/README.md#ci-and-deployment-checks) cover
 | `App.razor` | `<TalewrightApp />`. Deliberately no `Router`. |
 | `wwwroot/index.html` | Shell page with loading indicator and Blazor's error banner; links the Player stylesheet. |
 | `wwwroot/css/app.css` | Only the loading indicator and error banner; everything else is in the Player RCL. |
-| `Talewright.Host.Web.csproj` | Blazor WASM SDK; embeds `samples/**` like the desktop host. |
+| `Talewright.Host.Web.csproj` | Blazor WASM SDK; embeds sample Talemark files, CSS, and image assets as story resources. |
 
 Players can open their own stories with the "Open a story file" button (a `.zip` of a story folder).
 Saves use IndexedDB scoped to the current origin. Storage/quota/read/write failures are displayed

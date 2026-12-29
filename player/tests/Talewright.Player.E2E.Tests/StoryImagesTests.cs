@@ -140,6 +140,34 @@ public sealed class StoryImagesTests
     }
 
     [Fact]
+    public async Task Embedded_stylesheets_use_the_lazy_asset_source_without_image_opt_in()
+    {
+        var library = new EmbeddedStoryLibrary(typeof(StoryImagesTests).Assembly);
+        using var loaded = await library.OpenAsync("EmbeddedTheme");
+        var compilation = StoryCompiler.Compile(loaded.Source);
+        Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
+        Assert.NotNull(loaded.Images);
+        await using var stream = await loaded.Images.OpenAsync("theme.css");
+        using var reader = new StreamReader(stream);
+        Assert.Equal(":root { --embedded-theme-test: loaded; }\n", await reader.ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task Folder_stylesheets_share_the_story_asset_source()
+    {
+        using var files = new ImageStoryFiles();
+        const string css = ":root { --folder-theme-test: loaded; }";
+        var stylesheet = Path.Combine(files.Root, "theme.css");
+        await File.WriteAllTextAsync(stylesheet, css);
+
+        using var loaded = await new FileSystemStoryLibrary([files.Root]).OpenAsync(files.Root);
+        Assert.Contains("theme.css", loaded.Source.StylesheetPaths);
+        await using var stream = await loaded.Images!.OpenAsync("theme.css");
+        using var reader = new StreamReader(stream);
+        Assert.Equal(css, await reader.ReadToEndAsync());
+    }
+
+    [Fact]
     public async Task Text_only_folder_and_archive_remain_compilable()
     {
         using var files = new ImageStoryFiles();

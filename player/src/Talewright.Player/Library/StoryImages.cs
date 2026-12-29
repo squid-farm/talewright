@@ -4,14 +4,14 @@ using Talewright.Talemark.Compilation;
 
 namespace Talewright.Player.Library;
 
-/// <summary>A source and optional image access; the UI owner disposes it on replacement or shutdown.</summary>
+/// <summary>A source and optional asset access; the UI owner disposes it on replacement or shutdown.</summary>
 public sealed record LoadedStory(StorySource Source, StoryImages? Images = null) : IDisposable, IAsyncDisposable
 {
     public void Dispose() => Images?.Dispose();
     public ValueTask DisposeAsync() => Images?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
-/// <summary>Lazy access to one accepted source's local images. Identity also defines a UI source generation.</summary>
+/// <summary>Lazy access to one accepted source's local images and stylesheets.</summary>
 public sealed class StoryImages : IDisposable, IAsyncDisposable
 {
     internal const int SmallImageMaxWidth = 48;
@@ -23,6 +23,8 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
     private readonly HashSet<Entry> _detached = [];
     private readonly List<Task> _retired = [];
     private readonly IStoryImageSource _source;
+    private readonly HashSet<string> _imagePaths;
+    private readonly HashSet<string> _paths;
     private Task<IJSObjectReference>? _module;
     private Task? _cleanup;
     private sealed class Entry
@@ -46,7 +48,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_paths.Contains(path)) throw new InvalidDataException($"Image '{path}' is not in this story's safe image catalogue.");
+            if (!_paths.Contains(path)) throw new InvalidDataException($"Asset '{path}' is not in this story's safe asset catalogue.");
             if (_module is { IsCompleted: true, IsCompletedSuccessfully: false })
                 _module = null;
             _module ??= js.InvokeAsync<IJSObjectReference>("import",
@@ -102,7 +104,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_paths.Contains(path))
+            if (!_imagePaths.Contains(path))
                 throw new InvalidDataException($"Image '{path}' is not in this story's safe image catalogue.");
             return _dimensions.TryGetValue(path, out var dimensions) ? dimensions : null;
         }
@@ -113,7 +115,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         if (width <= 0 || height <= 0) return;
         lock (_sync)
         {
-            if (!_disposed && _paths.Contains(path))
+            if (!_disposed && _imagePaths.Contains(path))
                 _dimensions[path] = (width, height);
         }
     }
@@ -125,10 +127,11 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         using var reference = new DotNetStreamReference(stream, leaveOpen: true);
         var mime = Path.GetExtension(path).ToLowerInvariant() switch
         {
+            ".css" => "text/css",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
-            _ => throw new InvalidDataException("Unsupported resolved image format."),
+            _ => throw new InvalidDataException("Unsupported resolved asset format."),
         };
         // Do not abandon this invocation: a URL created after retirement still needs revocation.
         return await module.InvokeAsync<string>("createUrl", reference, mime);
@@ -170,7 +173,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
             catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException
                 or InvalidDataException or ObjectDisposedException or JSException)
             {
-                Console.Error.WriteLine($"Retired image transfer: {ex.Message}");
+                Console.Error.WriteLine($"Retired asset transfer: {ex.Message}");
                 return;
             }
             await (await _module!).InvokeVoidAsync("revokeUrl", url);
@@ -181,14 +184,14 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
             entry.Cancellation.Dispose();
         }
     }
-    private readonly HashSet<string> _paths;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
     private StoryImages(StorySource source, IStoryImageSource imageSource)
     {
-        _paths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
+        _imagePaths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
             .ToHashSet(StringComparer.Ordinal);
+        _paths = _imagePaths.Concat(source.StylesheetPaths).ToHashSet(StringComparer.Ordinal);
         _source = imageSource;
         Lifetime = _lifetime.Token;
     }
@@ -202,7 +205,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_paths.Contains(path))
-                throw new InvalidDataException($"Image '{path}' is not in this story's safe image catalogue.");
+                throw new InvalidDataException($"Asset '{path}' is not in this story's safe asset catalogue.");
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Lifetime);
         }
         try
@@ -263,7 +266,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         return new(source, new DirectoryImageSource(directory));
     }
 
-    /// <summary>Creates lazy image access over a story-owned backing store; this instance takes ownership.</summary>
+    /// <summary>Creates lazy asset access over a story-owned backing store; this instance takes ownership.</summary>
     public static StoryImages FromSource(StorySource source, IStoryImageSource imageSource) =>
         new(source, imageSource);
 

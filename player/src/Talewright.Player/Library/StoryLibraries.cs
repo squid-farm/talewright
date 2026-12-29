@@ -24,7 +24,7 @@ public interface IStoryLibrary
     /// <summary>Loads the raw files of a story listed by <see cref="ListAsync"/>.</summary>
     Task<StorySource> LoadAsync(string id);
 
-    /// <summary>Opens a source with optional image access owned by the loaded UI, not the compiler.</summary>
+    /// <summary>Opens a source with optional asset access owned by the loaded UI, not the compiler.</summary>
     async Task<LoadedStory> OpenAsync(string id) => new(await LoadAsync(id));
 }
 
@@ -48,16 +48,27 @@ public sealed class EmbeddedStoryLibrary(Assembly assembly, string prefix = "sto
     /// <inheritdoc/>
     public Task<StorySource> LoadAsync(string id) =>
         Task.FromResult(Stories.TryGetValue(id, out var files)
-            ? new StorySource(files, assembly.GetManifestResourceNames()
-                .Select(name => name.Replace('\\', '/'))
-                .Where(name => name.StartsWith($"{prefix}{id}/images/", StringComparison.Ordinal))
-                .Select(name => name[(prefix.Length + id.Length + 1)..]))
+            ? CreateSource(id, files)
             : throw new KeyNotFoundException($"No built-in story '{id}'."));
 
     public async Task<LoadedStory> OpenAsync(string id)
     {
         var source = await LoadAsync(id);
-        return new(source, enableImages ? StoryImages.FromResources(source, assembly, $"{prefix}{id}/") : null);
+        return new(source, enableImages || source.StylesheetPaths.Count > 0
+            ? StoryImages.FromResources(source, assembly, $"{prefix}{id}/")
+            : null);
+    }
+
+    private StorySource CreateSource(string id, Dictionary<string, string> files)
+    {
+        var resources = assembly.GetManifestResourceNames()
+            .Select(name => name.Replace('\\', '/'))
+            .Where(name => name.StartsWith($"{prefix}{id}/", StringComparison.Ordinal))
+            .Select(name => name[(prefix.Length + id.Length + 1)..])
+            .ToArray();
+        return new StorySource(files,
+            resources.Where(path => path.StartsWith("images/", StringComparison.Ordinal)),
+            resources.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)));
     }
 
     private Dictionary<string, Dictionary<string, string>> Scan()
