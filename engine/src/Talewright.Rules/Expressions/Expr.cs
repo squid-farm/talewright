@@ -158,6 +158,12 @@ public sealed record TextVarRef(VarId Variable) : Expr
     public override ExprType Type => ExprType.Text;
 }
 
+/// <summary>The current pass's item in the enclosing <c>{for}</c> loop, as <c>ItemReference</c> text.</summary>
+public sealed record LoopItemRef(string Name) : Expr
+{
+    public override ExprType Type => ExprType.Text;
+}
+
 public enum NamePart
 {
     First,

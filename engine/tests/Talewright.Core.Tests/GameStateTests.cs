@@ -140,6 +140,23 @@ public class GameStateTests
     }
 
     [Fact]
+    public void Taking_from_a_divisible_group_uses_the_exact_quantity()
+    {
+        var log = new EventLog(CreateGroupedWorld(divisible: true), 1);
+        var sword = new ItemId("sword");
+        var half = ExactNumber.FromFraction(1, 2);
+        log.AppendRange(StateChanges.GiveItem(log.State, EntityId.Player, sword, ExactNumber.One));
+        var group = Assert.Single(log.State.GetItemGroups(EntityId.Player, sword));
+        var reference = ItemReference.ForGroup(EntityId.Player, sword, group);
+
+        log.AppendRange(StateChanges.TakeItemGroup(log.State, EntityId.Player, reference, half));
+
+        var removed = Assert.IsType<ExactItemsRemoved>(log.Events[^1]);
+        Assert.Equal("1/2", removed.Quantity);
+        Assert.Equal(half, log.State.GetExactItemCount(EntityId.Player, sword));
+    }
+
+    [Fact]
     public void Divisible_item_properties_and_names_mutate_the_single_fractional_tally()
     {
         var world = CreateGroupedWorld(divisible: true);

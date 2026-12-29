@@ -13,7 +13,7 @@ public sealed class ExpressionVisitorContractTests
 {
     private sealed record Case(Type Type, string Source, string? Preview, string? RoundedPreview, bool? Visibility,
         StoryStateReadKind? ReadKind, string? ReadReference = null, bool ConditionOnly = false,
-        string? SelectedPreview = null);
+        string? SelectedPreview = null, bool LoopOnly = false);
 
     private static readonly Case[] Cases =
     [
@@ -30,6 +30,7 @@ public sealed class ExpressionVisitorContractTests
         new(typeof(FlagRef), "flag:ready", null, null, true, StoryStateReadKind.Flag),
         new(typeof(VarRef), "var:coins", "3", "3", true, StoryStateReadKind.NumberVariable, SelectedPreview: "many"),
         new(typeof(TextVarRef), "var:weather", "sunny", null, true, StoryStateReadKind.TextVariable),
+        new(typeof(LoopItemRef), "gear", null, null, null, null, LoopOnly: true),
         new(typeof(NameRef), "player:first-name", "Mara", null, true, StoryStateReadKind.CharacterName),
         new(typeof(PronounRef), "player:pronoun", "she", null, true, StoryStateReadKind.CharacterPronoun),
         new(typeof(FactionNameRef), "faction:guild", "Guild", null, true, StoryStateReadKind.FactionName),
@@ -102,6 +103,18 @@ public sealed class ExpressionVisitorContractTests
         var condition = $"({item.Source}) == ({item.Source})";
         var manifest = Manifest.Replace("CONDITION", condition, StringComparison.Ordinal);
         var tale = $"=== start\n{{{item.Source}}}\n-> END";
+        if (item.LoopOnly)
+        {
+            var loop = Analyze(Manifest.Replace("CONDITION", "true", StringComparison.Ordinal),
+                $"=== start\n{{for gear in player:inventory}}\n{{{item.Source}}}\n{{/for}}\n-> END", options);
+            var name = Assert.IsType<ItemNameRef>(Assert.Single(loop.Substitutions).Template.Value);
+            var reference = Assert.IsType<ResolvedItemOperand>(name.Item).Expression;
+            Assert.Equal(item.Type, reference.GetType());
+            Assert.Equal(item.Source, ExpressionFormatter.Format(reference));
+            Assert.Null(Assert.Single(StoryPreview.Get(loop, "main.tale")).Value);
+            AssertReads(item, new BinaryExpr(BinaryOp.Equal, reference, new TextLiteral("")));
+            return;
+        }
         if (item.ConditionOnly)
         {
             Assert.Null(item.Visibility);

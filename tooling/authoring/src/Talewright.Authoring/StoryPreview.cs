@@ -175,6 +175,7 @@ public static class StoryPreview
     {
         VarRef variable => HasDeclaredDefault(variable.Variable.Value, analysis),
         TextVarRef variable => HasDeclaredDefault(variable.Variable.Value, analysis),
+        LoopItemRef => false,
         InterpolatedTextExpr interpolated => HasPreviewablePlainText(interpolated.Template, analysis),
         UnaryExpr unary => IsPreviewable(unary.Operand, analysis),
         BinaryExpr binary => IsPreviewable(binary.Left, analysis) && IsPreviewable(binary.Right, analysis),

@@ -62,7 +62,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
     public Task ClickAsync(string name) => page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
     public Task ChooseAsync(string label) => ChooseAsync(label, passageTimeout: null);
 
-    public async Task ChooseAsync(string label, float? passageTimeout)
+    public async Task ChooseAsync(string label, float? passageTimeout = null, float? mediaTimeout = null)
     {
         var previous = await page.GetByRole(AriaRole.Region, new() { Name = "Current passage" }).ElementHandleAsync()
             ?? throw new InvalidOperationException("Cannot choose without a current passage.");
@@ -74,7 +74,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                 {
                     HasTextRegex = new System.Text.RegularExpressions.Regex(@"^\s*\d+\.\s*" + System.Text.RegularExpressions.Regex.Escape(label) + @"\s*$"),
                 });
-            await WaitForChoiceMediaAsync(choice);
+            await WaitForChoiceMediaAsync(choice, mediaTimeout);
             await choice.ClickAsync();
             // A completed mouse click does not mean Blazor has rendered the next passage.
             await page.WaitForFunctionAsync("""
@@ -92,7 +92,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
         }
     }
 
-    private async Task WaitForChoiceMediaAsync(ILocator choice)
+    private async Task WaitForChoiceMediaAsync(ILocator choice, float? mediaTimeout)
     {
         const string settled = """
             media => {
@@ -123,7 +123,7 @@ public sealed class BrowserPlayerDriver(IPage page) : IPlayerDriver
                 if (await element.EvaluateAsync<bool>(settled)) continue;
                 // Trigger viewport-lazy loading before waiting; no-src images report complete.
                 await element.ScrollIntoViewIfNeededAsync();
-                await page.WaitForFunctionAsync(settled, element);
+                await page.WaitForFunctionAsync(settled, element, new() { Timeout = mediaTimeout });
             }
         }
         finally

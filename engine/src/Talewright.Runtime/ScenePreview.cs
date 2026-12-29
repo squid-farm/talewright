@@ -26,10 +26,13 @@ public static class ScenePreview
         var definition = story.GetScene(scene);
         var renderer = new TemplateRenderer(new EnglishGrammar(), story.Predicates, story.Modifiers);
         var context = renderer.WithPlainTextRenderer(new EvaluationContext(state, story.Predicates));
-        var blocks = new List<TemplateBlock>();
+        var blocks = new List<RenderedBlock>();
         var choices = new List<VisibleChoice>();
 
-        void Walk(IEnumerable<SceneStep> steps)
+        void Render(TemplateBlock block, EvaluationContext scope) =>
+            blocks.AddRange(renderer.Render([block], scope).Blocks);
+
+        void Walk(IEnumerable<SceneStep> steps, EvaluationContext scope)
         {
             foreach (var step in steps)
             {
@@ -38,21 +41,24 @@ public static class ScenePreview
                     case ConditionalStep branch:
                         if (SkillCheckPreview.TryDescribe(branch.Condition, out var description))
                         {
-                            blocks.Add(SkillCheckPreview.Marker(description));
+                            Render(SkillCheckPreview.Marker(description), scope);
                         }
                         else
                         {
-                            Walk(ExpressionEvaluator.IsTrue(branch.Condition, context) ? branch.Then : branch.Else);
+                            Walk(ExpressionEvaluator.IsTrue(branch.Condition, scope) ? branch.Then : branch.Else, scope);
                         }
                         break;
                     case LoopStep { Collection: InventoryLoopSource source } loop:
-                        foreach (var _ in state.GetHeldItems(source.Character))
-                            Walk(loop.Body);
+                        foreach (var item in state.GetHeldItems(source.Character))
+                            Walk(loop.Body, scope with
+                            {
+                                LoopItems = LoopItemBindings.ForPass(scope.LoopItems, loop.Name, item),
+                            });
                         break;
                     case LoopStep loop:
                         throw new NotSupportedException($"Unknown loop source '{loop.Collection.GetType().Name}'.");
                     case ProseStep prose:
-                        blocks.Add(SkillCheckPreview.Sanitize(prose.Block));
+                        Render(SkillCheckPreview.Sanitize(prose.Block), scope);
                         break;
                     case ChoiceStep choiceStep:
                     {
@@ -61,7 +67,7 @@ public static class ScenePreview
                         Func<IReadOnlyList<RenderedInline>> label;
                         if (choice.Label is { } text)
                         {
-                            label = () => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), state);
+                            label = () => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), scope);
                         }
                         else if (choice.Check is null && choice.Divert?.Scene is { } target &&
                                  story.GetScene(target).ChoiceLabel is { } choiceLabel)
@@ -80,10 +86,10 @@ public static class ScenePreview
                             requiresCheck
                                 ? () => [new RenderedText(choiceDescription, TextStyle.None)]
                                 : ChoiceAvailability.ShownLabelSource(choice.Shown, label,
-                                    text => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), state)),
+                                    text => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), scope)),
                             static _ => { },
                             story.ReplayIdentities.For(choice));
-                        var offered = ChoiceAvailability.Evaluate(candidate, context, capture: false, out _);
+                        var offered = ChoiceAvailability.Evaluate(candidate, scope, capture: false, out _);
                         if (offered is not null)
                         {
                             choices.Add(offered);
@@ -94,11 +100,11 @@ public static class ScenePreview
             }
         }
 
-        Walk(definition.Steps);
+        Walk(definition.Steps, context);
         var menu = StoryMenuBuilder.Build(story, definition, choices, context,
             storylet => CreateHubCandidate(story, definition, storylet, renderer, state),
             observer: null, eventIndex: 0, previewSkillChecks: true);
-        return new StoryFrame(definition.Id, definition.Title, renderer.Render(blocks, state).TrimUnboundedBlankLines(),
+        return new StoryFrame(definition.Id, definition.Title, new RenderedDocument(blocks).TrimUnboundedBlankLines(),
             menu.AvailableChoices, IsEnded: false)
         {
             ContinuesPrevious = definition.ContinuesPrevious,
