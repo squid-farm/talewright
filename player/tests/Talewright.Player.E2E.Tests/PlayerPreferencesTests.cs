@@ -264,6 +264,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await Expect(saves).ToBeVisibleAsync();
         Assert.Equal("rgb(38, 35, 31)", await saves.EvaluateAsync<string>("element => getComputedStyle(element).backgroundColor"));
         Assert.Equal("rgb(232, 226, 214)", await saves.EvaluateAsync<string>("element => getComputedStyle(element).color"));
+        await Expect(saves.GetByRole(AriaRole.Button, new() { Name = "Close saves", Exact = true })).ToBeEnabledAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(saves).ToBeHiddenAsync();
 
