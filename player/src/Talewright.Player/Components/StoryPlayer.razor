@@ -21,7 +21,7 @@
     else
     {
     <PlayerToolbar Title="@Story.Title" Busy="_busy" UndoEnabled="Story.UndoEnabled"
-                   CanBack="_session.CanBack" CanForward="_session.CanForward" CanSave="@(SaveStore is not null)"
+                   CanBack="_playthrough.CanBack" CanForward="_playthrough.CanForward" CanSave="@(SaveStore is not null)"
                    Message="@(_showSaves ? null : _saveMessage)" Error="_saveError"
                    ReadingHistory="_showHistory" OnHistory="ToggleHistory"
                    OnBack="Back" OnForward="Forward" OnQuickSave="QuickSaveAsync" OnSavedGames="ShowSavesAsync" OnRestart="Restart" OnExit="OnExit"
@@ -68,12 +68,12 @@
     }
     @if (_showHistory)
     {
-        <TranscriptHistory @key="_session" Frames="_historyFrames" OnClose="CloseHistory" />
+        <TranscriptHistory Frames="_historyFrames" OnClose="CloseHistory" />
     }
-    <StoryStage @ref="_storyStage" Story="Story" Passages="_transcript"
-                PassageWindow="@TranscriptPresentation.PassageWindow" Current="_session.Current" State="_session.State"
-                Identity="_session" Busy="_busy"
-                ContinuationError="@_session.AutomaticContinuationError" IncludeFromIndex="_presentationStartIndex"
+    <StoryStage @key="_presentationIdentity" @ref="_storyStage" Story="Story" Passages="_transcript"
+                PassageWindow="@TranscriptPresentation.PassageWindow" Current="_playthrough.Current" State="_playthrough.State"
+                Identity="_playthrough" Busy="_busy"
+                ContinuationError="@_playthrough.AutomaticContinuationError" IncludeFromIndex="_presentationStartIndex"
                 RevealPassageIndex="_revealPassageIndex"
                 Hidden="_showHistory" OnChoose="Choose" OnRestart="Restart" />
     }
@@ -133,10 +133,11 @@
     [Parameter]
     public byte[]? RejectedAutosaveData { get; set; }
 
-    private IReadOnlyList<HistoryFrame> _transcript => _session.Transcript;
+    private IReadOnlyList<HistoryFrame> _transcript => _playthrough.Transcript;
     private StoryStage? _storyStage;
     private ElementReference TranscriptElement => _storyStage?.TranscriptElement ?? default;
-    private StoryHistory _session = default!;
+    private StoryPlaythrough _playthrough = default!;
+    private object _presentationIdentity = new();
     private StoryDefinition? _startedStory;
     private bool _focusLatest;
     private bool _preserveFocusOnReveal;
@@ -192,7 +193,12 @@
         if (!ReferenceEquals(_startedStory, Story))
         {
             _startedStory = Story;
-            ResetSession(ResumeHistory ?? new StoryHistory(Story, Seed, Character),
+            var playthrough = new StoryPlaythrough(Story, Seed, Character);
+            if (ResumeHistory is not null || SaveStore is null || AutosaveResumeChecked)
+            {
+                playthrough.Start(ResumeHistory);
+            }
+            ResetSession(playthrough,
                 initialAutosave: ResumeHistory is null, preserveExistingFocus: true,
                 initialTriggerSave: ResumeHistory is null, revealStoryBeginning: ResumeHistory is null);
             _autosaveCheckComplete = AutosaveResumeChecked || SaveStore is null || ResumeHistory is not null;
@@ -205,12 +211,12 @@
                 : null;
             _recoveredAutosaveSlot = null;
         }
-        else if (!ReferenceEquals(_warmingImages, Images))
+        else if (_playthrough.IsStarted && !ReferenceEquals(_warmingImages, Images))
         {
             ReconcileImageWarming(TimeSpan.Zero);
         }
 
-        if (Visible && !_wasVisible)
+        if (Visible && !_wasVisible && _playthrough.IsStarted)
         {
             RequestReveal(passageIndex: CurrentBoundaryStartIndex());
         }
@@ -219,15 +225,26 @@
         if (!Visible) CloseHistory();
     }
 
-    private void ResetSession(StoryHistory session, bool initialAutosave, bool clearAutosaveError = true,
+    private void ResetSession(StoryPlaythrough playthrough, bool initialAutosave, bool clearAutosaveError = true,
         bool preserveExistingFocus = false, bool initialTriggerSave = false, bool revealStoryBeginning = false)
     {
-        _session = session;
-        _continuationNotice = ContinuationNoticeFor(session.Continuation);
-        UpdateDiagnosticContext();
+        _playthrough = playthrough;
+        _presentationIdentity = new();
+        _continuationNotice = playthrough.IsStarted ? ContinuationNoticeFor(playthrough.Continuation) : null;
+        if (playthrough.IsStarted)
+        {
+            UpdateDiagnosticContext();
+        }
+        else
+        {
+            Report?.SetContext(Story.Id, null);
+        }
         ImageWarmer.Clear(_warmOwner);
         Images?.BeginGeneration();
-        ReconcileImageWarming(TimeSpan.Zero);
+        if (playthrough.IsStarted)
+        {
+            ReconcileImageWarming(TimeSpan.Zero);
+        }
         _generation++;
         _busy = false;
         _showSaves = false;
@@ -246,12 +263,24 @@
         _triggerSaveError = null;
         _pendingTriggerSave = null;
         _triggerSaveWritePending = false;
-        _initialTriggerSavePending = initialTriggerSave && session.TriggerSaveId is not null;
+        _initialTriggerSavePending = initialTriggerSave
+            && (!playthrough.IsStarted || playthrough.TriggerSaveId is not null);
         _triggerSaveSequence++;
         _slots = [];
-        _presentationStartIndex = revealStoryBeginning ? 0 : CurrentBoundaryStartIndex();
-        RequestReveal(preserveExistingFocus, _presentationStartIndex,
-            isStoryBeginning: revealStoryBeginning);
+        if (playthrough.IsStarted)
+        {
+            _presentationStartIndex = revealStoryBeginning ? 0 : CurrentBoundaryStartIndex();
+            RequestReveal(preserveExistingFocus, _presentationStartIndex,
+                isStoryBeginning: revealStoryBeginning);
+        }
+        else
+        {
+            _presentationStartIndex = 0;
+            _focusLatest = true;
+            _preserveFocusOnReveal = preserveExistingFocus;
+            _revealPassageIndex = 0;
+            _revealAtStoryStart = revealStoryBeginning;
+        }
     }
 
     private static string? ContinuationNoticeFor(ContinuationReport? continuation) =>
@@ -286,17 +315,19 @@
     }
 
     private void UpdateDiagnosticContext() =>
-        Report?.SetContext(Story.Id, _session.Current?.Scene?.Value);
+        Report?.SetContext(Story.Id, _playthrough.IsStarted ? _playthrough.Current.Scene?.Value : null);
 
     private void ReconcileImageWarming(TimeSpan delay)
     {
+        if (!_playthrough.IsStarted) return;
         _warmingImages = Images;
-        _imageHandoffPending = ImageWarmer.Navigate(_warmOwner, Story, Images, _session.Current.Scene, delay);
+        _imageHandoffPending = ImageWarmer.Navigate(_warmOwner, Story, Images, _playthrough.Current.Scene, delay);
     }
 
     private async Task Restart()
     {
-        ResetSession(new StoryHistory(Story, _session.Character is null ? Seed : _session.Seed, _session.Character), initialAutosave: true,
+        _playthrough.Restart();
+        ResetSession(_playthrough, initialAutosave: true,
             clearAutosaveError: false, initialTriggerSave: true, revealStoryBeginning: true);
         _initialTriggerSavePending = false;
         await QueueTriggerSaveAsync();
@@ -346,6 +377,10 @@
             if (generation == _generation)
             {
                 _autosaveCheckComplete = true;
+                if (!_resumePrompt && _autosaveStartupError is null && !_playthrough.IsStarted)
+                {
+                    StartPlaythrough(preserveExistingFocus: true, revealStoryBeginning: true);
+                }
             }
         }
 
@@ -378,7 +413,8 @@
             ?? throw new InvalidOperationException("No autosave is available to resume.");
         _startupResumeHistory = null;
         _resumePrompt = false;
-        ResetSession(session, initialAutosave: false);
+        _playthrough.Start(session);
+        ResetSession(_playthrough, initialAutosave: false);
         _autosaveCheckComplete = true;
         return Task.CompletedTask;
     }
@@ -390,13 +426,29 @@
         _autosaveStartupError = null;
         _autosaveCheckComplete = true;
         _initialAutosavePending = false;
-        RequestReveal(passageIndex: 0, isStoryBeginning: true);
+        if (!_playthrough.IsStarted)
+        {
+            StartPlaythrough(revealStoryBeginning: true);
+        }
         _initialTriggerSavePending = false;
         await QueueTriggerSaveAsync();
         await QueueAutosaveAsync();
     }
 
     private Task RetryAutosaveAsync() => QueueAutosaveAsync();
+
+    private void StartPlaythrough(bool preserveExistingFocus = false, bool revealStoryBeginning = false)
+    {
+        if (!_playthrough.IsStarted)
+        {
+            _playthrough.Start();
+        }
+        _continuationNotice = ContinuationNoticeFor(_playthrough.Continuation);
+        UpdateDiagnosticContext();
+        ReconcileImageWarming(TimeSpan.Zero);
+        _presentationStartIndex = revealStoryBeginning ? 0 : CurrentBoundaryStartIndex();
+        RequestReveal(preserveExistingFocus, _presentationStartIndex, isStoryBeginning: revealStoryBeginning);
+    }
 
     private async Task QueueAutosaveAsync()
     {
@@ -410,7 +462,7 @@
         byte[] data;
         try
         {
-            data = _session.Save(_session.CaptureSummary(DateTimeOffset.UtcNow));
+            data = _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow));
         }
         catch (Exception ex) when (IsAutosaveFailure(ex))
         {
@@ -503,10 +555,10 @@
         var save = retry;
         if (save is null)
         {
-            if (_session.TriggerSaveId is not { } triggerId) return;
+            if (_playthrough.TriggerSaveId is not { } triggerId) return;
             try
             {
-                save = new TriggerSave(triggerId, _session.Save(_session.CaptureSummary(DateTimeOffset.UtcNow)));
+                save = new TriggerSave(triggerId, _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow)));
             }
             catch (Exception ex) when (IsAutosaveFailure(ex))
             {
@@ -575,7 +627,7 @@
     private async Task Choose(ChoiceView choice)
     {
         var firstNewPassage = _transcript.Count;
-        _session.Choose(choice.Key);
+        _playthrough.Choose(choice.Key);
         _continuationNotice = null;
         UpdateDiagnosticContext();
         ReconcileImageWarming(TimeSpan.Zero);
@@ -588,7 +640,7 @@
     private void Back()
     {
         CloseHistory();
-        _session.Back();
+        _playthrough.Back();
         UpdateDiagnosticContext();
         ReconcileImageWarming(StoryImageWarmer.HistorySettlingDelay);
         _presentationStartIndex = CurrentBoundaryStartIndex();
@@ -598,7 +650,7 @@
     private void Forward()
     {
         CloseHistory();
-        _session.Forward();
+        _playthrough.Forward();
         UpdateDiagnosticContext();
         ReconcileImageWarming(StoryImageWarmer.HistorySettlingDelay);
         _presentationStartIndex = CurrentBoundaryStartIndex();
@@ -659,7 +711,7 @@
 
     private async Task PersistAsync(string slot, bool overwrite, int generation)
     {
-        var data = _session.Save(_session.CaptureSummary(DateTimeOffset.UtcNow));
+        var data = _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow));
         if (slot == SaveEntry.QuickSlot)
         {
             var store = SaveStore!;
@@ -696,9 +748,9 @@
             return;
         }
         _slots = slots;
-        var currentProgress = _session.TryProgressKey(out var progressKey) ? progressKey : null;
+        var currentProgress = _playthrough.TryProgressKey(out var progressKey) ? progressKey : null;
         // The autosave is replaced by the next choice, so it does not protect progress from a load.
-        if (!HasProtectedProgress(_slots, currentProgress, _session.RestoredProgressKey))
+        if (!HasProtectedProgress(_slots, currentProgress, _playthrough.RestoredProgressKey))
         {
             _pendingLoad = slot;
             return;
@@ -732,7 +784,8 @@
             _pendingTriggerSave = null;
             _triggerSaveWritePending = false;
             _triggerSaveError = null;
-            _session = candidate;
+            _presentationIdentity = new();
+            _playthrough.ReplaceHistory(candidate);
             _continuationNotice = ContinuationNoticeFor(candidate.Continuation);
             UpdateDiagnosticContext();
             ReconcileImageWarming(TimeSpan.Zero);

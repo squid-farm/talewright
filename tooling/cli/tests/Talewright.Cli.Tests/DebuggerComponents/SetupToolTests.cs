@@ -234,7 +234,7 @@ public sealed class SetupToolTests : BunitContext, IAsyncLifetime
 
         await player.InvokeAsync(() => player.FindComponent<StoryStage>().Instance.OnRestart.InvokeAsync());
 
-        var restarted = Assert.IsType<StoryHistory>(player.FindComponent<StoryStage>().Instance.Identity);
+        var restarted = Assert.IsType<StoryPlaythrough>(player.FindComponent<StoryStage>().Instance.Identity);
         Assert.Equal(1UL, restarted.Seed);
         Assert.Empty(restarted.Character!.Stats);
     }
