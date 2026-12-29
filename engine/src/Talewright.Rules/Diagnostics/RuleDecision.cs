@@ -16,6 +16,7 @@ public enum DecisionKind
     Trigger,
     RenderedExpression,
     EffectExpression,
+    Loop,
 }
 
 public enum DecisionOutcome
@@ -56,6 +57,7 @@ public enum DecisionReason
     RisingEdge,
     CascadeLimit,
     DivisionByZero,
+    InvalidLoopCount,
 }
 
 /// <summary>

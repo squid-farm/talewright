@@ -1,0 +1,189 @@
+using Talewright.Core.Events;
+using Talewright.Core.Identity;
+using Talewright.Core.State;
+using Talewright.Rules.Diagnostics;
+using Talewright.Talemark.Compilation;
+using Talewright.Talemark.Model;
+
+namespace Talewright.Runtime.Tests;
+
+public sealed class CountLoopTests
+{
+    private const string Manifest = """
+        game:
+          id: counted-loops
+          title: Counted loops
+          start: start
+          talemark: 2
+          randomness: off
+        characters:
+          player: {first-name: Ada}
+        vars:
+          count: 3
+          passes: 0
+        """;
+
+    private static StoryDefinition Compile(string tale, string? manifest = null)
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = manifest ?? Manifest,
+            ["main.tale"] = tale,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return result.Story!;
+    }
+
+    private static string Loop(string count, string body) =>
+        $"=== start\n{{for {count}}}\n{body}\n{{/for}}\nAfter.\n-> END";
+
+    [Theory]
+    [InlineData("3", 3)]
+    [InlineData("0", 0)]
+    [InlineData("-1", 0)]
+    public void Counted_loop_runs_the_expected_number_of_passes(string count, int expected)
+    {
+        var story = Compile(Loop(count, "Pass.\n~ var:passes += 1"));
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(expected, history.State.GetVariable(new VarId("passes")));
+        Assert.Equal(expected, history.Current.Document.Blocks.Count(block => block.ToPlainText() == "Pass."));
+        Assert.Equal("After.", history.Current.Document.Blocks[^1].ToPlainText());
+    }
+
+    [Fact]
+    public void Count_is_evaluated_once_even_when_the_body_changes_it()
+    {
+        var story = Compile(Loop("var:count", "Pass.\n~ var:count -= 1; var:passes += 1"));
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(3, history.State.GetVariable(new VarId("passes")));
+        Assert.Equal(0, history.State.GetVariable(new VarId("count")));
+        Assert.Equal(3, history.Current.Document.Blocks.Count(block => block.ToPlainText() == "Pass."));
+    }
+
+    [Fact]
+    public void Counted_loop_can_run_five_thousand_passes()
+    {
+        var story = Compile(Loop("5000", "Pass."));
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(5000, history.Current.Document.Blocks.Count(block => block.ToPlainText() == "Pass."));
+    }
+
+    [Fact]
+    public void Preview_shows_count_expression_and_walks_the_body_once()
+    {
+        var story = Compile(Loop("var:count + 1", "Pass."));
+        var history = new StoryHistory(story, 42);
+        var preview = ScenePreview.Build(story, story.Start, history.State);
+
+        Assert.Contains("Repeats var:count + 1 times.",
+            preview.Document.Blocks.Select(block => block.ToPlainText()));
+        Assert.Equal(1, preview.Document.Blocks.Count(block => block.ToPlainText() == "Pass."));
+    }
+
+    [Fact]
+    public void Divert_stops_a_counted_loop_and_the_following_passes()
+    {
+        var story = Compile("""
+            === start
+            {for 10}
+            ~ var:passes += 1
+            {if var:passes == 2}
+            -> next
+            {/if}
+            {/for}
+            -> END
+
+            === next
+            Arrived.
+            -> END
+            """);
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(2, history.State.GetVariable(new VarId("passes")));
+        Assert.Equal("Arrived.", history.Current.Document.Blocks.Single().ToPlainText());
+    }
+
+    [Theory]
+    [InlineData("var:count / 2")]
+    [InlineData("var:count * 1000000000")]
+    public void Invalid_computed_count_skips_body_and_is_recorded_for_author_inspection(string count)
+    {
+        var story = Compile(Loop(count, "Pass."));
+        var author = AuthorSession.Create(story, story.Start, true, seed: 42);
+        var decision = Assert.Single(author.Inspect().FindDecisions(kind: DecisionKind.Loop));
+
+        Assert.Equal(DecisionOutcome.NotEvaluated, decision.Outcome);
+        Assert.Equal(DecisionReason.InvalidLoopCount, decision.Reason);
+        Assert.NotNull(author.Inspect().SourceFor(decision));
+        Assert.DoesNotContain(author.Current.Document.Blocks, block => block.ToPlainText() == "Pass.");
+        Assert.Equal("After.", author.Current.Document.Blocks.Single().ToPlainText());
+    }
+
+    [Fact]
+    public void Counted_loop_save_load_and_author_redisplay_are_stable()
+    {
+        var tale = Loop("var:count", "Pass.\n~ var:passes += 1")
+            .Replace("\n-> END", "\n* [Finish] -> END", StringComparison.Ordinal);
+        var story = Compile(tale);
+        var history = new StoryHistory(story, 42);
+        var save = history.Save();
+        var restored = StoryHistory.Restore(story, save);
+
+        Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(history.Save(), restored.Save());
+
+        var author = AuthorSession.Create(story, story.Start, true, seed: 42);
+        var authorText = author.Current.Document.ToPlainText();
+        var authorEvents = author.Events.ToArray();
+        author.Edit(new AuthorSetup());
+
+        Assert.Equal(authorText, author.Current.Document.ToPlainText());
+        Assert.Equal(authorEvents, author.Events);
+    }
+
+    [Fact]
+    public void Each_counted_loop_pass_resolves_its_own_skill_check_and_replays_identically()
+    {
+        const string manifest = """
+            game: {id: counted-checks, title: Counted checks, start: start, talemark: 2,
+              randomness: checks-only, ruleset: {
+                base: rpg,
+                stats: [
+                  {id: finesse, name: Finesse, category: skill, governing-attribute: dex},
+                  {id: defense, name: Defense, category: skill, governing-attribute: dex},
+                  {id: attack, name: Attack, category: custom, min: 0, max: 10, default: 5}
+                ]
+              }}
+            characters:
+              player: {first-name: Ada, stats: {dex: 10, finesse: 0, attack: 5}}
+              enemy: {first-name: Goblin, stats: {dex: 10, defense: 0, hp: 20}}
+            vars: {attack-roll: 0}
+            """;
+        var story = Compile("""
+            === start
+            ~ var:attack-roll = skill-check player finesse
+            {for 10}
+              {if not skill-check enemy defense dc var:attack-roll, hidden}
+                ~ enemy:hp -= player:attack - (player:attack * enemy:defense)
+              {/if}
+            {/for}
+            -> END
+            """, manifest);
+        var history = new StoryHistory(story, 42);
+        var checks = history.Events.OfType<SkillCheckResolved>()
+            .Where(check => check.Skill == new StatId("defense")).ToArray();
+
+        Assert.Equal(10, checks.Length);
+        Assert.Equal(Enumerable.Range(0, 10).Select(pass => $"[{pass}]"), checks.Select(check => check.LoopPass));
+        Assert.Equal(11, history.Events.OfType<DiceRolled>().Count());
+        var restored = StoryHistory.Restore(story, history.Save());
+        Assert.Equal(checks, restored.Events.OfType<SkillCheckResolved>()
+            .Where(check => check.Skill == new StatId("defense")));
+        Assert.Equal(11, restored.Events.OfType<DiceRolled>().Count());
+        Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+    }
+}

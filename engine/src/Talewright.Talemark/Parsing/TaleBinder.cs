@@ -1,3 +1,4 @@
+using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.Randomness;
 using Talewright.Narrative.Templates;
@@ -299,7 +300,14 @@ internal sealed partial class TaleBinder
                     AnalysisCollector.Range(At(indent), SceneVocabulary.ChoiceMarker.ToString()))
                     { Kind = AuthoringTokenKind.Choice });
                 FlushParagraph();
-                if (scene.Frames.Any(frame => frame.Kind == FrameKind.Loop))
+                var loopFrame = scene.Frames.FirstOrDefault(frame => frame.Kind == FrameKind.Loop);
+                if (loopFrame?.LoopSource is CountLoopSource)
+                {
+                    _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop,
+                        "Choices can't be inside a counted loop.", At(indent));
+                    return;
+                }
+                if (loopFrame is not null)
                 {
                     _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop,
                         "Choices inside loops aren't supported yet (#876).", At(indent));
@@ -574,10 +582,21 @@ internal sealed partial class TaleBinder
         var header = Value(syntax).ToString();
         var tokens = Lexer.Tokenize(header, _symbols.World.TalemarkVersion);
         var first = tokens[0];
-        var name = TaleDeclarations.LoopName(first);
+        var hasIn = tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In);
+        var namespacedName = false;
+        if (tokens.Count > 3 && tokens[1].Kind == TokenKind.Colon)
+        {
+            for (var index = 2; index < tokens.Count; index++)
+            {
+                if (!tokens[index].Is(SceneVocabulary.In)) continue;
+                namespacedName = true;
+                break;
+            }
+        }
+        var name = hasIn ? TaleDeclarations.LoopName(first) : null;
         var nameLocation = At(part.ValueStart + first.Offset);
 
-        if (tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In))
+        if (hasIn)
         {
             var inToken = tokens[1];
             var inLocation = At(part.ValueStart + inToken.Offset);
@@ -586,32 +605,59 @@ internal sealed partial class TaleBinder
                 { Kind = AuthoringSyntaxVocabulary.LoopKind(SceneVocabulary.In) });
         }
 
-        var hasIn = tokens.Count > 1 && tokens[1].Is(SceneVocabulary.In);
-        var namespacedName = tokens.Count > 1 && tokens[1].Kind == TokenKind.Colon;
-        var errorLocation = nameLocation;
-        string? error;
-        if (namespacedName)
-            error = "A loop name is a bare name, like `gear`.";
-        else if (!hasIn)
-            error = "Counted loops (`{for 3}`) aren't supported yet (#877).";
-        else if (name is null)
-            error = "A loop name is a bare name, like `gear`.";
-        else if (IsReservedLoopName(name))
-            error = $"Loop name '{name}' conflicts with a reserved word or declared story name.";
-        else if (!IsInventoryLoopSource(tokens))
+        string? error = null;
+        LoopSource loopSource;
+        if (tokens.Count == 1)
         {
-            error = "Loops can only go through `player:inventory` for now.";
-            errorLocation = At(part.ValueStart + tokens[2].Offset);
+            error = "A loop needs a number expression or an inventory source.";
+            loopSource = new InventoryLoopSource(EntityId.Player);
+        }
+        else if (namespacedName)
+        {
+            error = "A loop name is a bare name, like `gear`.";
+            _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error, nameLocation);
+            loopSource = new InventoryLoopSource(EntityId.Player);
+        }
+        else if (hasIn)
+        {
+            var errorLocation = nameLocation;
+            if (name is null)
+                error = "A loop name is a bare name, like `gear`.";
+            else if (IsReservedLoopName(name))
+                error = $"Loop name '{name}' conflicts with a reserved word or declared story name.";
+            else if (!IsInventoryLoopSource(tokens))
+            {
+                error = "Loops can only go through `player:inventory` for now.";
+                errorLocation = At(part.ValueStart + tokens[2].Offset);
+            }
+
+            if (error is not null)
+                _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error, errorLocation);
+            loopSource = new InventoryLoopSource(EntityId.Player);
         }
         else
-            error = null;
-        if (error is not null)
-            _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error, errorLocation);
+        {
+            var count = ExpressionParser.ParseNumber(header, At(part.ValueStart), _symbols, _diagnostics, SceneOwner);
+            if (count is NumberLiteral literal)
+            {
+                if (literal.Value.Denominator != 1)
+                    error = "A loop count must be a whole number.";
+                else if (literal.Value > ExactNumber.FromInteger(int.MaxValue))
+                    error = "A loop count can't be more than 2,147,483,647.";
+            }
+            if (error is not null)
+                _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error, At(part.ValueStart));
+            loopSource = new CountLoopSource(count ?? new NumberLiteral(0));
+        }
+
+        if (tokens.Count == 1)
+            _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error!, At(part.ValueStart));
 
         var priorLoopNames = _symbols.LoopNames;
-        if (name is not null)
+        if (hasIn && name is not null)
             _symbols.LoopNames = [.. priorLoopNames, name];
-        scene.Frames.Push(new Frame(FrameKind.Loop, At(syntax.Indent), null, name, priorLoopNames));
+        scene.Frames.Push(new Frame(FrameKind.Loop, At(syntax.Indent), null,
+            hasIn ? name : null, priorLoopNames, loopSource));
     }
 
     private static bool IsInventoryLoopSource(TokenBuffer tokens) =>
@@ -641,7 +687,7 @@ internal sealed partial class TaleBinder
         {
             _symbols.LoopNames = frame.PreviousLoopNames!;
             scene.CurrentSteps.Add(new LoopStep(StepId(frame.Location), SpanFrom(frame.Location),
-                new InventoryLoopSource(EntityId.Player), frame.LoopName, frame.Then));
+                frame.LoopSource!, frame.LoopName, frame.Then));
             return;
         }
         scene.CurrentSteps.Add(new ConditionalStep(StepId(frame.Location), SpanFrom(frame.Location),
@@ -1413,13 +1459,14 @@ internal sealed partial class TaleBinder
     }
 
     private sealed class Frame(FrameKind kind, SourceLocation location, Expr? condition,
-        string? loopName = null, IReadOnlyList<string>? previousLoopNames = null)
+        string? loopName = null, IReadOnlyList<string>? previousLoopNames = null, LoopSource? loopSource = null)
     {
         public FrameKind Kind { get; } = kind;
         public Expr? Condition { get; } = condition;
         public SourceLocation Location { get; } = location;
         public string? LoopName { get; } = loopName;
         public IReadOnlyList<string>? PreviousLoopNames { get; } = previousLoopNames;
+        public LoopSource? LoopSource { get; } = loopSource;
         public List<SceneStep> Then { get; } = [];
         public List<SceneStep> Else { get; } = [];
         public bool InElse { get; set; }

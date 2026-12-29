@@ -680,12 +680,35 @@ Changing a property may split off a copy. The loop name still refers to the grou
 original name and properties. For example, if `~ gear:wet = false` changes the last matching copy,
 later reads through `gear` in that pass find nothing. The same applies if you take the last copy.
 
+You can also repeat a block a fixed number of times:
+
+```tale
+=== flurry
+@continues
+~ var:attack-roll = skill-check player finesse
+{for 10}
+  {if not skill-check enemy defense dc var:attack-roll, hidden}
+    ~ enemy:hp -= player:attack - (player:attack * enemy:defense)
+  {/if}
+{/for}
+-> combat
+```
+
+For example, `{for 3}` repeats the body three times. The count can be any number expression,
+such as `{for var:rounds}` or `{for player:hp + 1}`. It is evaluated once when the loop starts, so
+changing a variable in the body does not change how many passes run. A count of zero or less skips
+the body. A literal fraction or a literal above 2,147,483,647 is a compile error; if an expression
+calculates a fraction or a value above that maximum, the loop is skipped and the author debugger
+records an invalid loop count.
+There is no pass limit. Counted loops have no loop name and cannot contain choices. The preview
+shows the body once with its count expression rather than expanding every pass.
+
 Loops are available in Talemark 2, the only supported version. Talemark 1 is unsupported and fails
-with migration guidance. For now, only `player:inventory` is a source. Choices inside loops
-([#876](https://github.com/squid-farm/talewright/issues/876)), counted loops
-([#877](https://github.com/squid-farm/talewright/issues/877)) and nested loops are also unsupported.
-Put each loop directive alone on its own line. A space or tab after `for` marks a loop header even
-when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
+with migration guidance. For inventory loops, only `player:inventory` is a source. Choices inside
+inventory loops ([#876](https://github.com/squid-farm/talewright/issues/876)) and nested loops are
+unsupported. Put each loop directive alone on its own line. A space or tab after `for` marks a loop
+header even when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare
+expression.
 
 **Literal braces.** Write `\{` and `\}` for literal braces in prose. A line starting with `*` followed
 by a space or `[` is a choice; `*emphasis*` at the start of a line is prose.
