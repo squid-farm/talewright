@@ -5,14 +5,14 @@ using Talewright.Talemark.Compilation;
 namespace Talewright.Player.Library;
 
 /// <summary>A source and optional asset access; the UI owner disposes it on replacement or shutdown.</summary>
-public sealed record LoadedStory(StorySource Source, StoryImages? Images = null) : IDisposable, IAsyncDisposable
+public sealed record LoadedStory(StorySource Source, StoryAssets? Images = null) : IDisposable, IAsyncDisposable
 {
     public void Dispose() => Images?.Dispose();
     public ValueTask DisposeAsync() => Images?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
 /// <summary>Lazy access to one accepted source's local images and stylesheets.</summary>
-public sealed class StoryImages : IDisposable, IAsyncDisposable
+public sealed class StoryAssets : IDisposable, IAsyncDisposable
 {
     internal const int SmallImageMaxWidth = 48;
     internal const int SmallImageMaxHeight = 64;
@@ -22,7 +22,7 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
     private readonly Dictionary<string, (int Width, int Height)> _dimensions = new(StringComparer.Ordinal);
     private readonly HashSet<Entry> _detached = [];
     private readonly List<Task> _retired = [];
-    private readonly IStoryImageSource _source;
+    private readonly IStoryAssetSource _source;
     private readonly HashSet<string> _imagePaths;
     private readonly HashSet<string> _paths;
     private Task<IJSObjectReference>? _module;
@@ -187,12 +187,12 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
-    private StoryImages(StorySource source, IStoryImageSource imageSource)
+    private StoryAssets(StorySource source, IStoryAssetSource assetSource)
     {
         _imagePaths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
             .ToHashSet(StringComparer.Ordinal);
         _paths = _imagePaths.Concat(source.StylesheetPaths).ToHashSet(StringComparer.Ordinal);
-        _source = imageSource;
+        _source = assetSource;
         Lifetime = _lifetime.Token;
     }
 
@@ -260,17 +260,17 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    public static StoryImages FromDirectory(StorySource source, string root)
+    public static StoryAssets FromDirectory(StorySource source, string root)
     {
         var directory = Path.GetFullPath(root);
-        return new(source, new DirectoryImageSource(directory));
+        return new(source, new DirectoryAssetSource(directory));
     }
 
     /// <summary>Creates lazy asset access over a story-owned backing store; this instance takes ownership.</summary>
-    public static StoryImages FromSource(StorySource source, IStoryImageSource imageSource) =>
-        new(source, imageSource);
+    public static StoryAssets FromSource(StorySource source, IStoryAssetSource assetSource) =>
+        new(source, assetSource);
 
-    private sealed class DirectoryImageSource(string directory) : IStoryImageSource
+    private sealed class DirectoryAssetSource(string directory) : IStoryAssetSource
     {
         public async ValueTask<Stream> OpenAsync(string path, CancellationToken cancellationToken)
         {
@@ -299,16 +299,16 @@ public sealed class StoryImages : IDisposable, IAsyncDisposable
         }
     }
 
-    public static StoryImages FromResources(StorySource source, Assembly assembly, string prefix)
+    public static StoryAssets FromResources(StorySource source, Assembly assembly, string prefix)
     {
         var resources = assembly.GetManifestResourceNames()
             .Where(name => name.Replace('\\', '/').StartsWith(prefix, StringComparison.Ordinal))
             .ToDictionary(name => name.Replace('\\', '/'), StringComparer.Ordinal);
-        return new(source, new ResourceImageSource(assembly, prefix, resources));
+        return new(source, new ResourceAssetSource(assembly, prefix, resources));
     }
 
-    private sealed class ResourceImageSource(Assembly assembly, string prefix, IReadOnlyDictionary<string, string> resources)
-        : IStoryImageSource
+    private sealed class ResourceAssetSource(Assembly assembly, string prefix, IReadOnlyDictionary<string, string> resources)
+        : IStoryAssetSource
     {
         public ValueTask<Stream> OpenAsync(string path, CancellationToken cancellationToken)
         {

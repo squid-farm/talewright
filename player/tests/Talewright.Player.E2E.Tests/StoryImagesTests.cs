@@ -47,7 +47,7 @@ public sealed class StoryImagesTests
         // Untrusted catalogues cannot opt unsafe/unsupported paths into the capability.
         var catalogue = path is "images/PHOTO.jpeg" or "images/unlisted.jpeg" ? source
             : new StorySource(source.Files, source.ImagePaths.Append(path));
-        using var images = StoryImages.FromDirectory(catalogue, files.Root);
+        using var images = StoryAssets.FromDirectory(catalogue, files.Root);
         await Assert.ThrowsAsync<InvalidDataException>(async () => await images.OpenAsync(path));
     }
 
@@ -66,7 +66,7 @@ public sealed class StoryImagesTests
     public async Task A_root_replaced_with_a_symlink_after_cataloguing_is_rejected()
     {
         using var files = new ImageStoryFiles();
-        using var images = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        using var images = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var renamed = files.Root + "-original";
         Directory.Move(files.Root, renamed);
         try
@@ -85,7 +85,7 @@ public sealed class StoryImagesTests
     public async Task Cancellation_and_owner_disposal_stop_new_reads()
     {
         using var files = new ImageStoryFiles();
-        using var images = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        using var images = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
@@ -100,7 +100,7 @@ public sealed class StoryImagesTests
     public async Task A_file_replaced_with_a_symlink_after_cataloguing_is_rejected()
     {
         using var files = new ImageStoryFiles();
-        using var images = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        using var images = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var original = files.ImagePath + ".original";
         File.Move(files.ImagePath, original);
         File.CreateSymbolicLink(files.ImagePath, original);
@@ -111,7 +111,7 @@ public sealed class StoryImagesTests
     public async Task A_directory_replaced_with_a_symlink_after_cataloguing_is_rejected()
     {
         using var files = new ImageStoryFiles();
-        using var images = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        using var images = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var imagesPath = Path.Combine(files.Root, "images");
         var renamed = imagesPath + "-original";
         Directory.Move(imagesPath, renamed);

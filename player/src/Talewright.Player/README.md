@@ -113,7 +113,7 @@ preference; stories cannot set or override it.
 ## Story libraries (`Library/StoryLibraries.cs`)
 
 `IStoryLibrary` has `ListAsync()` → `StoryEntry(Id, Title, Origin)` and `LoadAsync(id)` → `StorySource`.
-`OpenAsync(id)` additionally returns a disposable `LoadedStory` with optional `StoryImages`.
+`OpenAsync(id)` additionally returns a disposable `LoadedStory` with optional `StoryAssets`.
 Its default implementation wraps `LoadAsync` without image support, so text-only custom
 libraries keep working. The compiler's source and pure renderer never own image I/O or resources.
 
@@ -211,8 +211,8 @@ text, as used by the extracted-artifact test host.
 Published Windows, macOS and ARM image playback remain unverified; Linux x64 and three browser
 engines have extracted-artifact coverage.
 
-`TalewrightApp` cascades the accepted `StoryImages`. Direct `StoryPlayer`/`DocumentView`
-consumers can supply a `CascadingValue<StoryImages>` with `StoryImages.FromDirectory` or
+`TalewrightApp` cascades the accepted `StoryAssets`. Direct `StoryPlayer`/`DocumentView`
+consumers can supply a `CascadingValue<StoryAssets>` with `StoryAssets.FromDirectory` or
 `FromResources`, and must await `DisposeAsync` when replacing the accepted story or closing the host.
 Successful replacement cancels the old capability and unmounts its media; failed adoption
 preserves the previous capability/playthrough. Opening the library merely hides the mounted

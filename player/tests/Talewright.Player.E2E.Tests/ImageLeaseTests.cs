@@ -7,7 +7,7 @@ namespace Talewright.Player.E2E.Tests;
 
 public sealed class ImageLeaseTests
 {
-    private sealed class ImageSource(string root) : IStoryImageSource
+    private sealed class ImageSource(string root) : IStoryAssetSource
     {
         public int Opens { get; private set; }
         public bool Disposed { get; private set; }
@@ -82,7 +82,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { BeforeRead = new(TaskCreationOptions.RunContinuationsAsynchronously) };
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var lease = owner.Acquire("images/photo.jpeg", browser);
         await browser.Reading.Task;
         var retiring = lease.DisposeAsync().AsTask();
@@ -99,7 +99,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser();
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var first = owner.Acquire("images/photo.jpeg", browser);
         var second = owner.Acquire("images/photo.jpeg", browser);
         Assert.Same(first.Url, second.Url);
@@ -121,7 +121,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser();
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var previous = owner.Acquire("images/photo.jpeg", browser);
         Assert.Equal("blob:test-1", await previous.Url);
 
@@ -143,7 +143,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { Gate = new() };
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var first = owner.Acquire("images/photo.jpeg", browser);
         var second = owner.Acquire("images/photo.jpeg", browser);
         await first.DisposeAsync();
@@ -159,7 +159,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { Gate = new() };
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var old = owner.Acquire("images/photo.jpeg", browser);
         while (browser.Transfers == 0) await Task.Delay(1);
         var retiring = old.DisposeAsync().AsTask();
@@ -181,8 +181,8 @@ public sealed class ImageLeaseTests
         using var files = new ImageStoryFiles();
         var source = StorySource.FromDirectory(files.Root);
         var browser = new Browser();
-        var first = StoryImages.FromDirectory(source, files.Root);
-        var second = StoryImages.FromDirectory(source, files.Root);
+        var first = StoryAssets.FromDirectory(source, files.Root);
+        var second = StoryAssets.FromDirectory(source, files.Root);
         var a = first.Acquire("images/photo.jpeg", browser);
         var b = first.Acquire("images/pixel.png", browser);
         var c = second.Acquire("images/photo.jpeg", browser);
@@ -205,7 +205,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { Gate = new() };
-        var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var lease = owner.Acquire("images/photo.jpeg", browser);
         while (browser.Transfers == 0) await Task.Delay(1);
         var disposing = owner.DisposeAsync().AsTask();
@@ -222,7 +222,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { Fail = true };
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
         var first = owner.Acquire("images/photo.jpeg", browser);
         await Assert.ThrowsAsync<JSException>(() => first.Url);
         await first.DisposeAsync();
@@ -262,7 +262,7 @@ public sealed class ImageLeaseTests
     {
         using var files = new ImageStoryFiles();
         var browser = new Browser { FailedImports = 1 };
-        await using var owner = StoryImages.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
 
         var first = owner.Acquire("images/photo.jpeg", browser);
         await Assert.ThrowsAsync<JSException>(() => first.Url);
@@ -281,7 +281,7 @@ public sealed class ImageLeaseTests
         using var files = new ImageStoryFiles();
         var source = new ImageSource(files.Root);
         var browser = new Browser { Gate = new() };
-        var owner = StoryImages.FromSource(StorySource.FromDirectory(files.Root), source);
+        var owner = StoryAssets.FromSource(StorySource.FromDirectory(files.Root), source);
         Assert.Equal(0, source.Opens);
 
         var lease = owner.Acquire("images/photo.jpeg", browser);

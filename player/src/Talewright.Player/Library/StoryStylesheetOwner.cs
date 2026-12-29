@@ -8,22 +8,23 @@ namespace Talewright.Player.Library;
 public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _transition = new(1, 1);
-    private readonly List<StoryImages.Lease> _leases = [];
+    private readonly string _ownerId = Guid.NewGuid().ToString("N");
+    private readonly List<StoryAssets.Lease> _leases = [];
     private Task<IJSObjectReference>? _module;
-    private StoryImages? _images;
+    private StoryAssets? _assets;
     private string[] _paths = [];
     private bool _disposed;
 
-    public Task ApplyAsync(CompilationResult candidate, StoryImages? images, PlayerDiagnostics diagnostics)
+    public Task ApplyAsync(CompilationResult candidate, StoryAssets? assets, PlayerDiagnostics diagnostics)
     {
         if (!candidate.Success) return Task.CompletedTask;
-        return ApplyStylesheetsAsync(images, candidate.Story!.Theme.Stylesheets, diagnostics);
+        return ApplyStylesheetsAsync(assets, candidate.Story!.Theme.Stylesheets, diagnostics);
     }
 
     public Task ClearAsync(PlayerDiagnostics diagnostics) =>
         ApplyStylesheetsAsync(null, [], diagnostics);
 
-    private async Task ApplyStylesheetsAsync(StoryImages? images, IReadOnlyList<string>? stylesheets,
+    private async Task ApplyStylesheetsAsync(StoryAssets? assets, IReadOnlyList<string>? stylesheets,
         PlayerDiagnostics diagnostics)
     {
         var paths = stylesheets?.ToArray() ?? [];
@@ -31,22 +32,22 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (ReferenceEquals(_images, images) && _paths.SequenceEqual(paths, StringComparer.Ordinal)) return;
+            if (ReferenceEquals(_assets, assets) && _paths.SequenceEqual(paths, StringComparer.Ordinal)) return;
 
-            var next = new List<(StoryImages.Lease Lease, string Url)>();
+            var next = new List<(StoryAssets.Lease Lease, string Url)>();
             foreach (var path in paths)
             {
-                if (images is null)
+                if (assets is null)
                 {
                     diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad,
                         PlayerDiagnosticCause.Unavailable, warning: true);
                     continue;
                 }
 
-                StoryImages.Lease? lease = null;
+                StoryAssets.Lease? lease = null;
                 try
                 {
-                    lease = images.Acquire(path, js);
+                    lease = assets.Acquire(path, js);
                     next.Add((lease, await lease.Url));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
@@ -59,7 +60,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
 
             if (_module is null && next.Count == 0 && _leases.Count == 0)
             {
-                _images = images;
+                _assets = assets;
                 _paths = paths;
                 return;
             }
@@ -68,9 +69,9 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
             {
                 var module = await GetModuleAsync();
                 var urls = next.Select(item => item.Url).ToArray();
-                var failures = await module.InvokeAsync<int[]>("replace", new object?[] { urls });
+                var failures = await module.InvokeAsync<int[]>("replace", new object?[] { _ownerId, urls });
                 var failedIndexes = failures.ToHashSet();
-                var active = new List<StoryImages.Lease>();
+                var active = new List<StoryAssets.Lease>();
                 for (var index = 0; index < next.Count; ++index)
                 {
                     var item = next[index];
@@ -89,7 +90,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
                 await ReleaseAsync(_leases);
                 _leases.Clear();
                 _leases.AddRange(active);
-                _images = images;
+                _assets = assets;
                 _paths = paths;
             }
             catch (JSException ex)
@@ -99,7 +100,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
                 await ReleaseAsync(_leases);
                 _leases.Clear();
                 await ReleaseAsync(next.Select(item => item.Lease));
-                _images = images;
+                _assets = assets;
                 _paths = paths;
             }
         }
@@ -122,7 +123,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
         if (_module is null) return;
         try
         {
-            await (await _module).InvokeVoidAsync("clear");
+            await (await _module).InvokeVoidAsync("clear", _ownerId);
         }
         catch (JSException ex)
         {
@@ -130,7 +131,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
         }
     }
 
-    private static async Task ReleaseAsync(IEnumerable<StoryImages.Lease> leases)
+    private static async Task ReleaseAsync(IEnumerable<StoryAssets.Lease> leases)
     {
         foreach (var lease in leases) await lease.DisposeAsync();
     }
@@ -145,7 +146,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
             try
             {
                 if (_module is not null)
-                    await (await _module).InvokeVoidAsync("clear");
+                    await (await _module).InvokeVoidAsync("clear", _ownerId);
             }
             catch (JSDisconnectedException)
             {

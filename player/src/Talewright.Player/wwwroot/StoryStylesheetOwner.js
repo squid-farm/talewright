@@ -1,5 +1,6 @@
-function storyLinks() {
-    return Array.from(document.querySelectorAll("link[data-tw-story-style]"));
+function storyLinks(ownerId) {
+    return Array.from(document.querySelectorAll("link[data-tw-story-style]"))
+        .filter(link => link.dataset.twStoryStyleOwner === ownerId);
 }
 
 function playerStylesheet() {
@@ -7,10 +8,10 @@ function playerStylesheet() {
         .find(link => new URL(link.href, document.baseURI).pathname.endsWith("/_content/Talewright.Player/talewright.css"));
 }
 
-export async function replace(urls) {
+export async function replace(ownerId, urls) {
     const base = playerStylesheet();
     if (!base) throw new Error("The Talewright player stylesheet is unavailable.");
-    storyLinks().forEach(link => link.remove());
+    storyLinks(ownerId).forEach(link => link.remove());
 
     const links = [];
     let previous = base;
@@ -18,6 +19,7 @@ export async function replace(urls) {
         const link = document.createElement("link");
         link.rel = "stylesheet";
         link.dataset.twStoryStyle = "";
+        link.dataset.twStoryStyleOwner = ownerId;
         const loaded = new Promise(resolve => {
             link.addEventListener("load", () => resolve(true), { once: true });
             link.addEventListener("error", () => resolve(false), { once: true });
@@ -38,6 +40,6 @@ export async function replace(urls) {
     return failed;
 }
 
-export function clear() {
-    storyLinks().forEach(link => link.remove());
+export function clear(ownerId) {
+    storyLinks(ownerId).forEach(link => link.remove());
 }

@@ -4,7 +4,7 @@ using Talewright.Talemark.Compilation;
 namespace Talewright.Player.Library;
 
 /// <summary>A retained, compressed story archive. Image and stylesheet bytes are read only on demand.</summary>
-public sealed class ArchiveStoryImages : IStoryImageSource
+public sealed class ArchiveStoryImages : IStoryAssetSource
 {
     private readonly object _sync = new();
     private readonly Stream _input;
@@ -33,7 +33,7 @@ public sealed class ArchiveStoryImages : IStoryImageSource
             var assets = images.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             foreach (var (path, entry) in stylesheets) assets[path] = entry;
             var owner = new ArchiveStoryImages(input, archive, assets);
-            return new(source, StoryImages.FromSource(source, owner));
+            return new(source, StoryAssets.FromSource(source, owner));
         }
         catch
         {

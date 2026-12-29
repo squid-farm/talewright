@@ -26,7 +26,7 @@ public sealed class StoryImageWarmerTests
 {
     private static readonly object Owner = new();
 
-    internal sealed class ImageSource : IStoryImageSource
+    internal sealed class ImageSource : IStoryAssetSource
     {
         public ConcurrentQueue<string> Opened { get; } = new();
         public bool Disposed { get; private set; }
@@ -174,12 +174,12 @@ public sealed class StoryImageWarmerTests
         {
             Story = Compile(neighborCount, imagesPerNeighbor, prefix);
             Source = new ImageSource();
-            Images = StoryImages.FromSource(ImageCatalogue(Story), Source);
+            Images = StoryAssets.FromSource(ImageCatalogue(Story), Source);
         }
 
         public StoryDefinition Story { get; }
         public ImageSource Source { get; }
-        public StoryImages Images { get; }
+        public StoryAssets Images { get; }
 
         private static StoryDefinition Compile(int neighbors, int images, string prefix)
         {
@@ -225,12 +225,12 @@ public sealed class StoryImageWarmerTests
     {
         [Parameter, EditorRequired] public StoryHistory History { get; set; } = default!;
         [Parameter, EditorRequired] public Action<DirectHost> Capture { get; set; } = default!;
-        private StoryImages? _images;
+        private StoryAssets? _images;
         public StoryPlayer Player { get; private set; } = default!;
 
         protected override void OnInitialized() => Capture(this);
 
-        public void SetImages(StoryImages? images)
+        public void SetImages(StoryAssets? images)
         {
             _images = images;
             StateHasChanged();
@@ -238,9 +238,9 @@ public sealed class StoryImageWarmerTests
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
-            builder.OpenComponent<CascadingValue<StoryImages?>>(0);
-            builder.AddAttribute(1, nameof(CascadingValue<StoryImages?>.Value), _images);
-            builder.AddAttribute(2, nameof(CascadingValue<StoryImages?>.ChildContent), (RenderFragment)(child =>
+            builder.OpenComponent<CascadingValue<StoryAssets?>>(0);
+            builder.AddAttribute(1, nameof(CascadingValue<StoryAssets?>.Value), _images);
+            builder.AddAttribute(2, nameof(CascadingValue<StoryAssets?>.ChildContent), (RenderFragment)(child =>
             {
                 child.OpenComponent<StoryPlayer>(0);
                 child.AddAttribute(1, nameof(StoryPlayer.Story), History.Story);
@@ -259,7 +259,7 @@ public sealed class StoryImageWarmerTests
         public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
         private int _rootId;
 
-        public async Task<MediaView> MountAsync(StoryImages images, PlayerDiagnostics diagnostics)
+        public async Task<MediaView> MountAsync(StoryAssets images, PlayerDiagnostics diagnostics)
         {
             var component = (MediaView)InstantiateComponent(typeof(MediaView));
             component.Report = diagnostics;
@@ -268,10 +268,10 @@ public sealed class StoryImageWarmerTests
             return component;
         }
 
-        public Task UpdateAsync(StoryImages images) =>
+        public Task UpdateAsync(StoryAssets images) =>
             RenderRootComponentAsync(_rootId, Parameters(images));
 
-        private static ParameterView Parameters(StoryImages images) =>
+        private static ParameterView Parameters(StoryAssets images) =>
             ParameterView.FromDictionary(new Dictionary<string, object?>
             {
                 [nameof(MediaView.Media)] = new RenderedMedia("images/1a.png", "First"),
@@ -429,9 +429,9 @@ public sealed class StoryImageWarmerTests
         }, ["images/1a.png"]);
         var compilation = StoryCompiler.Compile(source);
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
-        var first = StoryImages.FromSource(source, new ImageSource());
+        var first = StoryAssets.FromSource(source, new ImageSource());
         var replacementSource = new ImageSource();
-        var replacement = StoryImages.FromSource(source, replacementSource);
+        var replacement = StoryAssets.FromSource(source, replacementSource);
         var browser = new Browser();
         var history = new StoryHistory(compilation.Story!, 42);
         history.Choose(history.Current.Choices[0].Key);
@@ -547,7 +547,7 @@ public sealed class StoryImageWarmerTests
 
             Assert.Equal("images/photo.jpeg", Assert.Single(await browser.ReadStartsAsync(1)));
             await WaitUntilAsync(() => browser.Active == 0);
-            var handoff = Assert.IsType<StoryImages.Lease>(loaded.Images!.TryAcquireExisting("images/photo.jpeg"));
+            var handoff = Assert.IsType<StoryAssets.Lease>(loaded.Images!.TryAcquireExisting("images/photo.jpeg"));
             await handoff.Url;
             await handoff.DisposeAsync();
         }
@@ -610,7 +610,7 @@ public sealed class StoryImageWarmerTests
         var compilation = StoryCompiler.Compile(source);
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
         var story = compilation.Story!;
-        var images = StoryImages.FromSource(source, new ImageSource());
+        var images = StoryAssets.FromSource(source, new ImageSource());
         var browser = new Browser();
         var delayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var delayStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -651,10 +651,10 @@ public sealed class StoryImageWarmerTests
             await WaitUntilAsync(() => browser.Active == 0);
 
             Assert.True(warmer.Navigate(Owner, fixture.Story, fixture.Images, new SceneId("scene-1"), TimeSpan.Zero));
-            var first = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            var first = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
             await first.Url;
             warmer.CompleteHandoff();
-            var second = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            var second = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
             Assert.Same(first.Url, second.Url);
 
             await first.DisposeAsync();
@@ -684,7 +684,7 @@ public sealed class StoryImageWarmerTests
             Assert.True(warmer.Navigate(Owner, fixture.Story, fixture.Images,
                 new SceneId("scene-1"), TimeSpan.Zero));
 
-            var presentation = Assert.IsType<StoryImages.Lease>(
+            var presentation = Assert.IsType<StoryAssets.Lease>(
                 fixture.Images.TryAcquireExisting("images/1a.png"));
             Assert.False(presentation.Url.IsCompleted);
             Assert.Equal(1, browser.StartedFor("images/1a.png"));
@@ -711,13 +711,13 @@ public sealed class StoryImageWarmerTests
         var browser = new Browser();
         var gate = browser.Block("images/1a.png");
         var warmer = new StoryImageWarmer(browser);
-        StoryImages.Lease? presentation = null;
+        StoryAssets.Lease? presentation = null;
         try
         {
             warmer.Navigate(Owner, fixture.Story, fixture.Images, fixture.Story.Start, TimeSpan.Zero);
             await browser.ReadStartsAsync(2);
             await WaitUntilAsync(() => browser.Active == 1);
-            presentation = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            presentation = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
 
             for (var cycle = 0; cycle < 4; cycle++)
             {
@@ -746,12 +746,12 @@ public sealed class StoryImageWarmerTests
         var browser = new Browser();
         var gate = browser.Block("images/1a.png");
         var warmer = new StoryImageWarmer(browser);
-        StoryImages.Lease? presentation = null;
+        StoryAssets.Lease? presentation = null;
         try
         {
             warmer.Navigate(Owner, fixture.Story, fixture.Images, fixture.Story.Start, TimeSpan.Zero);
             await browser.ReadStartsAsync(1);
-            presentation = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            presentation = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
             warmer.Navigate(Owner, fixture.Story, fixture.Images, new SceneId("scene-1"), TimeSpan.Zero);
             warmer.CompleteHandoff();
             warmer.Navigate(Owner, fixture.Story, fixture.Images, fixture.Story.Start, TimeSpan.Zero);
@@ -759,7 +759,7 @@ public sealed class StoryImageWarmerTests
             Assert.Equal(1, browser.StartedCount);
             await presentation.DisposeAsync();
             presentation = null;
-            var reacquired = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            var reacquired = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
             await reacquired.DisposeAsync();
             gate.TrySetResult();
             Assert.Equal("images/1b.png", Assert.Single(await browser.ReadStartsAsync(1)));
@@ -888,7 +888,7 @@ public sealed class StoryImageWarmerTests
                 fixture.Story.Start, TimeSpan.Zero);
             warmer.Clear(oldOwner);
 
-            var claim = Assert.IsType<StoryImages.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
+            var claim = Assert.IsType<StoryAssets.Lease>(fixture.Images.TryAcquireExisting("images/1a.png"));
             await claim.Url;
             Assert.Equal(1, browser.StartedFor("images/1a.png"));
             await claim.DisposeAsync();
@@ -933,7 +933,7 @@ public sealed class StoryImageWarmerTests
             await Task.Delay(10, timeout.Token);
     }
 
-    private static async Task WaitForEntryRetirementAsync(StoryImages images, string path)
+    private static async Task WaitForEntryRetirementAsync(StoryAssets images, string path)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (true)

@@ -9,7 +9,7 @@ namespace Talewright.Player.E2E.Tests;
 
 public sealed class StoryStylesheetOwnerTests
 {
-    private sealed class AssetSource(IReadOnlyDictionary<string, string> assets) : IStoryImageSource
+    private sealed class AssetSource(IReadOnlyDictionary<string, string> assets) : IStoryAssetSource
     {
         public ValueTask<Stream> OpenAsync(string path, CancellationToken cancellationToken)
         {
@@ -26,7 +26,8 @@ public sealed class StoryStylesheetOwnerTests
         public List<string[]> Replacements { get; } = [];
         public List<string> Revoked { get; } = [];
         public Dictionary<string, string> Css { get; } = new(StringComparer.Ordinal);
-        public string[] ActiveLinks { get; private set; } = [];
+        private readonly Dictionary<string, string[]> _activeLinks = new(StringComparer.Ordinal);
+        public string[] ActiveLinks => _activeLinks.Values.SelectMany(urls => urls).ToArray();
         public int[] FailedIndexes { get; set; } = [];
         public int ClearCalls { get; private set; }
 
@@ -56,14 +57,15 @@ public sealed class StoryStylesheetOwnerTests
                     Revoked.Add(Assert.IsType<string>(args![0]));
                     break;
                 case "replace":
-                    var urls = Assert.IsType<string[]>(args![0]);
+                    var ownerId = Assert.IsType<string>(args![0]);
+                    var urls = Assert.IsType<string[]>(args[1]);
                     Replacements.Add(urls);
-                    ActiveLinks = urls.Where((_, index) => !FailedIndexes.Contains(index)).ToArray();
+                    _activeLinks[ownerId] = urls.Where((_, index) => !FailedIndexes.Contains(index)).ToArray();
                     result = FailedIndexes;
                     break;
                 case "clear":
+                    _activeLinks.Remove(Assert.IsType<string>(args![0]));
                     ++ClearCalls;
-                    ActiveLinks = [];
                     break;
                 default:
                     throw new InvalidOperationException(identifier);
@@ -141,7 +143,29 @@ public sealed class StoryStylesheetOwnerTests
         Assert.Equal(1, browser.ClearCalls);
     }
 
-    private static StoryImages CreateStory((string Path, string Css)[] stylesheets, out CompilationResult compilation)
+    [Fact]
+    public async Task Clearing_one_owner_preserves_the_other_owners_stylesheets()
+    {
+        var browser = new Browser();
+        var diagnostics = new PlayerDiagnostics();
+        await using var firstOwner = new StoryStylesheetOwner(browser);
+        await using var secondOwner = new StoryStylesheetOwner(browser);
+        await using var first = CreateStory([("first.css", "first")], out var firstCompilation);
+        await using var second = CreateStory([("second.css", "second")], out var secondCompilation);
+
+        await firstOwner.ApplyAsync(firstCompilation, first, diagnostics);
+        var firstUrls = browser.ActiveLinks;
+        await secondOwner.ApplyAsync(secondCompilation, second, diagnostics);
+        var secondUrls = browser.ActiveLinks.Except(firstUrls).ToArray();
+        Assert.Equal(2, browser.ActiveLinks.Length);
+
+        await firstOwner.ClearAsync(diagnostics);
+
+        Assert.Equal(secondUrls, browser.ActiveLinks);
+        Assert.DoesNotContain(firstUrls[0], browser.ActiveLinks);
+    }
+
+    private static StoryAssets CreateStory((string Path, string Css)[] stylesheets, out CompilationResult compilation)
     {
         var declarations = string.Join('\n', stylesheets.Select(sheet => $"    - {sheet.Path}"));
         var manifest = TestStories.DefaultYaml + "\ntheme:\n  stylesheets:\n" + declarations + "\n";
@@ -152,6 +176,6 @@ public sealed class StoryStylesheetOwnerTests
         }, stylesheetPaths: stylesheets.Select(sheet => sheet.Path));
         compilation = StoryCompiler.Compile(source);
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
-        return StoryImages.FromSource(source, new AssetSource(stylesheets.ToDictionary(sheet => sheet.Path, sheet => sheet.Css)));
+        return StoryAssets.FromSource(source, new AssetSource(stylesheets.ToDictionary(sheet => sheet.Path, sheet => sheet.Css)));
     }
 }

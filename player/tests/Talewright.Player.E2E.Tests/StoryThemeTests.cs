@@ -49,6 +49,38 @@ public sealed class StoryThemeTests(WebHostFixture host, ITestOutputHelper outpu
         Assert.Equal("rgb(128, 0, 128)", await ParagraphColorAsync());
     }
 
+    [Fact]
+    [Trait("Host", "Browser")]
+    public async Task Stylesheet_owners_only_replace_and_remove_their_own_links()
+    {
+        var results = await Page.EvaluateAsync<string[]>("""
+        async () => {
+            const url = new URL("./_content/Talewright.Player/StoryStylesheetOwner.js", document.baseURI).href;
+            const { replace, clear } = await import(url);
+            const first = URL.createObjectURL(new Blob([":root {}"], { type: "text/css" }));
+            const second = URL.createObjectURL(new Blob([":root {}"], { type: "text/css" }));
+            const owners = () => Array.from(document.querySelectorAll("link[data-tw-story-style]"))
+                .map(link => link.dataset.twStoryStyleOwner).sort();
+            try {
+                await replace("test-owner-first", [first]);
+                await replace("test-owner-second", [second]);
+                const both = owners().join(",");
+                clear("test-owner-first");
+                const remaining = owners().join(",");
+                clear("test-owner-second");
+                return [both, remaining, owners().join(",")];
+            } finally {
+                clear("test-owner-first");
+                clear("test-owner-second");
+                URL.revokeObjectURL(first);
+                URL.revokeObjectURL(second);
+            }
+        }
+        """);
+
+        Assert.Equal(["test-owner-first,test-owner-second", "test-owner-second", ""], results);
+    }
+
     private async Task UploadThemeAsync(string filename, byte[] archive)
     {
         await UploadBytes(filename, archive);

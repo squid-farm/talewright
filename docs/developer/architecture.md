@@ -451,7 +451,7 @@ the [reader-text grammar](../reference/talemark-operators.md#reader-text-grammar
   `<code>`). `RenderedMedia` preserves inherited style and renders through `MediaView` on all narrative
   surfaces, including choices and chosen-label history.
 - `Components/MediaView.razor` and its JavaScript module: viewport-lazy image streaming into a Blob URL.
-  Each mounted occurrence owns its observer, cancellation and image lease; one accepted `StoryImages`
+  Each mounted occurrence owns its observer, cancellation and image lease; one accepted `StoryAssets`
   generation shares a transfer/Blob URL for each resolved path. Retained history keeps leases; final
   release retires an entry and revokes its URL, without affecting a newer entry for the same path.
   Owner teardown drains asynchronous cleanup. This reduces duplicates, not total unique-image retention.
@@ -466,9 +466,9 @@ the [reader-text grammar](../reference/talemark-operators.md#reader-text-grammar
   Failures are visible and rejected restores do not replace live history or mutate the stored save.
 - `Library/StoryLibraries.cs`: `IStoryLibrary` (List/Load/Open) with `EmbeddedStoryLibrary` (stories compiled into
   the host assembly), `FileSystemStoryLibrary` (folders/zips; desktop only) and `CompositeStoryLibrary`.
-- `Library/StoryImages.cs`: loaded-story-side lazy folder/embedded resource access and generation lifetime.
-  Uses the compiler's safe image catalogue, with symbolic-link rechecks for live folder opens. Discovery
-  never loads image bytes; `StorySource` and `TemplateRenderer` remain free of I/O ownership.
+- `Library/StoryAssets.cs`: loaded-story-side lazy folder/embedded resource access and generation lifetime.
+  Uses the compiler's safe image and stylesheet catalogues, with symbolic-link rechecks for live folder
+  opens. Discovery never loads asset bytes; `StorySource` and `TemplateRenderer` remain free of I/O ownership.
   Built-in hosts explicitly opt into embedded images. Published web games load images over HTTP through
   `PublishedStoryLibrary`, and published desktop games read them from the story folder.
   The folder debugger replaces this capability only on accepted refresh, including image-content edits.
