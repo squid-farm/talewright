@@ -202,7 +202,6 @@
     {
         if (!ReferenceEquals(_startedStory, Story))
         {
-            var initialMount = _startedStory is null;
             _startedStory = Story;
             _pendingApiTransitions.Clear();
             _apiRevision = 0;
@@ -214,7 +213,7 @@
             ResetSession(playthrough,
                 initialAutosave: ResumeHistory is null, preserveExistingFocus: true,
                 initialTriggerSave: ResumeHistory is null, revealStoryBeginning: ResumeHistory is null);
-            _initialApiTransitionType = ResumeHistory is not null || !initialMount ? "load" : "start";
+            _initialApiTransitionType = ResumeHistory is not null ? "load" : "start";
             _autosaveCheckComplete = AutosaveResumeChecked || SaveStore is null || ResumeHistory is not null;
             if (_autosaveCheckComplete) QueueApiTransition(_initialApiTransitionType);
             _resumePrompt = false;
@@ -1001,6 +1000,8 @@
             _imageHandoffPending = false;
         }
 
+        await SyncBrowserApiAsync();
+
         if (SaveStore is not null && !AutosaveResumeChecked && !_autosaveCheckComplete
             && _autosaveCheckStartedGeneration != _generation)
         {
@@ -1055,13 +1056,14 @@
                 // The element can disappear if the player restarts mid-render; nothing to reveal then.
             }
         }
-        await SyncBrowserApiAsync();
     }
 
     private async Task SyncBrowserApiAsync()
     {
-        if (_pendingApiTransitions.Count == 0 || !_autosaveCheckComplete || _resumePrompt || _autosaveStartupError is not null
-            || _storyStage is null || _apiBridgeFailed || _apiSyncInProgress)
+        var replacingInstalledStory = _apiInstalled && !ReferenceEquals(_apiInstalledStory, Story);
+        var canSyncTransitions = _pendingApiTransitions.Count > 0 && _autosaveCheckComplete && !_resumePrompt
+            && _autosaveStartupError is null && _storyStage is not null;
+        if ((!replacingInstalledStory && !canSyncTransitions) || _apiBridgeFailed || _apiSyncInProgress)
             return;
 
         _apiSyncInProgress = true;
@@ -1079,15 +1081,20 @@
                 }
                 _apiModule = module;
             }
-            while (!_disposed && _pendingApiTransitions.TryPeek(out var transition))
+            while (!_disposed)
             {
-                if (_apiInstalled && !ReferenceEquals(_apiInstalledStory, transition.Story))
+                if (_apiInstalled && !ReferenceEquals(_apiInstalledStory, Story))
                 {
                     await _apiModule.InvokeVoidAsync("uninstall");
                     _apiInstalled = false;
                     _apiInstalledStory = null;
                     if (_disposed) return;
+                    continue;
                 }
+
+                if (!_autosaveCheckComplete || _resumePrompt || _autosaveStartupError is not null
+                    || _storyStage is null || !_pendingApiTransitions.TryPeek(out var transition))
+                    return;
 
                 if (_apiInstalled)
                 {

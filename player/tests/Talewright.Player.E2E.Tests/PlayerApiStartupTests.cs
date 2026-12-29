@@ -101,6 +101,40 @@ public sealed class PlayerApiStartupTests
         }
     }
 
+    [Fact]
+    public async Task Replacing_story_uninstalls_old_api_during_autosave_check_and_starts_fresh_game()
+    {
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new BrowserApi()).AddSingleton<PlayerPreferencesStore>().BuildServiceProvider();
+        var bridge = (BrowserApi)services.GetRequiredService<IJSRuntime>();
+        await using var renderer = new PlayerRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(() => renderer.MountAsync(TestStories.Linear.Compile()));
+        await bridge.Installed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var saves = new BlockingAutosaveStore();
+        var replacementStory = new StoryFixture(
+            "gates", TestStories.DefaultManifest(id: "gates").Build(), TestStories.Gates.Tale).Compile();
+        var replacement = renderer.Dispatcher.InvokeAsync(() =>
+            renderer.UpdateAsync(replacementStory, saves));
+        await saves.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await bridge.Uninstalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            Assert.False(bridge.WindowTalewrightInstalled);
+            Assert.Single(bridge.Transitions);
+        });
+
+        saves.ReleaseRead.SetResult();
+        await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        await bridge.TwoTransitionsPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            var transition = bridge.Transitions[1];
+            Assert.Equal("start", transition.Type);
+            Assert.Equal("gates", transition.Snapshot.Meta.StoryId);
+        });
+    }
+
 #pragma warning disable BL0006
     private sealed class PlayerRenderer(IServiceProvider services, ILoggerFactory loggerFactory) : Renderer(services, loggerFactory)
     {
@@ -108,15 +142,21 @@ public sealed class PlayerApiStartupTests
         public TaskCompletionSource PromptRendered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _rootId;
 
-        public Task MountAsync(StoryDefinition story, ISaveStore saves)
+        public Task MountAsync(StoryDefinition story, ISaveStore? saves = null)
         {
             _rootId = AssignRootComponentId(InstantiateComponent(typeof(StoryPlayer)));
-            return RenderRootComponentAsync(_rootId, ParameterView.FromDictionary(new Dictionary<string, object?>
+            return RenderRootComponentAsync(_rootId, Parameters(story, saves));
+        }
+
+        public Task UpdateAsync(StoryDefinition story, ISaveStore? saves) =>
+            RenderRootComponentAsync(_rootId, Parameters(story, saves));
+
+        private static ParameterView Parameters(StoryDefinition story, ISaveStore? saves) =>
+            ParameterView.FromDictionary(new Dictionary<string, object?>
             {
                 [nameof(StoryPlayer.Story)] = story,
                 [nameof(StoryPlayer.SaveStore)] = saves,
-            }));
-        }
+            });
 
         public Task ClickAsync(string label)
         {
@@ -172,6 +212,8 @@ public sealed class PlayerApiStartupTests
 
         public List<(string Type, PlayerApiSnapshot Snapshot)> Transitions { get; } = [];
         public TaskCompletionSource Installed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Uninstalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource TwoTransitionsPublished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? HeldCall { get; init; }
         public TaskCompletionSource HeldCallStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ReleaseHeldCall { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -193,6 +235,7 @@ public sealed class PlayerApiStartupTests
                 if (identifier is "install" or "publish")
                 {
                     Transitions.Add((Assert.IsType<string>(args![1]), Assert.IsType<PlayerApiSnapshot>(args[0])));
+                    if (Transitions.Count == 2) TwoTransitionsPublished.TrySetResult();
                     if (identifier == "install")
                     {
                         if (WindowTalewrightInstalled) throw new JSException("window.Talewright is already installed.");
@@ -200,7 +243,11 @@ public sealed class PlayerApiStartupTests
                         Installed.TrySetResult();
                     }
                 }
-                if (identifier == "uninstall") WindowTalewrightInstalled = false;
+                if (identifier == "uninstall")
+                {
+                    WindowTalewrightInstalled = false;
+                    Uninstalled.TrySetResult();
+                }
                 return default(TValue)!;
             });
 
@@ -248,5 +295,28 @@ public sealed class PlayerApiStartupTests
                 browser.ApiModuleDisposed.TrySetResult();
             }
         }
+    }
+
+    private sealed class BlockingAutosaveStore : ISaveStore
+    {
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<string>> ListAsync(string storyId) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<byte[]> ReadAsync(string storyId, string slot) => throw new NotSupportedException();
+        public Task WriteAsync(string storyId, string slot, byte[] data, bool overwrite = false) => Task.CompletedTask;
+        public Task<byte[]> ReadQuickAsync(string storyId) => throw new NotSupportedException();
+        public Task WriteQuickAsync(string storyId, byte[] data) => Task.CompletedTask;
+
+        public async Task<byte[]> ReadAutosaveAsync(string storyId)
+        {
+            ReadStarted.TrySetResult();
+            await ReleaseRead.Task;
+            throw new FileNotFoundException();
+        }
+
+        public Task WriteAutosaveAsync(string storyId, byte[] data) => Task.CompletedTask;
+        public Task<TriggerSave> ReadTriggerAsync(string storyId) => throw new NotSupportedException();
+        public Task WriteTriggerAsync(string storyId, TriggerSave save) => Task.CompletedTask;
     }
 }
