@@ -448,6 +448,10 @@ internal static class ChoiceReplayIdentity
                 writer.WriteStringValue("text-variable-ref");
                 writer.WriteStringValue(value.Variable.Value);
                 break;
+            case LoopItemRef value:
+                writer.WriteStringValue("loop-item-ref");
+                writer.WriteStringValue(value.Name);
+                break;
             case NameRef value:
                 writer.WriteStringValue("name-ref");
                 writer.WriteStringValue(value.Character.Value);

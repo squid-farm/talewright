@@ -8,7 +8,10 @@ using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Parsing;
 
-internal sealed record VariableDeclaration(VarId Id, string Expression, bool Numeric, SourceLocation Location);
+internal sealed record VariableDeclaration(VarId Id, string Expression, bool Numeric, SourceLocation Location)
+{
+    public IReadOnlyList<string> LoopNames { get; init; } = [];
+}
 
 internal static class VariableDiscovery
 {
@@ -44,6 +47,7 @@ internal static class VariableDiscovery
             changed = false;
             foreach (var declaration in first.Where(declaration => unresolved.Contains(declaration.Id)))
             {
+                symbols.LoopNames = declaration.LoopNames;
                 // Arithmetic and compound assignment constrain a variable to numbers, including self-increments.
                 var expression = declaration.Numeric ? null :
                     ExpressionBinder.Bind(syntax[declaration.Id], symbols, new DiagnosticBag(),

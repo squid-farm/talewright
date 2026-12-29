@@ -643,7 +643,7 @@ Use a block loop to repeat lines for each held group in the player's inventory:
 === camp
 You unpack your bag by the fire.
 {for gear in player:inventory}
-You set something down.
+You lay out {gear#a}{if gear:wet}, still dripping{/if}.
 {/for}
 -> night
 ```
@@ -654,10 +654,35 @@ passes. Talemark fixes the pass list when the loop starts: giving, taking or cha
 does not add, remove or reorder passes. A divert ends the loop immediately, including a redirect from a
 trigger or skill-check outcome.
 
+Inside the loop, `gear` refers to the current group of held copies. It works like an
+[item variable](#remember-an-item), but the name is only available in the loop body as written.
+Partials and fragments inserted there cannot read `gear` directly. To share the current group,
+write `~ var:current = gear` before the insertion and use `{var:current}` in the inserted passage.
+This sets a story variable; it is not local to the loop.
+
+| To… | Write |
+| --- | --- |
+| Show its name | `{gear}` or `{gear:name}` |
+| Use its article or singular/plural grammar | `{gear#a}`, `{gear#the}`, or `{gear#one-many("it", "them")}` |
+| Read a property in text or a condition | `{gear:wet}` or `{if gear:uses > 0}` |
+| Change a property | `~ gear:uses -= 1` |
+| Check which item it is | `{if gear == rope}` |
+| Check if it is still held | `{if player has gear}` |
+| Give or take an item | `~ give player gear` or `~ take player gear` |
+| Read the group's quantity | `{player:inventory:gear:count}` |
+| Remember the group for later | `~ var:chosen = gear` |
+
+If your loop name is `fragment`, `partial`, or `else`, use `:name` to display it in prose or
+quoted text (for example, `{fragment:name}`). Use the bare name to store the group:
+`~ var:chosen = fragment`.
+
+Changing a property may split off a copy. The loop name still refers to the group with the
+original name and properties. For example, if `~ gear:wet = false` changes the last matching copy,
+later reads through `gear` in that pass find nothing. The same applies if you take the last copy.
+
 Loops are available in Talemark 2, the only supported version. Talemark 1 is unsupported and fails
-with migration guidance. For now, only `player:inventory` is a source. The loop name is declared but
-cannot be used in the body yet ([#916](https://github.com/squid-farm/talewright/issues/916)); choices
-inside loops ([#876](https://github.com/squid-farm/talewright/issues/876)), counted loops
+with migration guidance. For now, only `player:inventory` is a source. Choices inside loops
+([#876](https://github.com/squid-farm/talewright/issues/876)), counted loops
 ([#877](https://github.com/squid-farm/talewright/issues/877)) and nested loops are also unsupported.
 Put each loop directive alone on its own line. A space or tab after `for` marks a loop header even
 when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
@@ -972,8 +997,8 @@ the same scalar type on every item that declares it:
 A plain item reference changes the definition, without adding the item to an
 inventory. Its `name` is read-only, so assigning it has no effect.
 
-An item variable can also hold a specific group of held copies (available through
-the engine API; loop assignment is not implemented yet). `has`, `take`, counts
+An item variable can also hold a specific group of held copies: inside an inventory loop,
+`~ var:chosen = gear` stores the group from the current pass. `has`, `take`, counts
 and property reads and changes then target only that group, even when it is no longer at
 the front. The reference follows its stored property values, not a copy ID:
 if no group with those values remains, it holds nothing. When a story update

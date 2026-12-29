@@ -99,6 +99,7 @@ public static class ExpressionFormatter
         FlagRef flag => Reference(Flag, Name(flag.Flag.Value)),
         VarRef variable => Reference(Var, Name(variable.Variable.Value)),
         TextVarRef variable => Reference(Var, Name(variable.Variable.Value)),
+        LoopItemRef item => Name(item.Name),
         NameRef name => Reference(Character(name.Character),
             TryGetSpelling(name.Part, out var part) ? part : throw Invalid("Unknown name part.")),
         PronounRef pronoun => PronounReference(Character(pronoun.Character), pronoun.Form),
@@ -106,6 +107,8 @@ public static class ExpressionFormatter
         ItemNameRef item => item.Item switch
         {
             FixedItemOperand fixedItem => Reference(Item, Name(fixedItem.Item.Value)),
+            ResolvedItemOperand { Expression: LoopItemRef { Name: SceneVocabulary.Fragment or
+                SceneVocabulary.Partial or SceneVocabulary.Else } loop } => Reference(loop.Name, ExpressionVocabulary.Name),
             ResolvedItemOperand resolved => Write(resolved.Expression),
             _ => throw new NotSupportedException($"Unknown item operand '{item.Item.GetType().Name}'."),
         },
