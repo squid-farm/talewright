@@ -10,6 +10,13 @@ namespace Talewright.Talemark.Parsing;
 /// <summary>Combines the root and supporting configuration documents while retaining their source locations.</summary>
 internal static class StoryYamlAssembler
 {
+    private static readonly (string Name, string DuplicateMessage, bool AfterDeclarations)[] SingletonSections =
+    [
+        (ManifestVocabulary.Triggers, $"Only one '{ManifestVocabulary.Triggers}' section is allowed", true),
+        (ManifestVocabulary.Theme, $"Only one '{ManifestVocabulary.Theme}:' section is allowed", false),
+        (ManifestVocabulary.Scripts, $"Only one '{ManifestVocabulary.Scripts}:' declaration is allowed", false),
+    ];
+
     internal static YamlMappingNode? Read(StorySource source, StoryYamlContext yaml, AnalysisCollector? analysis)
     {
         var root = yaml.Parse(StorySource.ManifestFileName, source.Files[StorySource.ManifestFileName]);
@@ -19,12 +26,7 @@ internal static class StoryYamlAssembler
         var declarations = new Dictionary<string, Dictionary<string, SourceLocation>>(StringComparer.Ordinal);
         var flags = new YamlMappingNode();
         var flagLocations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
-        YamlNode? triggers = null;
-        SourceLocation? triggerLocation = null;
-        YamlNode? theme = null;
-        SourceLocation? themeLocation = null;
-        YamlNode? scripts = null;
-        SourceLocation? scriptsLocation = null;
+        var singletons = new Dictionary<string, YamlNode>(StringComparer.Ordinal);
         void Duplicate(string kind, string id, YamlNode node, SourceLocation first) =>
             yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration, $"{kind} '{id}' is declared more than once (first at {first}).", yaml.At(node));
         void AddFlag(YamlNode key, YamlNode value)
@@ -45,7 +47,10 @@ internal static class StoryYamlAssembler
         }
         void Collect(YamlMappingNode document)
         {
-            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars, ManifestVocabulary.Triggers, ManifestVocabulary.Theme, ManifestVocabulary.Scripts);
+            // The editor schema contract reads these explicit vocabulary arguments.
+            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions,
+                ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars,
+                ManifestVocabulary.Triggers, ManifestVocabulary.Theme, ManifestVocabulary.Scripts);
             foreach (var name in new[] { ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Vars })
             {
                 if (Get(document, name) is not { } node || yaml.Mapping(node, name) is not { } map) continue;
@@ -81,39 +86,21 @@ internal static class StoryYamlAssembler
                         "'flags' must be a list or mapping.", yaml.At(flagNode));
                 }
             }
-            if (Get(document, ManifestVocabulary.Triggers) is { } triggerNode)
+            foreach (var (name, duplicateMessage, _) in SingletonSections)
             {
-                if (triggerLocation is { } first)
-                    yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration, $"Only one 'triggers' section is allowed (first at {first}).", yaml.At(triggerNode));
-                else
-                {
-                    triggers = triggerNode;
-                    triggerLocation = yaml.At(triggerNode);
-                }
-            }
-            if (Get(document, ManifestVocabulary.Theme) is { } themeNode)
-            {
-                if (themeLocation is { } first)
+                if (Get(document, name) is { } node && !singletons.TryAdd(name, node))
                     yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration,
-                        $"Only one '{ManifestVocabulary.Theme}:' section is allowed (first at {first}).", yaml.At(themeNode));
-                else
-                {
-                    theme = themeNode;
-                    themeLocation = yaml.At(themeNode);
-                }
-            }
-            if (Get(document, ManifestVocabulary.Scripts) is { } scriptsNode)
-            {
-                if (scriptsLocation is { } first)
-                    yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration,
-                        $"Only one '{ManifestVocabulary.Scripts}:' declaration is allowed (first at {first}).", yaml.At(scriptsNode));
-                else
-                {
-                    scripts = scriptsNode;
-                    scriptsLocation = yaml.At(scriptsNode);
-                }
+                        $"{duplicateMessage} (first at {yaml.At(singletons[name])}).", yaml.At(node));
             }
         }
+
+        void EmitSingletons(YamlMappingNode assembled, bool afterDeclarations)
+        {
+            foreach (var (name, _, emitAfterDeclarations) in SingletonSections)
+                if (emitAfterDeclarations == afterDeclarations && singletons.TryGetValue(name, out var node))
+                    assembled.Add(name, node);
+        }
+
         Collect(root);
         foreach (var (file, text) in source.Files
             .Where(file => file.Key != StorySource.ManifestFileName && StorySource.IsConfigurationFile(file.Key))
@@ -141,11 +128,10 @@ internal static class StoryYamlAssembler
         }
         var assembled = new YamlMappingNode();
         if (Get(root, ManifestVocabulary.Game) is { } rootGame) assembled.Add(ManifestVocabulary.Game, rootGame);
-        if (theme is not null) assembled.Add(ManifestVocabulary.Theme, theme);
-        if (scripts is not null) assembled.Add(ManifestVocabulary.Scripts, scripts);
+        EmitSingletons(assembled, afterDeclarations: false);
         foreach (var (name, map) in sections) assembled.Add(name, map);
         assembled.Add(ManifestVocabulary.Flags, flags);
-        if (triggers is not null) assembled.Add(ManifestVocabulary.Triggers, triggers);
+        EmitSingletons(assembled, afterDeclarations: true);
         return assembled;
     }
 }
