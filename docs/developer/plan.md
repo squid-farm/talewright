@@ -30,7 +30,7 @@ An engine for text-first RPGs and visual novels where:
 
 | # | Decision |
 |---|---|
-| D1 | .NET 10, C# and Blazor. Desktop uses Photino; web uses Blazor WebAssembly. |
+| D1 | .NET, C# and Blazor. Engine libraries target .NET 10 and .NET 11; the player, tools and apps target .NET 11. Desktop uses Photino; web uses Blazor WebAssembly. |
 | D2 | The name is **Talewright**; namespaces and packages are `Talewright.*`. |
 | D3 | License: [MPL-2.0](../../LICENSE). |
 | D4 | Stories are written in **Talemark** (`.tale` files): prose with bold and italic formatting, plus story directives and expressions. Backticks are ordinary text. `story.talewright.yaml` holds story configuration. The compiler is `Talewright.Talemark`; see the [operator registry](../reference/talemark-operators.md). |
@@ -57,7 +57,4 @@ An engine for text-first RPGs and visual novels where:
 - **C# story project:** reference the `Talewright` NuGet packages, register named predicates, stats,
   modifiers, grammar modifiers and rulesets, and build your own web and desktop app. See
   [C# extensions](csharp-extensions.md).
-- **Runtime plugins (superseded):** plugins loaded by the standard player, using sandboxed scripts on the
-  web and trusted DLLs on desktop. Replaced by the plugin contract in
-  [#168](https://github.com/squid-farm/talewright/issues/168): compile-time Talemark generation plus a
-  JavaScript UI bridge, with no runtime DLLs.
+- **Plugins:** see the plugin contract in [#168](https://github.com/squid-farm/talewright/issues/168).
