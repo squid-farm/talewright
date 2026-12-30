@@ -704,10 +704,12 @@ You can also repeat a block a fixed number of times:
 For example, `{for 3}` repeats the body three times. The count can be any number expression,
 such as `{for var:rounds}` or `{for player:hp + 1}`. It is evaluated once when the loop starts, so
 changing a variable in the body does not change how many passes run. A count of zero or less skips
-the body. A literal fraction or a literal above 2,147,483,647 is a compile error; if an expression
-calculates a fraction or a value above that maximum, the loop is skipped and the author debugger
-records an invalid loop count.
-There is no pass limit. Counted loops have no loop name and cannot contain choices. The preview
+the body. A counted loop runs at most 10,000 passes. A literal fraction or a literal above 10,000
+is a compile error. If an expression calculates a fraction, the loop is skipped and the Author
+Debugger records `InvalidLoopCount`. If it calculates a whole number above 10,000, the loop runs
+at most 10,000 passes and the debugger records `LoopPassLimit`. To see these decisions, filter by
+the **Loop** decision kind in the Author Debugger's **Branches** tool.
+Counted loops have no loop name and cannot contain choices. The preview
 shows the body once with its count expression rather than expanding every pass.
 
 An inventory loop can offer one choice per held group, in loop order. If a loop contains a choice,

@@ -233,7 +233,8 @@ public sealed class InventoryLoopSyntaxTests
     }
 
     [Theory]
-    [InlineData("{for 2147483648}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 2,147,483,647")]
+    [InlineData("{for 10001}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 10,000")]
+    [InlineData("{for 2147483648}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 10,000")]
     [InlineData("{for \"three\"}", CompilerDiagnosticCodes.TypeMismatch, "number")]
     [InlineData("{for var:x in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]
     [InlineData("{for scene:player:visits in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]

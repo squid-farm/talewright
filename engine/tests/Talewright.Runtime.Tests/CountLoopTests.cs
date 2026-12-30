@@ -41,6 +41,7 @@ public sealed class CountLoopTests
     [InlineData("3", 3)]
     [InlineData("0", 0)]
     [InlineData("-1", 0)]
+    [InlineData("10000", 10000)]
     public void Counted_loop_runs_the_expected_number_of_passes(string count, int expected)
     {
         var story = Compile(Loop(count, "Pass.\n~ var:passes += 1"));
@@ -108,7 +109,7 @@ public sealed class CountLoopTests
 
     [Theory]
     [InlineData("var:count / 2")]
-    [InlineData("var:count * 1000000000")]
+    [InlineData("var:count * 10000 + 0.5")]
     public void Invalid_computed_count_skips_body_and_is_recorded_for_author_inspection(string count)
     {
         var story = Compile(Loop(count, "Pass."));
@@ -120,6 +121,51 @@ public sealed class CountLoopTests
         Assert.NotNull(author.Inspect().SourceFor(decision));
         Assert.DoesNotContain(author.Current.Document.Blocks, block => block.ToPlainText() == "Pass.");
         Assert.Equal("After.", author.Current.Document.Blocks.Single().ToPlainText());
+    }
+
+    [Theory]
+    [InlineData("var:count + 9998")]
+    [InlineData("var:count * 1000000000")]
+    public void Oversized_whole_count_caps_passes_and_records_the_limit(string count)
+    {
+        var story = Compile(Loop(count, "Pass.\n~ var:passes += 1"));
+        var author = AuthorSession.Create(story, story.Start, true, seed: 42);
+        var inspection = author.Inspect();
+        var decision = Assert.Single(inspection.FindDecisions(kind: DecisionKind.Loop));
+
+        Assert.Equal(DecisionOutcome.Evaluated, decision.Outcome);
+        Assert.Equal(DecisionReason.LoopPassLimit, decision.Reason);
+        Assert.Equal(10000, decision.Limit);
+        Assert.NotNull(inspection.SourceFor(decision));
+        Assert.Equal(10000, author.State.GetVariable(new VarId("passes")));
+        Assert.Equal(10000, author.Current.Document.Blocks.Count(block => block.ToPlainText() == "Pass."));
+        Assert.Equal("After.", author.Current.Document.Blocks[^1].ToPlainText());
+    }
+
+    [Fact]
+    public void Capped_loop_replays_the_same_passes_and_events()
+    {
+        var story = Compile("""
+            === start
+            Start.
+            * [Repeat] -> repeat
+
+            === repeat
+            {for var:count * 1000000000}
+            ~ var:passes += 1
+            {/for}
+            Passes: {var:passes}.
+            * [Finish] -> END
+            """);
+        var history = new StoryHistory(story, 42);
+        history.Choose(history.Current.Choices.Single().Key);
+        var save = history.Save();
+        var restored = StoryHistory.Restore(story, save);
+
+        Assert.Equal(10000, restored.State.GetVariable(new VarId("passes")));
+        Assert.Equal(history.Current.Document.ToPlainText(), restored.Current.Document.ToPlainText());
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(save, restored.Save());
     }
 
     [Fact]
