@@ -40,6 +40,39 @@ public sealed class StoryThemeTests(WebHostFixture host, ITestOutputHelper outpu
 
     [Fact]
     [Trait("Host", "Browser")]
+    public async Task Replacing_a_story_revokes_its_css_background_image_blob()
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                window.revokedThemeUrls = [];
+                const revoke = URL.revokeObjectURL.bind(URL);
+                URL.revokeObjectURL = url => { window.revokedThemeUrls.push(url); revoke(url); };
+            }
+            """);
+        using var themed = new ImageStoryFiles();
+        themed.AddBackgroundTheme();
+        await UploadBytes("background.zip", themed.Zip());
+        await ResolveAutosavePromptAsync(resumeAutosave: false);
+        var paragraph = Page.Locator(".tw-paragraph");
+        await Expect(paragraph).ToHaveCSSAsync("background-color", "rgb(255, 0, 255)");
+        var url = await paragraph.EvaluateAsync<string>("""
+            async element => {
+                const url = getComputedStyle(element).backgroundImage.match(/^url\("(blob:[^"]+)"\)$/)[1];
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                return url;
+            }
+            """);
+
+        await Library();
+        await UploadThemeAsync("plain.zip", PlainStory("plain", "Plain story"));
+
+        await Page.WaitForFunctionAsync("url => window.revokedThemeUrls.includes(url)", url);
+    }
+
+    [Fact]
+    [Trait("Host", "Browser")]
     public async Task Zip_upload_applies_a_declared_story_theme()
     {
         await UploadThemeAsync("zip-theme.zip", ThemedStory("zip-theme", "ZIP theme",

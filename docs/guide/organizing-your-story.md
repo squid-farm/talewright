@@ -156,9 +156,8 @@ settings file, don't split it across files: file names don't control the order.
 
 ## Declare story stylesheets
 
-List CSS files under `theme.stylesheets:` in the order they should eventually
-be loaded. Paths are relative to the story folder and must name existing `.css`
-files:
+List CSS files under `theme.stylesheets:` in the order they should load.
+Paths are relative to the story folder and must name existing `.css` files:
 
 ```yaml
 theme:
@@ -168,8 +167,8 @@ theme:
 ```
 
 The compiler validates and preserves this ordered list. Folder play, ZIP uploads,
-embedded stories, and published games apply these stylesheets in order. The
-Author Debugger is handled separately.
+embedded stories, published games, and the Author Debugger apply these
+stylesheets in order.
 
 ## Declare story scripts
 
@@ -186,7 +185,7 @@ Paths are relative to the story folder and must use `.js` (not `.mjs`). The
 compiler validates and preserves this list but does not execute the modules or
 include them in published games yet.
 
-### Styling the player
+## Styling the player
 
 Themes can set the player's `--tw-*` custom properties: colors
 (`--tw-bg`, `--tw-fg`, `--tw-muted`, `--tw-accent`, `--tw-panel`,
@@ -209,8 +208,18 @@ Story CSS is not sandboxed: selectors using `!important` can also override
 accessibility styles. Check your theme with reader settings enabled and consider
 how each choice affects accessibility.
 
-In this slice, keep stylesheets self-contained; relative `url()` and `@import`
-references and custom font files are not supported yet.
+Story CSS may use `url()` for files in the story's `images/` folder (`.png`,
+`.jpg`, `.jpeg`, and `.webp`) and `@import` for other `.css` files in the story.
+For example, `styles/theme.css` can use `url("../images/parchment.png")` and
+`@import "buttons.css";`. Paths are case-sensitive and must stay inside the
+story folder. Imports cannot form cycles or nest more than 16 levels deep.
+Publishing includes imported story stylesheets automatically; only list the
+entry stylesheets under `theme.stylesheets:`.
+
+Absolute `https:` and `http:` URLs, `data:` URLs, and fragment-only references
+(`#id`) are left unchanged. Custom font files are not supported yet. Invalid,
+missing, and unsupported references are disabled and reported in the player
+diagnostics.
 
 ## After moving files
 

@@ -37,6 +37,9 @@ public enum PlayerDiagnosticCause
     InvalidOperation,
     Unsupported,
     CompilerDiagnostic,
+    FontFilesNotSupported,
+    StylesheetImportCycle,
+    StylesheetImportDepth,
 }
 
 public sealed class PlayerDiagnostics
@@ -188,6 +191,9 @@ public sealed class PlayerDiagnostics
         PlayerDiagnosticCause.HostFailure => "host operation failed",
         PlayerDiagnosticCause.InvalidOperation => "operation failed",
         PlayerDiagnosticCause.Unsupported => "unsupported operation or missing host dependency",
+        PlayerDiagnosticCause.FontFilesNotSupported => "font files are not supported yet",
+        PlayerDiagnosticCause.StylesheetImportCycle => "stylesheet import cycle",
+        PlayerDiagnosticCause.StylesheetImportDepth => "stylesheet import depth limit exceeded",
         PlayerDiagnosticCause.CompilerDiagnostic => "compiler diagnostic",
         _ => throw new ArgumentOutOfRangeException(nameof(cause)),
     };

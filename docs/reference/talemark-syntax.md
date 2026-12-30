@@ -127,8 +127,9 @@ Folder, ZIP, embedded, and published stories use the same inputs.
 
 Only one file may declare `theme:`. Its `stylesheets:` list contains existing, story-relative `.css`
 paths in the order to use; URLs, absolute paths and traversal are invalid. The compiler records and
-validates the list. Folder, ZIP, embedded and published stories load these stylesheets in order;
-Author Debugger support is separate.
+validates the list. Folder, ZIP, embedded and published stories and the Author Debugger load
+these stylesheets in order. See [Styling the player](../guide/organizing-your-story.md#styling-the-player)
+for supported `url()` and `@import` references inside CSS.
 
 Only one file may declare `scripts:`. Its list contains existing, story-relative `.js` ES module paths
 in the order to mount; `.mjs`, URLs, absolute paths and traversal are invalid. The compiler records

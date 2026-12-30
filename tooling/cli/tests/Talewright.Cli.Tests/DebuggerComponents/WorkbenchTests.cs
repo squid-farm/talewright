@@ -65,9 +65,8 @@ public sealed class WorkbenchTests : BunitContext, IAsyncLifetime
 
         var stylesheetOwner = JSInterop.SetupModule("./_content/Talewright.Player/StoryStylesheetOwner.js");
         stylesheetOwner.Setup<int[]>("replace", _ => true).SetResult([]);
-        var assets = JSInterop.SetupModule("./_content/Talewright.Player/Components/MediaView.razor.js");
-        assets.Setup<string>("createUrl", _ => true).SetResult("blob:debugger-theme");
-        assets.SetupVoid("revokeUrl", _ => true);
+        stylesheetOwner.Setup<string>("createUrl", _ => true).SetResult("blob:debugger-theme");
+        stylesheetOwner.SetupVoid("revokeStylesheets", _ => true);
 
         var workbench = Show();
         var theme = workbench.FindComponent<DebuggerStoryTheme>().Instance;

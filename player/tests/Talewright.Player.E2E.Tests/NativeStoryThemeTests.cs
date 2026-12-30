@@ -12,6 +12,26 @@ public sealed class NativeStoryThemeTests(WebHostFixture host, ITestOutputHelper
     protected override bool AutoStartDesktop => false;
 
     [Fact]
+    public async Task Folder_play_paints_a_background_from_a_relative_css_image()
+    {
+        using var themed = new ImageStoryFiles();
+        themed.AddBackgroundTheme();
+        using var stories = new StoryFolders();
+        var plain = stories.Create("plain", "Plain story", []);
+
+        await Driver.StartAsync(themed.Root, plain);
+        var native = Assert.IsType<NativePlayerDriver>(Driver);
+        await Observe(new(null, "CSS background test."));
+        await AssertParagraphBackgroundAsync(native, "CSS background test.", [0, 0, 0]);
+
+        await Library();
+        await Driver.ClickAsync($"Plain story {plain}");
+        await Observe(new(null, "Plain story."));
+        await AssertParagraphPixelAsync(native, "Plain story.", pixel =>
+            Assert.DoesNotContain(string.Join(',', pixel), new[] { "0,0,0", "255,0,255" }));
+    }
+
+    [Fact]
     public async Task Folder_play_replaces_themed_stories_and_clears_styles_for_an_unthemed_story()
     {
         using var stories = new StoryFolders();

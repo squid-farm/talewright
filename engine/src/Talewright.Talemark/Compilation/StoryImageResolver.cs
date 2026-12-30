@@ -16,7 +16,7 @@ public static partial class StoryImageResolver
     public static IEnumerable<string> CompletionPaths(StorySource source) =>
         source.ImagePaths.Where(path => path.StartsWith("images/", StringComparison.Ordinal))
             .Select(path => path["images/".Length..])
-            .Where(path => IsSafePath(path) && Extensions.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            .Where(path => IsSafePath(path) && IsSupportedExtension(System.IO.Path.GetExtension(path)))
             .Order(StringComparer.Ordinal);
 
     /// <summary>
@@ -39,7 +39,7 @@ public static partial class StoryImageResolver
         }
 
         var extension = System.IO.Path.GetExtension(path);
-        if (extension.Length > 0 && !Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        if (extension.Length > 0 && !IsSupportedExtension(extension))
         {
             diagnostics.Error(CompilerDiagnosticCodes.UnsupportedImageFormat,
                 $"Unsupported image format '{extension}' in '{path}'. Use .png, .jpg, .jpeg, or .webp.", location);
@@ -75,7 +75,10 @@ public static partial class StoryImageResolver
         return new ResolvedStoryImage(matches[0], altText);
     }
 
-    internal static bool IsSafePath(string path) =>
+    public static bool IsSupportedExtension(string extension) => Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Validates an already normalized story-relative asset path.</summary>
+    public static bool IsSafePath(string path) =>
         !string.IsNullOrWhiteSpace(path)
         && !path.StartsWith('/')
         && !path.Any(c => c is '\\' or ':' or '?' or '#' || char.IsControl(c))

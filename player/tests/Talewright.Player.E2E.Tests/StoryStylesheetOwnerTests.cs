@@ -7,7 +7,7 @@ using Talewright.Testing;
 
 namespace Talewright.Player.E2E.Tests;
 
-public sealed class StoryStylesheetOwnerTests
+public sealed partial class StoryStylesheetOwnerTests
 {
     private sealed class AssetSource(IReadOnlyDictionary<string, string> assets) : IStoryAssetSource
     {
@@ -55,6 +55,14 @@ public sealed class StoryStylesheetOwnerTests
                     break;
                 case "revokeUrl":
                     Revoked.Add(Assert.IsType<string>(args![0]));
+                    break;
+                case "createStylesheet":
+                    var generated = $"blob:generated-{++_urlCount}";
+                    Css[generated] = Assert.IsType<string>(args![0]);
+                    result = generated;
+                    break;
+                case "revokeStylesheets":
+                    Revoked.AddRange(Assert.IsType<string[]>(args![0]));
                     break;
                 case "replace":
                     var ownerId = Assert.IsType<string>(args![0]);
@@ -166,16 +174,21 @@ public sealed class StoryStylesheetOwnerTests
     }
 
     private static StoryAssets CreateStory((string Path, string Css)[] stylesheets, out CompilationResult compilation)
+        => CreateStory(stylesheets.ToDictionary(sheet => sheet.Path, sheet => sheet.Css),
+            stylesheets.Select(sheet => sheet.Path), [], out compilation);
+
+    private static StoryAssets CreateStory(IReadOnlyDictionary<string, string> files,
+        IEnumerable<string> stylesheets, IEnumerable<string> images, out CompilationResult compilation)
     {
-        var declarations = string.Join('\n', stylesheets.Select(sheet => $"    - {sheet.Path}"));
+        var declarations = string.Join('\n', stylesheets.Select(path => $"    - {path}"));
         var manifest = TestStories.DefaultYaml + "\ntheme:\n  stylesheets:\n" + declarations + "\n";
         var source = new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = manifest,
             ["main.tale"] = "=== start\nTheme test.\n-> END",
-        }, stylesheetPaths: stylesheets.Select(sheet => sheet.Path));
+        }, imagePaths: images, stylesheetPaths: files.Keys.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)));
         compilation = StoryCompiler.Compile(source);
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
-        return StoryAssets.FromSource(source, new AssetSource(stylesheets.ToDictionary(sheet => sheet.Path, sheet => sheet.Css)));
+        return StoryAssets.FromSource(source, new AssetSource(files));
     }
 }
