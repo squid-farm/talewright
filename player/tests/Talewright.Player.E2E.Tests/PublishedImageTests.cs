@@ -45,7 +45,7 @@ public sealed class PublishedImageTests(WebHostFixture host, ITestOutputHelper o
             }
             var image = Page.GetByAltText(alt, new() { Exact = true });
             await image.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await image.ElementHandleAsync());
+            await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
             decoded[alt] = (await image.GetAttributeAsync("src"))!;
             Assert.StartsWith("blob:", decoded[alt]);
         }
@@ -79,7 +79,7 @@ public sealed class PublishedImageTests(WebHostFixture host, ITestOutputHelper o
         await camp.ScrollIntoViewIfNeededAsync();
         Assert.True(await camp.EvaluateAsync<bool>("image => image.getBoundingClientRect().width <= 390"));
         await Choices.First.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Latest).ToContainTextAsync("Next passage.");
         var next = Page.GetByAltText("Next camp", new() { Exact = true });
         await next.ScrollIntoViewIfNeededAsync();

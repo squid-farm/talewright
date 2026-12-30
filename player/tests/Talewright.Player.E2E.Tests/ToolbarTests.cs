@@ -140,16 +140,16 @@ public sealed class ToolbarTests(WebHostFixture host, ITestOutputHelper output) 
         await AssertState(state => Assert.True(state.PassageFocused));
         await Driver.ClickAsync("More actions");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Shift+Tab");
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
         var saves = Page.GetByRole(AriaRole.Button, new() { Name = "Saves", Exact = true });
         await Expect(saves).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Save game", Exact = true })).ToBeEnabledAsync();
         Assert.False(await Page.Locator(".tw-overflow-actions").EvaluateAsync<bool>(
             "menu => menu.contains(document.activeElement)"), "Save refresh must not pull focus into the disclosure.");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Close saves", Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(saves).ToBeFocusedAsync();
     }
 
@@ -212,7 +212,7 @@ public sealed class ToolbarTests(WebHostFixture host, ITestOutputHelper output) 
         var bar = (await Page.Locator(".tw-bar").BoundingBoxAsync())!;
         var choice = (await Choices.First.BoundingBoxAsync())!;
         Assert.True(choice.Y >= bar.Y + bar.Height);
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Observe(new(null, "The new passage is visible."));
         bar = (await Page.Locator(".tw-bar").BoundingBoxAsync())!;
         var passage = (await Latest.BoundingBoxAsync())!;
@@ -244,9 +244,9 @@ public sealed class ToolbarTests(WebHostFixture host, ITestOutputHelper output) 
         var toggle = Page.GetByRole(AriaRole.Button, new() { Name = "More actions" });
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Restart", Exact = true })).ToBeHiddenAsync();
         await toggle.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(toggle).ToBeFocusedAsync();
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
         await toggle.ClickAsync();
@@ -255,7 +255,7 @@ public sealed class ToolbarTests(WebHostFixture host, ITestOutputHelper output) 
         await Expect(dialog).ToBeVisibleAsync();
         Assert.True(await dialog.EvaluateAsync<bool>("e => e.matches(':modal')"));
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Keep playing" })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(toggle).ToBeFocusedAsync();
         Assert.Equal(dark ? "rgb(28, 26, 23)" : "rgb(250, 248, 243)",

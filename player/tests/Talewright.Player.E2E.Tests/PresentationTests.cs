@@ -179,13 +179,13 @@ public sealed class PresentationTests(WebHostFixture host, ITestOutputHelper out
     {
         await Upload(TestStories.Linear);
         await Expect(RevealedPassage).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Choices.First).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Latest).ToContainTextAsync("Second passage text.");
         await Expect(RevealedPassage).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
-        await Page.Keyboard.PressAsync("Space");
+        await Driver.PressAsync("Tab");
+        await Driver.PressAsync("Space");
         await Expect(Latest).ToContainTextAsync("Finished safely.");
         await Expect(RevealedPassage).ToBeFocusedAsync();
         await Expect(Page.GetByRole(AriaRole.Main, new() { Name = "Story transcript" })).ToHaveAttributeAsync("aria-live", "polite");
@@ -249,14 +249,14 @@ public sealed class PresentationTests(WebHostFixture host, ITestOutputHelper out
 
         await Expect(Latest).ToContainTextAsync("The first passage remains here.");
         await Expect(RevealedPassage).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Choices.Nth(1)).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("1");
+        await Driver.PressAsync("1");
         await Page.WaitForTimeoutAsync(1000);
         await Expect(Latest).ToContainTextAsync("The first passage remains here.");
         await Expect(Choices).ToHaveCountAsync(2);
         await Expect(Choices.Nth(0)).ToContainTextAsync("(Unavailable)");
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Latest).ToContainTextAsync("No available actions.");
         await Expect(RevealedPassage).ToBeFocusedAsync();
         await Expect(Choices).ToHaveCountAsync(1);
