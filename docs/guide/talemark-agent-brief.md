@@ -43,6 +43,10 @@ These are defaults for new writing, not instructions to rewrite an author's exis
   branches. Singular they needs plural verb agreement.
 - **Keep the story readable.** Use these features where they express the author's intent; do not
   introduce unnecessary state, conditions or custom extensions.
+- Talemark 2 arithmetic is exact, including fractions. Inventory loops can bind a held item group
+  to an item variable; counted loops run at most 10,000 passes. Use `@fragment` for read-only
+  reusable text, `@partial` when the passage also applies effects, and `@hub-effect` for an effect
+  that runs when a generated hub choice is selected.
 
 For a new story or substantial new dialogue, read **Reader text** as well as the topics for its
 other features. Its speech and grammar conventions are normal authoring practice, not optional polish.
@@ -61,6 +65,8 @@ story. Browser playtesting is a self-contained procedure, not a syntax example.
 | Set a flag, change variables, inventory, stats or standing; automatic triggers | [State and effects](talemark/state.md) |
 | Dialogue, substitutions, pronouns, manipulators, formatting, escapes or images | [Reader text](talemark/text.md) |
 | Hubs, tags, priorities, once-only storylets or generated choices | [Hubs](talemark/hubs.md) |
+| Repeat text or rules for inventory items or counted passes | [Loops](talemark/loops.md) |
+| Reuse read-only prose or passages with effects | [Reusable text](talemark/reusable-text.md) |
 | Skill checks, success/failure branches, hidden rolls or custom stats | [Skill checks](talemark/checks.md) |
 | Validate and playtest using browser tools, without a desktop app | [Browser playtesting](talemark/playtesting.md) |
 
