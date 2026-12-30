@@ -16,6 +16,20 @@ public sealed class RequestFailureTests
     }
 
     [Theory]
+    [InlineData(false, true, "Load request cancelled", true)]
+    [InlineData(false, true, "net::ERR_ABORTED", true)]
+    [InlineData(false, true, "NS_BINDING_ABORTED", true)]
+    [InlineData(false, false, "Load request cancelled", false)]
+    [InlineData(true, true, "Load request cancelled", false)]
+    [InlineData(false, true, "net::ERR_CONNECTION_REFUSED", false)]
+    [InlineData(false, true, null, false)]
+    public void Only_cancellations_of_requests_from_a_replaced_document_are_expected(
+        bool navigationRequest, bool documentReplaced, string? failure, bool expected)
+    {
+        Assert.Equal(expected, PlayerTest.IsReplacedDocumentCancellation(navigationRequest, documentReplaced, failure));
+    }
+
+    [Theory]
     [InlineData(": ResizeObserver loop completed with undelivered notifications.", true)]
     [InlineData("ResizeObserver loop completed with undelivered notifications.", true)]
     [InlineData("Error: ResizeObserver loop completed with undelivered notifications.", false)]

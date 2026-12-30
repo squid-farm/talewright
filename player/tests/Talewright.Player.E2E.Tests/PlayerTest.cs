@@ -12,6 +12,8 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
     private readonly List<string> _errors = [];
     private readonly Dictionary<string, int> _expectedConsoleErrors = new(StringComparer.Ordinal);
     private bool _reloading;
+    private int _document;
+    private readonly Dictionary<IRequest, int> _requestDocuments = [];
     private readonly string _artifacts = Path.Combine(
         Environment.GetEnvironmentVariable("TALEWRIGHT_TEST_RESULTS") ?? Path.Combine(AppContext.BaseDirectory, "test-results"),
         PlayerTarget.IsDesktop ? "linux" : host.BrowserName, Guid.NewGuid().ToString("N"));
@@ -85,9 +87,20 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
                 }
             }
         };
+        Page.FrameNavigated += (_, frame) =>
+        {
+            if (frame == Page.MainFrame)
+            {
+                _document++;
+            }
+        };
+        Page.Request += (_, request) => _requestDocuments[request] = _document;
+        Page.RequestFinished += (_, request) => _requestDocuments.Remove(request);
         Page.RequestFailed += (_, request) =>
         {
-            if (!IsReloadCancellation(_reloading, request.ResourceType, request.Url, request.Failure))
+            var documentReplaced = _requestDocuments.Remove(request, out var issuedBy) && issuedBy < _document;
+            if (!IsReloadCancellation(_reloading, request.ResourceType, request.Url, request.Failure)
+                && !IsReplacedDocumentCancellation(request.IsNavigationRequest, documentReplaced, request.Failure))
             {
                 _errors.Add($"Request failed: {request.Url}: {request.Failure}");
             }
@@ -238,6 +251,12 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
     internal static bool IsReloadCancellation(bool reloading, string resourceType, string url, string? failure) =>
         reloading && resourceType == "image" && url.StartsWith("blob:", StringComparison.Ordinal)
         && failure == "Load request cancelled";
+
+    // A document keeps issuing requests (e.g. lazy module imports) until its replacement commits;
+    // the browser then cancels them. Only those cancellations are expected, not other failures.
+    internal static bool IsReplacedDocumentCancellation(bool navigationRequest, bool documentReplaced, string? failure) =>
+        !navigationRequest && documentReplaced
+        && failure is "Load request cancelled" or "net::ERR_ABORTED" or "NS_BINDING_ABORTED";
 
     // Browsers report deferred resize notifications as an error event, but the notifications
     // are still delivered on the next frame. The toolbar already defers its layout writes.
