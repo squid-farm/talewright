@@ -650,24 +650,20 @@ public sealed class LoopStepTests
     }
 
     [Fact]
-    public void Choices_reached_inside_a_loop_are_rejected()
+    public void Choices_reached_inside_a_loop_are_offered_per_pass()
     {
         var compiled = Compile("""
             === start
-            Pass.
-            ~ var:passes += 1
             * [Finish] -> END
             """, """
             game: {id: loops, title: Loops, start: start, talemark: 2}
-            characters: {player: {first-name: Ada, inventory: [rope]}}
+            characters: {player: {first-name: Ada, inventory: {rope: 1}}}
             items: {rope: Rope}
-            vars: {passes: 0}
             """);
-        var story = WrapInLoop(compiled, 0, 3);
+        var story = WrapInLoop(compiled, 0, 1);
+        var frame = new StorySession(story).Start();
 
-        var error = Assert.Throws<InvalidOperationException>(() => new StorySession(story).Start());
-
-        Assert.Equal("Choices inside loops are not supported yet.", error.Message);
+        Assert.Equal("c0:rope:0", Assert.Single(frame.Choices).Key);
     }
 
     [Fact]

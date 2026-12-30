@@ -118,6 +118,25 @@ public sealed class InventoryLoopSyntaxTests
         Assert.IsType<LoopStep>(Assert.Single(conditional.Then));
     }
 
+    [Fact]
+    public void Inventory_loop_choices_compile_with_conditional_choices_and_fallbacks()
+    {
+        var result = Compile("""
+            === camp
+            {for gear in player:inventory}
+            {if true}
+            * [{gear#a}] {var:chosen = gear} -> END
+            {/if}
+            {/for}
+            * [Never mind] -> END
+            """, Manifest + "\nvars: {chosen: item:rope}");
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var loop = Assert.IsType<LoopStep>(Assert.Single(result.Story!.GetScene(new SceneId("camp")).Steps
+            .OfType<LoopStep>()));
+        Assert.IsType<ChoiceStep>(Assert.Single(Assert.IsType<ConditionalStep>(Assert.Single(loop.Body)).Then));
+    }
+
     [Theory]
     [InlineData("{else}\n", 1, "without a matching")]
     [InlineData("{for gear in player:inventory}\n", 1, "never closed")]
@@ -178,7 +197,6 @@ public sealed class InventoryLoopSyntaxTests
     [InlineData("{for rope in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for camp in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for friendly in player:inventory}\n{/for}", "reserved word")]
-    [InlineData("{for gear in player:inventory}\n* [Choose] -> END\n{/for}", "Choices inside loops")]
     public void Invalid_loop_forms_report_the_loop_diagnostic(string loop, string message)
     {
         var result = Compile($"=== camp\n{loop}\n-> END");
@@ -186,6 +204,32 @@ public sealed class InventoryLoopSyntaxTests
         var diagnostic = Assert.Single(result.Errors);
         Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
         Assert.Contains(message, diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("Before.\n* [Choose] -> END")]
+    [InlineData("* [Choose] -> END\n~ var:count += 1")]
+    public void Inventory_loops_with_choices_reject_nonchoice_steps(string body)
+    {
+        var result = Compile($"=== camp\n{{for gear in player:inventory}}\n{body}\n{{/for}}\n-> END",
+            Manifest + "\nvars: {count: 0}");
+
+        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.StepAfterChoice);
+    }
+
+    [Fact]
+    public void A_step_after_a_loop_with_choices_reports_step_after_choice()
+    {
+        var result = Compile("""
+            === camp
+            {for gear in player:inventory}
+            * [Choose] -> END
+            {/for}
+            After.
+            -> END
+            """);
+
+        Assert.Contains(result.Errors, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.StepAfterChoice);
     }
 
     [Theory]
