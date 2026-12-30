@@ -703,12 +703,30 @@ records an invalid loop count.
 There is no pass limit. Counted loops have no loop name and cannot contain choices. The preview
 shows the body once with its count expression rather than expanding every pass.
 
+An inventory loop can offer one choice per held group, in loop order. If a loop contains a choice,
+its body may contain only choices and `{if}` blocks whose branches contain only choices and more
+conditions; prose, effects, diverts and checks do not belong in that loop. Choices before and after
+the loop keep their usual positions. Choice labels, requirements, `shown` text, effects and choice
+skill checks use that pass's loop item, including when the player makes the choice after the loop
+has finished.
+
+```tale
+=== crafting-item-1
+What do you want to work on?
+{for held in player:inventory}
+* [{held#a}] { var:crafting-item-1 = held } -> crafting-item-2
+{/for}
+* [Never mind] -> workshop
+```
+
+An empty inventory offers no loop choices. If the scene then has no other choice or divert, the
+usual "The story cannot continue" handling applies, so add a fallback choice when needed. Counted
+loops still cannot contain choices, and loops cannot be nested.
+
 Loops are available in Talemark 2, the only supported version. Talemark 1 is unsupported and fails
-with migration guidance. For inventory loops, only `player:inventory` is a source. Choices inside
-inventory loops ([#876](https://github.com/squid-farm/talewright/issues/876)) and nested loops are
-unsupported. Put each loop directive alone on its own line. A space or tab after `for` marks a loop
-header even when the header is incomplete (`{for }`). Without that separator, `{for}` is a bare
-expression.
+with migration guidance. For inventory loops, only `player:inventory` is a source. Put each loop
+directive alone on its own line. A space or tab after `for` marks a loop header even when the header
+is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
 
 **Literal braces.** Write `\{` and `\}` for literal braces in prose. A line starting with `*` followed
 by a space or `[` is a choice; `*emphasis*` at the start of a line is prose.

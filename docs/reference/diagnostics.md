@@ -114,7 +114,7 @@ Giving a character a value does not declare the stat. See the complete
 | ⚠ TW3008 | A hub has no scenes with its tags. | Tag some scenes, or fix the hub's tag. |
 | ⚠ TW3009 | A scene can never be reached. | Link to it, or remove it. Only shown once there are no errors. |
 | TW3010 | Two scenes, fragments or partials have the same id. | Rename one. The message says where the first declaration is. |
-| TW3011 | A non-choice step follows the scene's first choice, including inside another condition branch. | Move prose, images, effects, diverts and checks before the final choice block. |
+| TW3011 | A non-choice step follows the scene's first choice, including inside another condition branch, or appears in a loop that contains choices. | Move prose, images, effects, diverts and checks before the final choice block. A loop with choices may contain only choices and conditions whose branches contain only choices. |
 | ⚠ TW3012 | A line cannot run because an earlier step always leaves its block. | Move the line before the exit, make the exit conditional, or remove the unreachable line. |
 | TW3014 | A scene ID matches a character ID. | Rename either the scene or the character; these IDs must be distinct. |
 | ⚠ TW3015 | A fragment has no valid reference anywhere in the story. | Insert it with `{fragment id}`, or remove the unused declaration. |

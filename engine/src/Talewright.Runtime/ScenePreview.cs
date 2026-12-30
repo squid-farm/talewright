@@ -33,7 +33,8 @@ public static class ScenePreview
         void Render(TemplateBlock block, EvaluationContext scope) =>
             blocks.AddRange(renderer.Render([block], scope).Blocks);
 
-        void Walk(IEnumerable<SceneStep> steps, EvaluationContext scope)
+        void Walk(IEnumerable<SceneStep> steps, EvaluationContext scope, ItemReference? loopItem = null,
+            int groupIndex = 0)
         {
             foreach (var step in steps)
             {
@@ -46,16 +47,24 @@ public static class ScenePreview
                         }
                         else
                         {
-                            Walk(ExpressionEvaluator.IsTrue(branch.Condition, scope) ? branch.Then : branch.Else, scope);
+                            Walk(ExpressionEvaluator.IsTrue(branch.Condition, scope) ? branch.Then : branch.Else,
+                                scope, loopItem, groupIndex);
                         }
                         break;
                     case LoopStep { Collection: InventoryLoopSource source } loop:
+                    {
+                        var groupIndices = new Dictionary<string, int>(StringComparer.Ordinal);
                         foreach (var item in state.GetHeldItems(source.Character))
+                        {
+                            var itemGroupIndex = groupIndices.GetValueOrDefault(item.Item.Value);
+                            groupIndices[item.Item.Value] = itemGroupIndex + 1;
                             Walk(loop.Body, scope with
                             {
                                 LoopItems = LoopItemBindings.ForPass(scope.LoopItems, loop.Name, item),
-                            });
+                            }, item, itemGroupIndex);
+                        }
                         break;
+                    }
                     case LoopStep { Collection: CountLoopSource source } loop:
                         blocks.Add(new RenderedParagraph([
                             new RenderedText($"Repeats {ExpressionFormatter.Format(source.Count)} times.", TextStyle.None),
@@ -70,6 +79,12 @@ public static class ScenePreview
                     case ChoiceStep choiceStep:
                     {
                         var choice = choiceStep.Choice;
+                        var key = loopItem is { } item
+                            ? LoopChoiceKey.For(choice.Key, item.Item.Value, groupIndex)
+                            : choice.Key;
+                        var replayIdentity = loopItem is { } passItem
+                            ? ChoiceReplayIdentity.ForLoopPass(story.ReplayIdentities.For(choice), passItem)
+                            : story.ReplayIdentities.For(choice);
                         var requiresCheck = SkillCheckPreview.TryDescribe(choice.Requires, out var choiceDescription);
                         Func<IReadOnlyList<RenderedInline>> label;
                         if (choice.Label is { } text)
@@ -87,7 +102,7 @@ public static class ScenePreview
                         }
 
                         var candidate = new ChoiceCandidate(
-                            choice.Key,
+                            key,
                             requiresCheck ? new BoolLiteral(false) : choice.Requires,
                             label,
                             requiresCheck
@@ -95,7 +110,7 @@ public static class ScenePreview
                                 : ChoiceAvailability.ShownLabelSource(choice.Shown, label,
                                     text => renderer.RenderInlines(SkillCheckPreview.Sanitize(text), scope)),
                             static _ => { },
-                            story.ReplayIdentities.For(choice));
+                            replayIdentity);
                         var offered = ChoiceAvailability.Evaluate(candidate, scope, capture: false, out _);
                         if (offered is not null)
                         {

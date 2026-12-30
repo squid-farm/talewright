@@ -20,7 +20,7 @@ internal sealed record CheckExecution(DivertTarget? Target, bool TriggerDiverted
 /// <summary>Executes authored steps; StorySession owns entry, transitions, history and presentation.</summary>
 internal sealed class SceneExecutor(StoryDefinition story, EventLog log, TemplateRenderer renderer,
     Func<DivertTarget?> afterBatch, Action<RuleDecision>? observer, bool rememberEntry,
-    Action<SceneDefinition, ChoiceStep, List<RenderedBlock>> makeChoice,
+    Action<SceneDefinition, ChoiceStep, LoopChoicePass?, List<RenderedBlock>> makeChoice,
     Func<int, IEnumerable<RenderedBlock>> notesSince)
 {
     private readonly ReplayIdentityTable _replayIdentities = story.ReplayIdentities;
@@ -33,13 +33,17 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly Dictionary<string, int> _loopCounts = new(StringComparer.Ordinal);
     private readonly List<string> _visits = [];
     private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
-    private readonly List<ChoiceStep> _replayChoices = [];
+    private readonly List<(ChoiceStep Step, LoopChoicePass? Pass)> _replayChoices = [];
     private readonly Dictionary<ChoiceStep, ChoiceCandidate> _choiceCandidates =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ChoiceStep, Dictionary<string, ChoiceCandidate>> _loopChoiceCandidates =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<AuthorEntryReplayStep> _entryReplay = [];
     private readonly Func<int, IEnumerable<RenderedBlock>> _notesSince = notesSince;
     private string _pass = "";
     private IReadOnlyDictionary<string, string>? _loopItems;
+    private ItemReference? _loopItem;
+    private int _loopGroupIndex;
     private Func<SkillCheckExpr, Value>? _resolveExpressionCheck;
     private Func<SkillCheckExpr, Value> ExpressionCheckResolver => _resolveExpressionCheck ??= ResolveExpressionCheck;
     internal EvaluationContext Context
@@ -50,7 +54,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
             return _loopItems is null ? context : context with { LoopItems = _loopItems };
         }
     }
-    public IReadOnlyList<ChoiceStep> ReplayChoices => _replayChoices;
+    public IReadOnlyList<(ChoiceStep Step, LoopChoicePass? Pass)> ReplayChoices => _replayChoices;
     public IReadOnlyList<AuthorEntryReplayStep> EntryReplay => _entryReplay;
 
     /// <summary>
@@ -89,12 +93,17 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         _visits.Clear();
         _settled.Clear();
         _replayChoices.Clear();
+        _choiceCandidates.Clear();
+        _loopChoiceCandidates.Clear();
         _entryReplay.Clear();
         _pass = "";
+        _loopItems = null;
+        _loopItem = null;
+        _loopGroupIndex = 0;
     }
 
     private DivertTarget? Execute(SceneDefinition scene, IReadOnlyList<SceneStep> steps, List<RenderedBlock> blocks,
-        List<VisibleChoice> choices, List<ChoiceStep> replayChoices, bool refresh,
+        List<VisibleChoice> choices, List<(ChoiceStep Step, LoopChoicePass? Pass)> replayChoices, bool refresh,
         out DecisionReason stopReason)
     {
         DivertTarget? target = null;
@@ -107,10 +116,6 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                 continue;
             }
             var id = Scoped(step);
-            if (_pass.Length > 0 && step is ChoiceStep)
-            {
-                throw new InvalidOperationException("Choices inside loops are not supported yet.");
-            }
             var settled = refresh && _settled.Contains(id);
             if (!refresh && rememberEntry)
             {
@@ -260,8 +265,9 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         replayChoices, refresh, out stopReason);
                     break;
                 case ChoiceStep choice:
-                    replayChoices.Add(choice);
-                    var candidate = CreateCandidate(scene, choice, id);
+                    var pass = CreateLoopChoicePass(choice);
+                    replayChoices.Add((choice, pass));
+                    var candidate = CreateCandidate(scene, choice, id, pass);
                     var choiceMark = log.Events.Count;
                     if (refresh && _notes.TryGetValue(id, out var priorNotes))
                         blocks.AddRange(priorNotes);
@@ -292,7 +298,8 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         choiceReason = DecisionReason.ConditionFalse;
                     }
 
-                    Observe(DecisionKind.Choice, id, choiceOutcome, choiceReason, requirement, choiceMark);
+                    Observe(DecisionKind.Choice, pass?.Key ?? id,
+                        choiceOutcome, choiceReason, requirement, choiceMark);
                     if (offered is not null)
                     {
                         choices.Add(offered);
@@ -382,9 +389,41 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         return new CheckExecution(triggerDivert ?? outcome.Divert, triggerDivert is not null);
     }
 
-    public ChoiceView View(ChoiceStep step) =>
-        ChoiceAvailability.CreateView(step.Choice.Key, LabelSource(step, Scoped(step)),
-            _replayIdentities.For(step.Choice));
+    public ChoiceView View(ChoiceStep step) => View(step, pass: null);
+
+    public ChoiceView View(ChoiceStep step, LoopChoicePass? pass)
+    {
+        if (pass is null)
+        {
+            return ChoiceAvailability.CreateView(step.Choice.Key, LabelSource(step, Scoped(step)),
+                _replayIdentities.For(step.Choice));
+        }
+
+        return WithLoopChoicePass(pass, () => ChoiceAvailability.CreateView(pass.Key,
+            LabelSource(step, Scoped(step)), pass.ReplayIdentity));
+    }
+
+    internal T WithLoopChoicePass<T>(LoopChoicePass? pass, Func<T> action)
+    {
+        if (pass is null)
+        {
+            return action();
+        }
+
+        var previousPass = _pass;
+        var previousItems = _loopItems;
+        _pass = pass.Pass;
+        _loopItems = pass.LoopItems;
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            _pass = previousPass;
+            _loopItems = previousItems;
+        }
+    }
 
     public IReadOnlyList<RenderedInline> Render(IReadOnlyList<TemplateInline> text) =>
         renderer.RenderInlines(text, Context);
@@ -394,22 +433,61 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
 
     private string Scoped(SceneStep step) => step.Id + _pass;
 
-    private ChoiceCandidate CreateCandidate(SceneDefinition scene, ChoiceStep step, string subject)
+    private ChoiceCandidate CreateCandidate(SceneDefinition scene, ChoiceStep step, string subject,
+        LoopChoicePass? pass)
     {
-        if (_choiceCandidates.TryGetValue(step, out var cached))
+        if (pass is null)
         {
-            return cached;
+            if (_choiceCandidates.TryGetValue(step, out var cached))
+            {
+                return cached;
+            }
+
+            var candidate = CreateChoiceCandidate(scene, step, subject, pass);
+            _choiceCandidates.Add(step, candidate);
+            return candidate;
         }
 
+        if (!_loopChoiceCandidates.TryGetValue(step, out var candidates))
+        {
+            candidates = new Dictionary<string, ChoiceCandidate>(StringComparer.Ordinal);
+            _loopChoiceCandidates.Add(step, candidates);
+        }
+        if (candidates.TryGetValue(pass.Pass, out var loopCached))
+        {
+            return loopCached;
+        }
+        var loopCandidate = CreateChoiceCandidate(scene, step, subject, pass);
+        candidates.Add(pass.Pass, loopCandidate);
+        return loopCandidate;
+    }
+
+    private ChoiceCandidate CreateChoiceCandidate(SceneDefinition scene, ChoiceStep step, string subject,
+        LoopChoicePass? pass)
+    {
         var label = LabelSource(step, subject);
-        var candidate = new ChoiceCandidate(step.Choice.Key, step.Choice.Requires, label,
+        var candidate = new ChoiceCandidate(pass?.Key ?? step.Choice.Key, step.Choice.Requires, label,
             observer is null
                 ? ChoiceAvailability.ShownLabelSource(step.Choice.Shown, label, Render)
                 : ChoiceAvailability.ShownLabelSource(step.Choice.Shown, label, Render, subject),
-            notes => makeChoice(scene, step, notes),
-            _replayIdentities.For(step.Choice), new ChoiceStepExecution(scene, step));
-        _choiceCandidates.Add(step, candidate);
+            notes => makeChoice(scene, step, pass, notes),
+            pass?.ReplayIdentity ?? _replayIdentities.For(step.Choice),
+            new ChoiceStepExecution(scene, step, pass));
         return candidate;
+    }
+
+    private LoopChoicePass? CreateLoopChoicePass(ChoiceStep step)
+    {
+        if (_loopItem is not { } item)
+        {
+            return null;
+        }
+
+        var key = LoopChoiceKey.For(step.Choice.Key, item.Item.Value, _loopGroupIndex);
+        var replayIdentity = ChoiceReplayIdentity.ForLoopPass(_replayIdentities.For(step.Choice), item);
+        var loopItems = _loopItems?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        return new LoopChoicePass(_pass, loopItems, key, replayIdentity);
     }
 
     private Func<IReadOnlyList<RenderedInline>> LabelSource(ChoiceStep step, string subject) =>
@@ -462,25 +540,40 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
 
     private DivertTarget? ExecuteLoopPasses(SceneDefinition scene, LoopStep loop, int passCount,
         IReadOnlyList<ItemReference>? snapshot, List<RenderedBlock> blocks, List<VisibleChoice> choices,
-        List<ChoiceStep> replayChoices, bool refresh, out DecisionReason stopReason)
+        List<(ChoiceStep Step, LoopChoicePass? Pass)> replayChoices, bool refresh, out DecisionReason stopReason)
     {
         DivertTarget? target = null;
         stopReason = DecisionReason.EarlierDivert;
+        var groupIndices = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var pass = 0; pass < passCount; pass++)
         {
             var previousPass = _pass;
             var previousItems = _loopItems;
+            var previousItem = _loopItem;
+            var previousGroupIndex = _loopGroupIndex;
             _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
             try
             {
                 if (snapshot is not null)
+                {
+                    _loopItem = snapshot[pass];
+                    _loopGroupIndex = groupIndices.GetValueOrDefault(_loopItem.Item.Value);
+                    groupIndices[_loopItem.Item.Value] = _loopGroupIndex + 1;
                     _loopItems = LoopItemBindings.ForPass(previousItems, loop.Name, snapshot[pass]);
+                }
+                else
+                {
+                    _loopItem = null;
+                    _loopGroupIndex = 0;
+                }
                 target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
             }
             finally
             {
                 _pass = previousPass;
                 _loopItems = previousItems;
+                _loopItem = previousItem;
+                _loopGroupIndex = previousGroupIndex;
             }
             if (target is not null)
                 break;

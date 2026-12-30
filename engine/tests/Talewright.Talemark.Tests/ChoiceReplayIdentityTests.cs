@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Talewright.Core;
 using Talewright.Core.Identity;
+using Talewright.Core.State;
+using Talewright.Core.World;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Model;
 
@@ -8,6 +11,28 @@ namespace Talewright.Talemark.Tests;
 
 public sealed class ChoiceReplayIdentityTests
 {
+    [Fact]
+    public void Loop_choice_identity_uses_static_identity_and_captured_item_reference()
+    {
+        static ItemReference Group(int sharpness) => ItemReference.ForGroup(
+            new EntityId("player"), new ItemId("sword"),
+            new HeldItemGroup(ExactNumber.FromInteger(1), new Dictionary<string, ItemPropertyValue>
+            {
+                ["sharpness"] = new ItemPropertyValue.Number(ExactNumber.FromInteger(sharpness)),
+            }));
+
+        var compact = Convert.FromHexString("0102030405060708");
+        var firstGroup = ChoiceReplayIdentity.ForLoopPass(compact, Group(5));
+        var sameGroupAfterEarlierGroupWasTaken = ChoiceReplayIdentity.ForLoopPass(compact, Group(5));
+        var otherGroup = ChoiceReplayIdentity.ForLoopPass(compact, Group(6));
+        var full = ChoiceReplayIdentity.ForLoopPass(new byte[ChoiceReplayIdentity.FullLength], Group(5));
+
+        Assert.Equal(ChoiceReplayIdentity.CompactLength, firstGroup.Length);
+        Assert.Equal(firstGroup, sameGroupAfterEarlierGroupWasTaken);
+        Assert.NotEqual(firstGroup, otherGroup);
+        Assert.Equal(ChoiceReplayIdentity.FullLength, full.Length);
+    }
+
     [Fact]
     public void Compact_identities_keep_the_canonical_destination_encoding()
     {

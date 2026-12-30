@@ -40,12 +40,16 @@ public sealed record AuthorItemDefinitionInspection(ItemId Item, ItemPropertySna
 public sealed class AuthorInspection
 {
     private readonly IReadOnlyDictionary<(SceneId Scene, string Step), SourceRange> _stepSources;
+    private readonly IReadOnlyDictionary<(SceneId Scene, string Choice), SourceRange> _choiceSources;
 
     internal AuthorInspection(StoryDefinition story, IGameStateView state, IReadOnlyList<GameEvent> events,
         IReadOnlyList<RuleDecision> decisions, bool decisionsCaptured)
     {
         _stepSources = story.Scenes.SelectMany(scene => SceneSteps.Walk(scene.Steps)
             .Select(step => (Key: (scene.Id, step.Id), step.Source))).ToDictionary(step => step.Key, step => step.Source);
+        _choiceSources = story.Scenes.SelectMany(scene => SceneSteps.Walk(scene.Steps).OfType<ChoiceStep>()
+            .Select(step => (Key: (scene.Id, step.Choice.Key), step.Source)))
+            .ToDictionary(step => step.Key, step => step.Source);
         Seed = state.Seed;
         TalemarkVersion = story.TalemarkVersion;
         RollCount = state.RollCount;
@@ -123,10 +127,20 @@ public sealed class AuthorInspection
     public IReadOnlyList<AuthorSceneInspection> Scenes { get; }
     public IReadOnlyList<AuthorTriggerInspection> Triggers { get; }
 
-    public SourceRange? SourceFor(RuleDecision decision) =>
-        decision.Scene is { } scene
-            ? _stepSources.GetValueOrDefault((scene, WithoutLoopPasses(decision.Subject)))
+    public SourceRange? SourceFor(RuleDecision decision)
+    {
+        if (decision.Scene is not { } scene)
+            return null;
+
+        var subject = WithoutLoopPasses(decision.Subject);
+        if (_stepSources.TryGetValue((scene, subject), out var source))
+            return source;
+
+        var keyEnd = subject.IndexOf(':');
+        return keyEnd > 0
+            ? _choiceSources.GetValueOrDefault((scene, subject[..keyEnd]))
             : null;
+    }
 
     private static string WithoutLoopPasses(string subject)
     {
