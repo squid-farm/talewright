@@ -307,12 +307,6 @@ internal sealed partial class TaleBinder
                         "Choices can't be inside a counted loop.", At(indent));
                     return;
                 }
-                if (loopFrame is not null)
-                {
-                    _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop,
-                        "Choices inside loops aren't supported yet (#876).", At(indent));
-                    return;
-                }
                 ParseChoice(syntax);
                 return;
             case TaleLineKind.Divert:

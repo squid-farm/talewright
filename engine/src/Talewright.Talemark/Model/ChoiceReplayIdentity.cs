@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
@@ -17,6 +18,30 @@ internal static class ChoiceReplayIdentity
 {
     internal const int CompactLength = 8;
     internal const int FullLength = 32;
+    internal const string LoopChoiceDomainTag = "talewright-loop-choice-v1";
+
+    internal static byte[] ForLoopPass(ReadOnlyMemory<byte> identity, ItemReference item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (identity.Length is not (CompactLength or FullLength))
+        {
+            throw new ArgumentException("A choice replay identity must be 8 or 32 bytes.", nameof(identity));
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendLengthPrefixed(hash, Encoding.UTF8.GetBytes(LoopChoiceDomainTag));
+        AppendLengthPrefixed(hash, identity.Span);
+        AppendLengthPrefixed(hash, Encoding.UTF8.GetBytes(item.Encode()));
+        return hash.GetHashAndReset()[..identity.Length];
+    }
+
+    private static void AppendLengthPrefixed(IncrementalHash hash, ReadOnlySpan<byte> value)
+    {
+        Span<byte> length = stackalloc byte[sizeof(int)];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(length, value.Length);
+        hash.AppendData(length);
+        hash.AppendData(value);
+    }
 
     /// <summary>Computes identities for compiler-owned definitions and records them on those definitions.</summary>
     internal static ReplayIdentityTable Assign(IEnumerable<SceneDefinition> scenes,

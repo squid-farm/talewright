@@ -105,8 +105,10 @@ public sealed record MapRunView(
                 }
                 case ChoiceMade choice:
                 {
+                    var keyEnd = choice.ChoiceKey.IndexOf(':');
+                    var choiceKey = keyEnd > 0 ? choice.ChoiceKey[..keyEnd] : choice.ChoiceKey;
                     var selected = storyMap.Diverts.Where(divert =>
-                        divert.From == choice.Scene && divert.ChoiceKey == choice.ChoiceKey).ToArray();
+                        divert.From == choice.Scene && divert.ChoiceKey == choiceKey).ToArray();
                     pendingItem = selected.Length == 1 && selected[0].Outcome is null
                         ? ItemFor(selected[0])
                         : null;
