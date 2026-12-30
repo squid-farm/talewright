@@ -261,6 +261,7 @@ public static class StoryCompiler
             UndoEnabled = manifest.UndoEnabled,
             AutosaveEnabled = manifest.AutosaveEnabled,
             Theme = manifest.Theme,
+            Scripts = manifest.Scripts,
             CharacterSheet = characterSheet,
             Creation = manifest.Creation,
             Start = new SceneId(manifest.Start),

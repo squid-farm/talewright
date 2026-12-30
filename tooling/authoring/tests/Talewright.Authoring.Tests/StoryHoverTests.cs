@@ -426,6 +426,19 @@ public sealed class StoryHoverTests
     }
 
     [Fact]
+    public void Script_manifest_key_uses_its_schema_hover()
+    {
+        var yaml = Manifest + "\nscripts: []";
+        var analysis = Source("=== first\n-> END", yaml);
+        var scripts = yaml.IndexOf("scripts", StringComparison.Ordinal);
+        var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis,
+            Position(StorySource.ManifestFileName, yaml[..(scripts + 2)])));
+
+        Assert.Contains("Ordered story-relative .js ES module paths", hover.PlainText);
+        Assert.Contains("never executes", hover.PlainText);
+    }
+
+    [Fact]
     public void Ruleset_and_story_ids_have_typed_help()
     {
         var yaml = Manifest.Replace("  ruleset: rpg", "  ruleset: {base: rpg}");

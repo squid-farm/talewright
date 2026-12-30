@@ -45,7 +45,7 @@ function markdownYaml(source, index) {
 
 test('schema validates the organization guide settings and trigger examples', async () => {
   const guide = await read('docs/guide/organizing-your-story.md');
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < 7; index++) {
     const name = `organization guide YAML example ${index + 1}`;
     assertValid(validateManifest, parsedYaml(markdownYaml(guide, index), name), name);
   }
@@ -76,6 +76,25 @@ test('theme stylesheet schema accepts ordered relative CSS paths and rejects uns
   }
   assertInvalid(theme, { stylesheets: ['styles/base.css', 'styles/base.css'] }, 'duplicate stylesheet path');
   assertInvalid(theme, { styles: {} }, 'unimplemented theme key', 'additionalProperties');
+});
+
+test('script schema accepts ordered relative JS module paths and rejects unsafe entries', () => {
+  const scriptPath = compileSubschema(schema.definitions.scriptPath);
+  assertValid(validateManifest, { scripts: [] }, 'empty script list');
+  assertValid(validateManifest, { scripts: ['scripts/ambient-audio.js', 'effects/passage-effects.JS'] },
+    'ordered script paths');
+  assertValid(scriptPath, 'scripts/worker.js', 'valid script path');
+  for (const path of [
+    '', 'scripts/worker.mjs', '../scripts/worker.js', '/scripts/worker.js', 'C:/scripts/worker.js',
+    'https://example.test/worker.js', 'data:text/javascript,worker.js', 'scripts\\worker.js',
+    'scripts/worker.js?version=1', 'scripts/worker.js#draft', 'scripts//worker.js',
+    'scripts/\u0001worker.js', 'scripts/\u007Fworker.js', 'scripts/\u0085worker.js',
+  ]) {
+    assertInvalid(scriptPath, path, `invalid script path ${JSON.stringify(path)}`);
+  }
+  assertInvalid(validateManifest, { scripts: ['scripts/worker.js', 'scripts/worker.js'] },
+    'duplicate script path', 'uniqueItems');
+  assertInvalid(validateManifest, { scripts: 'scripts/worker.js' }, 'scripts must be a list');
 });
 
 test('schema accepts Talemark 2 and rejects retired and unsupported versions', () => {
@@ -433,7 +452,7 @@ test('schema rejects null for each optional manifest container', () => {
     ['game', 'creation', 'presets', 'explorer'], ['game', 'creation', 'presets', 'explorer', 'stats'],
     ['characters'], ['characters', 'player'], ['characters', 'player', 'stats'],
     ['characters', 'player', 'inventory'], ['items'], ['items', 'coin', 'modifiers'],
-    ['factions'], ['flags'], ['vars'], ['triggers'],
+    ['factions'], ['flags'], ['vars'], ['triggers'], ['scripts'],
   ];
   for (const path of paths) {
     const manifest = structuredClone(base);

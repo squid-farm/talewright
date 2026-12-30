@@ -686,6 +686,92 @@ public sealed class StorySourceTests : IDisposable
     }
 
     [Fact]
+    public void Script_catalogues_exclude_module_bytes_and_match_folder_zip_and_memory_sources()
+    {
+        var scripts = Path.Combine(_root, "scripts");
+        Directory.CreateDirectory(scripts);
+        File.WriteAllText(Path.Combine(scripts, "ambient-audio.js"), "throw new Error('not executed');");
+        var effects = Path.Combine(_root, "effects");
+        Directory.CreateDirectory(effects);
+        File.WriteAllText(Path.Combine(effects, "passage-effects.JS"), "throw new Error('not executed');");
+
+        var directory = StorySource.FromDirectory(_root);
+        string[] expectedPaths = ["effects/passage-effects.JS", "scripts/ambient-audio.js"];
+        Assert.Equal(expectedPaths, directory.ScriptPaths.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(directory.Files.Keys, path => path.EndsWith(".js", StringComparison.OrdinalIgnoreCase));
+
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var script = new StreamWriter(archive.CreateEntry("wrapped/scripts/ambient-audio.js").Open()))
+                script.Write("throw new Error('not executed');");
+            using (var script = new StreamWriter(archive.CreateEntry("wrapped/effects/passage-effects.JS").Open()))
+                script.Write("throw new Error('not executed');");
+            using (var manifest = new StreamWriter(archive.CreateEntry($"wrapped/{StorySource.ManifestFileName}").Open()))
+                manifest.Write(Manifest);
+        }
+
+        buffer.Position = 0;
+        var zipped = StorySource.FromZip(buffer);
+        Assert.Equal(expectedPaths, zipped.ScriptPaths.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(zipped.Files.Keys, path => path.EndsWith(".js", StringComparison.OrdinalIgnoreCase));
+
+        var paths = new List<string>(expectedPaths);
+        var memory = new StorySource(new Dictionary<string, string>(), scriptPaths: paths);
+        paths.Clear();
+        Assert.Equal(expectedPaths, memory.ScriptPaths.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Direct_script_catalogues_reject_unsafe_duplicate_and_excessively_nested_paths()
+    {
+        var files = new Dictionary<string, string>();
+        foreach (var path in new[]
+        {
+            "scripts/../worker.js", "/scripts/worker.js", "C:/scripts/worker.js",
+            "https://example.test/worker.js", @"scripts\worker.js", "scripts/worker.js?version=1",
+            "scripts/worker.js#draft", "scripts/worker.mjs",
+        })
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                new StorySource(files, scriptPaths: [path]));
+        }
+
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, scriptPaths: ["scripts/worker.js", "scripts/worker.js"]));
+        Assert.Throws<InvalidDataException>(() =>
+            new StorySource(files, scriptPaths: [string.Join('/', Enumerable.Repeat("d", 65)) + "/worker.js"]));
+    }
+
+    [Fact]
+    public void Zip_script_catalogues_reject_duplicate_members_links_and_excessive_nesting()
+    {
+        using var duplicate = new MemoryStream();
+        using (var archive = new ZipArchive(duplicate, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.CreateEntry("scripts/worker.js");
+            archive.CreateEntry("scripts/worker.js");
+        }
+        duplicate.Position = 0;
+        Assert.Contains("duplicate", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(duplicate)).Message);
+
+        using var symbolicLink = new MemoryStream();
+        using (var archive = new ZipArchive(symbolicLink, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var script = archive.CreateEntry("scripts/worker.js");
+            script.ExternalAttributes = unchecked((int)0xA1FF0000);
+        }
+        symbolicLink.Position = 0;
+        Assert.Contains("symbolic links", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(symbolicLink)).Message);
+
+        using var nested = new MemoryStream();
+        using (var archive = new ZipArchive(nested, ZipArchiveMode.Create, leaveOpen: true))
+            archive.CreateEntry(string.Join('/', Enumerable.Repeat("d", 65)) + "/worker.js");
+        nested.Position = 0;
+        Assert.Contains("64 levels", Assert.Throws<InvalidDataException>(() => StorySource.FromZip(nested)).Message);
+    }
+
+    [Fact]
     public void Zip_stylesheet_catalogues_reject_duplicate_members_links_and_excessive_nesting()
     {
         using var duplicate = new MemoryStream();
