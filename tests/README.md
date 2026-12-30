@@ -433,8 +433,9 @@ Browser observations read the DOM in one synchronous snapshot so an upload or li
 remove controls between a presence check and a text read. A driver regression exercises rapid replacements.
 
 Both drivers gate actions and observations on the player's readiness contract: nothing visible may be
-`aria-busy="true"`. The browser driver checks the DOM; the native adapter checks the AT-SPI busy state, which
-WebKitGTK maps from `aria-busy`. Act through the driver (`Driver.PressAsync` rather than `Page.Keyboard`) and
+`aria-busy="true"`. The browser driver checks the DOM; the native adapter waits for the player's AT-SPI root
+and checks the busy state, which WebKitGTK maps from `aria-busy`.
+Act through the driver (`Driver.PressAsync` rather than `Page.Keyboard`) and
 wait on locators (`WaitForElement`, `Expect`) rather than pinned element handles, which wait forever on a node
 Blazor has replaced. `ReadinessGuardTests` counts raw keyboard input, element handles, fixed sleeps and timeout
 overrides outside the drivers against an allow-list with a reason for each use, such as an absence check or a

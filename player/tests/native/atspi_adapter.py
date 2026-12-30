@@ -104,16 +104,24 @@ class Desktop:
         # WebKitGTK maps aria-busy="true" to STATE_BUSY and does not expose hidden regions.
         root = self.root()
         if root is None:
-            return []
+            return None
         return [normalized(node.name) or node.getRoleName() for node in nodes(root)
                 if node.getState().contains(pyatspi.STATE_BUSY)]
 
     def when_ready(self, predicate, description):
         """Every action and observation waits for the player's readiness contract before touching the app."""
+        def ready():
+            busy = self.busy_regions()
+            if busy is not None and not busy:
+                return predicate()
+
         try:
-            return self.wait(lambda: None if self.busy_regions() else predicate(), description)
+            return self.wait(ready, description)
         except TimeoutError as error:
             busy = self.busy_regions()
+            if busy is None:
+                raise TimeoutError(f"Native action timed out: {description}; "
+                                   "the player's AT-SPI root is unavailable") from error
             if not busy:
                 raise
             raise TimeoutError(f"Native action timed out: {description}; "
