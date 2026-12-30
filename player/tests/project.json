@@ -7,6 +7,8 @@
       "cache": false,
       "inputs": [
         "default",
+        "{workspaceRoot}/player/src/Talewright.Player/Components/**/*.razor",
+        "{workspaceRoot}/player/src/Talewright.Player/wwwroot/talewright.css",
         "{workspaceRoot}/player/src/Talewright.Player/**/*.js",
         "testWorkflow"
       ],
