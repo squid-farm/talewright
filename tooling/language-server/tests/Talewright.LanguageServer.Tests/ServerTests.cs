@@ -793,6 +793,30 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Workspace_reload_preserves_a_declared_script_and_reports_its_removal()
+    {
+        await using var client = new Client();
+        const string script = "scripts/hook.js";
+        var scriptFile = client.PathOf(script);
+        Directory.CreateDirectory(Path.GetDirectoryName(scriptFile)!);
+        File.WriteAllText(scriptFile, "throw new Error('not executed');");
+        await client.Initialize();
+        await client.Open(StorySource.ManifestFileName, Manifest + $"\nscripts: [{script}]", 1);
+        Assert.Empty(await client.Diagnostics(StorySource.ManifestFileName, 1));
+
+        File.WriteAllText(client.PathOf("start.tale"), Valid.Replace("Hello.", "Changed."));
+        await client.Watch("start.tale", 2);
+        Assert.Empty(await client.Diagnostics(StorySource.ManifestFileName, 1));
+
+        File.Delete(scriptFile);
+        File.WriteAllText(client.PathOf("start.tale"), Valid);
+        await client.Watch("start.tale", 2);
+        var missing = Assert.Single(await client.Diagnostics(StorySource.ManifestFileName, 1));
+        Assert.Equal("TW4010", missing.GetProperty("code").GetString());
+        Assert.Contains($"Script '{script}' was not found", missing.GetProperty("message").GetString());
+    }
+
+    [Fact]
     public async Task Invalid_lint_configuration_is_diagnosed_and_recovers_after_watched_change()
     {
         await using var client = new Client();
