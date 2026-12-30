@@ -63,8 +63,15 @@ public sealed class WorkbenchTests : BunitContext, IAsyncLifetime
         File.WriteAllText(manifestPath, originalManifest + "\ntheme:\n  stylesheets:\n    - theme.css\n");
         File.WriteAllText(Path.Combine(_root.FullName, "theme.css"), ":root { --tw-accent: purple; }");
 
+        var firstReplacement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondReplacement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stylesheetOwner = JSInterop.SetupModule("./_content/Talewright.Player/StoryStylesheetOwner.js");
-        stylesheetOwner.Setup<int[]>("replace", _ => true).SetResult([]);
+        // Stylesheet I/O can finish after the last render, so wait for the JS calls directly.
+        stylesheetOwner.Setup<int[]>("replace", _ =>
+        {
+            if (!firstReplacement.TrySetResult()) secondReplacement.TrySetResult();
+            return true;
+        }).SetResult([]);
         stylesheetOwner.Setup<string>("createUrl", _ => true).SetResult("blob:debugger-theme");
         stylesheetOwner.SetupVoid("revokeStylesheets", _ => true);
 
@@ -73,21 +80,23 @@ public sealed class WorkbenchTests : BunitContext, IAsyncLifetime
         Assert.NotNull(theme.Compilation);
         Assert.Equal(["theme.css"], theme.Compilation.Story!.Theme.Stylesheets);
         Assert.NotNull(theme.ThemeAssets);
-        workbench.WaitForAssertion(() =>
+        await firstReplacement.Task.WaitAsync(Reload);
+        await workbench.InvokeAsync(() =>
         {
             var applied = Assert.Single(stylesheetOwner.Invocations["replace"]);
             Assert.Equal(["blob:debugger-theme"], Assert.IsType<string[]>(applied.Arguments[1]));
-        }, Reload);
+        });
 
         File.WriteAllText(manifestPath, originalManifest);
         workbench.WaitForAssertion(() => Assert.Equal("Restart required", workbench.Find(".source-status").TextContent), Reload);
         await workbench.Find(".source-status").ClickAsync(new MouseEventArgs());
-        workbench.WaitForAssertion(() =>
+        await secondReplacement.Task.WaitAsync(Reload);
+        await workbench.InvokeAsync(() =>
         {
             var replacements = stylesheetOwner.Invocations["replace"];
             Assert.Equal(2, replacements.Count);
             Assert.Empty(Assert.IsType<string[]>(replacements[1].Arguments[1]));
-        }, Reload);
+        });
     }
 
     [Fact]

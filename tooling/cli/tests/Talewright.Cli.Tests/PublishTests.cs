@@ -1491,6 +1491,39 @@ public sealed class PublishTests : IDisposable
     }
 
     [Fact]
+    public void Story_read_failure_escapes_paths_in_publish_errors()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        const string linkName = "bad\tlink.tale";
+        File.CreateSymbolicLink(Path.Combine(Story, linkName), Path.Combine(Story, "chapters", "main.tale"));
+
+        var result = Run();
+
+        Assert.Equal(2, result.Code);
+        Assert.Contains(@"bad\u0009link.tale", result.Error);
+        Assert.False(result.Error.Contains(linkName, StringComparison.Ordinal));
+        Assert.Empty(result.Output);
+        Assert.False(File.Exists(Zip));
+    }
+
+    [Fact]
+    public void Compiler_diagnostics_escape_terminal_controls_in_publish_output()
+    {
+        const string controls = "\u001B\u009B";
+        File.WriteAllText(Path.Combine(Story, "chapters", "main.tale"),
+            $"=== a\n* [Go] -> END {controls}");
+
+        var result = Run();
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains(@"\u001B\u009B", result.Output);
+        Assert.False(result.Output.Contains(controls, StringComparison.Ordinal));
+        Assert.Contains("Publication failed: the story has compiler errors.", result.Error);
+        Assert.False(File.Exists(Zip));
+    }
+
+    [Fact]
     public void Publication_does_not_treat_or_ship_generic_story_yaml_as_the_manifest()
     {
         File.WriteAllText(Path.Combine(Story, "story.yaml"), "id: other\ntitle: Other tool\n");

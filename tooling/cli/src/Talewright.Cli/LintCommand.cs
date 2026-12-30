@@ -88,11 +88,11 @@ public sealed class LintCommand : Command<LintSettings>
         {
             foreach (var diagnostic in result.CompilerDiagnostics)
             {
-                writers.Output.WriteLine(diagnostic);
+                CommandLine.WriteHumanDiagnostic(writers.Output, diagnostic.ToString());
             }
             foreach (var diagnostic in result.RuleDiagnostics)
             {
-                writers.Output.WriteLine(diagnostic);
+                CommandLine.WriteHumanDiagnostic(writers.Output, diagnostic.ToString());
             }
             writers.Output.WriteLine(success ? "Lint succeeded." : "Lint failed.");
         }
