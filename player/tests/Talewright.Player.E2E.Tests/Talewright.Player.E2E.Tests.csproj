@@ -6,10 +6,10 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);BL0016</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../../engine/tests/Talewright.TestStories/Talewright.TestStories.csproj" />
     <ProjectReference Include="../../src/Talewright.Player/Talewright.Player.csproj" />
