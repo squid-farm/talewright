@@ -650,6 +650,14 @@ Back and Forward use the same replay: `StoryHistory` rebuilds a session from the
 _cursor_ outcome identities. Live choice keys still identify player actions; evidence-backed saves
 use outcome identities for replay compatibility.
 
+Each recorded history step contains a typed input (currently a choice key and its optional replay
+identity) and an origin (player or automatic). Replay separately tracks whether a transition consumed
+a saved input or was inserted during normalization. The cursor counts applied steps, not transcript
+frames. When evidence is available, it has one entry per cursor position, starting with the initial
+state at cursor zero; recording from an earlier cursor truncates redo steps and their evidence
+together. Transcript updates are separate from step recording, and the save boundary still reads
+and writes the existing choice-key and identity sequences.
+
 Restore, automatic-transition normalization, continuation-base replay, and Back/Forward all use the
 same replay engine. Restore and continuation-base replay walk the complete saved timeline, including
 redo, once; navigation replays only the requested prefix once. When restore requests a cursor, the
