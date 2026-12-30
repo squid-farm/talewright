@@ -36,21 +36,33 @@ public sealed class NativeHostLauncherTests : IDisposable
     }
 
     [Fact]
-    public void Dotnet_host_resolution_ignores_relative_host_and_working_directory()
+    public void Dotnet_host_resolution_skips_relative_host_working_directory_and_non_executable_path_entries()
     {
         var installation = Path.Combine(_root, "installation");
+        var nonExecutable = Path.Combine(_root, "non-executable");
         var runtime = Path.Combine(_root, "runtime");
         var hostName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
         var workingDirectoryHost = Path.Combine(installation, hostName);
+        var nonExecutableHost = Path.Combine(nonExecutable, hostName);
         var pathHost = Path.Combine(runtime, hostName);
         Directory.CreateDirectory(installation);
         Directory.CreateDirectory(runtime);
         File.WriteAllText(workingDirectoryHost, "not a host");
         File.WriteAllText(pathHost, "not a host");
+        var pathEntries = new List<string> { installation };
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(nonExecutable);
+            File.WriteAllText(nonExecutableHost, "not a host");
+            File.SetUnixFileMode(nonExecutableHost, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.SetUnixFileMode(pathHost, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            pathEntries.Add(nonExecutable);
+        }
+        pathEntries.Add(runtime);
         var environment = new Dictionary<string, string?>
         {
             ["DOTNET_HOST_PATH"] = hostName,
-            ["PATH"] = string.Join(Path.PathSeparator, installation, runtime),
+            ["PATH"] = string.Join(Path.PathSeparator, pathEntries),
         };
         var platform = Platform(installation, environment);
 
@@ -69,6 +81,10 @@ public sealed class NativeHostLauncherTests : IDisposable
         Directory.CreateDirectory(installation);
         Directory.CreateDirectory(Path.GetDirectoryName(runtimeHost)!);
         File.WriteAllText(runtimeHost, "not a host");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(runtimeHost, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         var platform = Platform(installation, new Dictionary<string, string?>(), runtimeHost);
 
         var resolved = NativeHostLauncher.ResolveDotnetHostPath(platform, installation);

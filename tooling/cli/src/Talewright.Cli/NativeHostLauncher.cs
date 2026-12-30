@@ -214,6 +214,12 @@ internal static class NativeHostLauncher
             return null;
         }
 
+        if (!OperatingSystem.IsWindows() &&
+            (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0)
+        {
+            return null;
+        }
+
         return Path.GetFullPath(path);
     }
 
