@@ -135,9 +135,10 @@ story ends there.
 | TW4004 | Unknown ruleset. | Use `rpg`, or a ruleset your C# story project registers. |
 | TW4005 | Unknown stat or item in `story.talewright.yaml`, including an item-variable initializer, or an unknown/disabled `governing-attribute` target. | Fix the spelling, enable the stat's registered ruleset, or declare it under `game.ruleset.stats` / `items`. If `ruleset.disable` names a stat missing from the base, select the ruleset that provides it or remove that entry. Governing attributes must resolve to enabled attributes after `disable` and all stat declarations. |
 | TW4006 | Unknown or non-scalar configuration key. | Correct or remove the key; the message lists the expected keys. |
-| TW4007 | A declaration identity is repeated, two triggers have the same id, or more than one configuration file declares `triggers:` or `theme:`. | Remove or rename the duplicate; keep one authored trigger list and one `theme:` section. Cross-file conflicts name both sources. |
+| TW4007 | A declaration identity is repeated, two triggers have the same id, or more than one configuration file declares `triggers:`, `theme:`, or `scripts:`. | Remove or rename the duplicate; keep one authored trigger list, one `theme:` section, and one `scripts:` list. Cross-file conflicts name both sources. |
 | TW4008 | A `theme.stylesheets` entry is empty, unsafe, duplicated, missing from the story, or does not end in `.css`. | Use a unique, existing story-relative `.css` path with `/` separators; don't use URLs, absolute paths, `..`, queries, or fragments. Paths are case-sensitive. |
 | TW4009 | A custom item key is close to an engine setting (hint). | Correct the key if you meant the engine setting; otherwise keep it as a custom property. |
+| TW4010 | A `scripts` entry is empty, unsafe, duplicated, missing from the story, or does not end in `.js`. | Use a unique, existing story-relative `.js` path with `/` separators; `.mjs` is not supported. Don't use URLs, absolute paths, `..`, queries, or fragments. Paths are case-sensitive. The compiler validates but never executes the module. |
 
 ## Lint rule codes
 

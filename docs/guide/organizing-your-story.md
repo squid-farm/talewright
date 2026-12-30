@@ -171,6 +171,21 @@ The compiler validates and preserves this ordered list. Folder play, ZIP uploads
 and embedded stories apply these stylesheets in order. Published games and the
 Author Debugger are handled separately.
 
+## Declare story scripts
+
+List existing JavaScript modules under the top-level `scripts:` key in the order
+they should be mounted:
+
+```yaml
+scripts:
+  - scripts/ambient-audio.js
+  - scripts/passage-effects.js
+```
+
+Paths are relative to the story folder and must use `.js` (not `.mjs`). The
+compiler validates and preserves this list but does not execute the modules or
+include them in published games yet.
+
 ### Styling the player
 
 Themes can set the player's `--tw-*` custom properties: colors

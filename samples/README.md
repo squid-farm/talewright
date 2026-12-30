@@ -5,9 +5,9 @@ Complete stories to play, read and copy. The desktop player and the
 
 ## Remembered Ingredients (`Crafting/`)
 
-A short Talemark 2 crafting story that remembers two items in variables, displays
-their names and counts, compares an item ID, and spends the remembered ingredients
-at the forge. No loops are needed.
+A short Talemark 2 crafting story that uses inventory-loop choices to remember two
+different items, displays their names and counts, compares an item ID, and spends
+the chosen ingredients at the forge.
 
 Run it with `dotnet run --project apps/desktop -- samples/Crafting`.
 
@@ -19,12 +19,12 @@ the other two copies.
 
 Run it with `dotnet run --project apps/desktop -- samples/Blacksmith`.
 
-## Hub Effects (`ChoiceEffect/`)
+## Hub Effects (`HubEffect/`)
 
 A short story showing `@hub-effect` on an offered scene. Pick the generated offer to record a
 question. The authored choice and the side-door divert reach the same witness without recording one.
 
-Run it with `dotnet run --project apps/desktop -- samples/ChoiceEffect`.
+Run it with `dotnet run --project apps/desktop -- samples/HubEffect`.
 
 ## The Lost Relic (`LostRelic/`)
 

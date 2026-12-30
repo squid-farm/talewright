@@ -129,6 +129,11 @@ Only one file may declare `theme:`. Its `stylesheets:` list contains existing, s
 paths in the order to use; URLs, absolute paths and traversal are invalid. The compiler records and
 validates the list, but loading story CSS in the player and Debugger is a separate feature.
 
+Only one file may declare `scripts:`. Its list contains existing, story-relative `.js` ES module paths
+in the order to mount; `.mjs`, URLs, absolute paths and traversal are invalid. The compiler records
+and validates the list but never executes the modules. Script execution and publish packaging are
+separate features.
+
 Moving declarations preserves their meaning, but paths and text remain part of the source fingerprint.
 Reorganization is a source change, not a guarantee of compatibility with existing saves.
 The debugger can continue an active run after compatible additions to state declarations. Removing

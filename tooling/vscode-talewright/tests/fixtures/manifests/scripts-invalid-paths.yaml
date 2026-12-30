@@ -1,0 +1,15 @@
+game: {id: scripts-invalid-paths, title: Invalid script paths, start: beginning}
+characters: {player: {first-name: Ada}}
+scripts:
+  - scripts/worker.mjs
+  - ../scripts/worker.js
+  - /scripts/worker.js
+  - C:/scripts/worker.js
+  - https://example.test/worker.js
+  - data:text/javascript,worker.js
+  - 'scripts\worker.js'
+  - scripts/worker.js?version=1
+  - scripts/worker.js#draft
+  - scripts/base.js
+  - scripts/base.js
+  - scripts/missing.js

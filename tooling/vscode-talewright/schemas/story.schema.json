@@ -161,6 +161,14 @@
     "theme": {
       "$ref": "#/definitions/theme",
       "description": "Optional presentation configuration for this story."
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/scriptPath"
+      },
+      "uniqueItems": true,
+      "description": "Ordered story-relative .js ES module paths. The compiler verifies that each file exists; it never executes the modules."
     }
   },
   "additionalProperties": false,
@@ -625,6 +633,12 @@
         }
       },
       "additionalProperties": false
+    },
+    "scriptPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*[\\\\?#:])(?!.*[\\u0000-\\u001F\\u007F-\\u009F])(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+\\.[jJ][sS]$",
+      "description": "A unique story-relative .js path using / separators, with no empty segments, control characters, URL, traversal, query, or fragment."
     },
     "stylesheetPath": {
       "type": "string",

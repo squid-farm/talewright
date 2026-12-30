@@ -34,6 +34,8 @@ public sealed class StoryDefinition
     public bool AutosaveEnabled { get; init; } = true;
     /// <summary>Presentation settings from <c>theme:</c>.</summary>
     public StoryTheme Theme { get; init; } = StoryTheme.Default;
+    /// <summary>Ordered, story-relative JavaScript module paths, or null when <c>scripts:</c> is omitted.</summary>
+    public IReadOnlyList<string>? Scripts { get; init; }
     /// <summary>Character sheet sections and stats to present; hidden stats remain available to story rules.</summary>
     public CharacterSheetVisibility CharacterSheet { get; init; } = CharacterSheetVisibility.Shown;
     /// <summary>Authored creation settings; use <see cref="GetCreationOptions(ulong?)"/> for selectable stats.</summary>

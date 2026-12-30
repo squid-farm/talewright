@@ -1,0 +1,3 @@
+game: {id: scripts-empty, title: Empty script list, start: beginning}
+characters: {player: {first-name: Ada}}
+scripts: []

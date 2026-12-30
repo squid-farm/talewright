@@ -70,4 +70,5 @@ public static class CompilerDiagnosticCodes
     public const string DuplicateConfigurationDeclaration = "TW4007";
     public const string InvalidThemeStylesheet = "TW4008";
     public const string PossibleItemEngineKey = "TW4009";
+    public const string InvalidStoryScript = "TW4010";
 }
