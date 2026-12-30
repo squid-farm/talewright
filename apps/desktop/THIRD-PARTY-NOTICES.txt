@@ -20,7 +20,7 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
-MessagePack for C# 3.1.12 and MessagePack.Annotations 3.1.12
+MessagePack for C# 3.1.13 and MessagePack.Annotations 3.1.13
 https://github.com/MessagePack-CSharp/MessagePack-CSharp
 Copyright (c) Yoshifumi Kawai and contributors
 Microsoft.NET.StringTools 17.11.4
