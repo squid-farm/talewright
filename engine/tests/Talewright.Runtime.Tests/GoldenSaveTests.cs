@@ -199,6 +199,7 @@ public class GoldenSaveTests
         Assert.Equal(0, history.State.GetItemCount(EntityId.Player, new ItemId("apple")));
         var checks = history.Events.OfType<SkillCheckResolved>().ToArray();
         Assert.Equal(["[0]", "[1]"], checks.Select(check => check.LoopPass));
+        Assert.Equal([10, 4], checks.Select(check => check.Roll));
         Assert.Equal(2, history.Events.OfType<DiceRolled>().Count());
         AssertSameEvidence(save, history);
 
