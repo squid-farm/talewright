@@ -41,7 +41,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     private readonly List<AuthorEntryReplayStep> _entryReplay = [];
     private readonly Func<int, IEnumerable<RenderedBlock>> _notesSince = notesSince;
     private string _pass = "";
-    private IReadOnlyDictionary<string, string>? _loopItems;
+    private IReadOnlyDictionary<string, Value>? _loopBindings;
     private ItemReference? _loopItem;
     private int _loopGroupIndex;
     private Func<SkillCheckExpr, Value>? _resolveExpressionCheck;
@@ -51,7 +51,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         get
         {
             var context = renderer.CreateEvaluationContext(log.State, ExpressionCheckResolver);
-            return _loopItems is null ? context : context with { LoopItems = _loopItems };
+            return _loopBindings is null ? context : context with { LoopBindings = _loopBindings };
         }
     }
     public IReadOnlyList<(ChoiceStep Step, LoopChoicePass? Pass)> ReplayChoices => _replayChoices;
@@ -97,7 +97,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         _loopChoiceCandidates.Clear();
         _entryReplay.Clear();
         _pass = "";
-        _loopItems = null;
+        _loopBindings = null;
         _loopItem = null;
         _loopGroupIndex = 0;
     }
@@ -366,7 +366,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         }
 
         EffectExecutor.ExecuteAll(effects, log, renderer.Predicates, ExpressionCheckResolver, observeExpression,
-            loopItems: _loopItems);
+            loopBindings: _loopBindings);
         if (observer is { } observe && divisionsByZero is { } observedTraces)
         {
             foreach (var trace in observedTraces)
@@ -384,7 +384,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     {
         var result = SkillCheckResolver.Resolve(check.Check, check.Identity, log, story.Randomness, story.Predicates,
             observer is null ? null : decision => observer(decision with { Subject = stepId }),
-            _pass.Length == 0 ? null : _pass, _loopItems);
+            _pass.Length == 0 ? null : _pass, _loopBindings);
         var success = result.Success
             ?? throw new InvalidOperationException("A check with no difficulty cannot select a success or failure outcome.");
         var outcome = success ? check.Success : check.Failure;
@@ -417,9 +417,9 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         }
 
         var previousPass = _pass;
-        var previousItems = _loopItems;
+        var previousBindings = _loopBindings;
         _pass = pass.Pass;
-        _loopItems = pass.LoopItems;
+        _loopBindings = pass.LoopBindings;
         try
         {
             return action();
@@ -427,7 +427,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         finally
         {
             _pass = previousPass;
-            _loopItems = previousItems;
+            _loopBindings = previousBindings;
         }
     }
 
@@ -491,9 +491,9 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
 
         var key = LoopChoiceKey.For(step.Choice.Key, item.Item.Value, _loopGroupIndex);
         var replayIdentity = ChoiceReplayIdentity.ForLoopPass(_replayIdentities.For(step.Choice), item);
-        var loopItems = _loopItems?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        return new LoopChoicePass(_pass, loopItems, key, replayIdentity);
+        var loopBindings = _loopBindings?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, Value>(StringComparer.Ordinal);
+        return new LoopChoicePass(_pass, loopBindings, key, replayIdentity);
     }
 
     private Func<IReadOnlyList<RenderedInline>> LabelSource(ChoiceStep step, string subject) =>
@@ -554,7 +554,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
         for (var pass = 0; pass < passCount; pass++)
         {
             var previousPass = _pass;
-            var previousItems = _loopItems;
+            var previousBindings = _loopBindings;
             var previousItem = _loopItem;
             var previousGroupIndex = _loopGroupIndex;
             _pass = previousPass + "[" + pass.ToString(CultureInfo.InvariantCulture) + "]";
@@ -565,19 +565,20 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                     _loopItem = snapshot[pass];
                     _loopGroupIndex = groupIndices.GetValueOrDefault(_loopItem.Item.Value);
                     groupIndices[_loopItem.Item.Value] = _loopGroupIndex + 1;
-                    _loopItems = LoopItemBindings.ForPass(previousItems, loop.Name, snapshot[pass]);
                 }
                 else
                 {
                     _loopItem = null;
                     _loopGroupIndex = 0;
                 }
+                _loopBindings = LoopBindings.ForPass(previousBindings, loop.Name,
+                    snapshot is null ? LoopBindings.PassNumber(pass) : LoopBindings.Item(snapshot[pass]));
                 target = Execute(scene, loop.Body, blocks, choices, replayChoices, refresh, out stopReason);
             }
             finally
             {
                 _pass = previousPass;
-                _loopItems = previousItems;
+                _loopBindings = previousBindings;
                 _loopItem = previousItem;
                 _loopGroupIndex = previousGroupIndex;
             }
@@ -611,7 +612,7 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
     {
         var check = new SkillCheck(expression.Actor, expression.Skill, expression.Difficulty, expression.IsHidden);
         var result = SkillCheckResolver.Resolve(check, expression.Identity, log, story.Randomness, story.Predicates,
-            observer, _pass.Length == 0 ? null : _pass, _loopItems);
+            observer, _pass.Length == 0 ? null : _pass, _loopBindings);
         return expression.Type == ExprType.Number
             ? Value.Of(result.Total)
             : Value.Of(result.Success

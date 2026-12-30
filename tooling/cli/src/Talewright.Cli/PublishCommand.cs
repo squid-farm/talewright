@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml.Linq;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Talewright.Player.Library;
 using Talewright.Talemark.Compilation;
 
 namespace Talewright.Cli;
@@ -719,11 +720,24 @@ public sealed class PublishCommand : Command<PublishSettings>
             File.Copy(Path.Combine(root, relative), destination);
         }
 
-        foreach (var path in stylesheets)
+        var pendingStylesheets = new Queue<(string Path, int Depth)>(stylesheets.Select(path => (path, 0)));
+        var stagedStylesheets = new HashSet<string>(StringComparer.Ordinal);
+        while (pendingStylesheets.TryDequeue(out var sheet))
         {
-            var destination = Destination(path);
+            if (!stagedStylesheets.Add(sheet.Path)) continue;
+            var destination = Destination(sheet.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            copyFile(Path.Combine(root, path), destination);
+            copyFile(Path.Combine(root, sheet.Path), destination);
+            if (sheet.Depth == StoryCssReferences.MaxImportDepth) continue;
+
+            foreach (var reference in StoryCssReferences.Scan(File.ReadAllText(destination)))
+            {
+                if (reference.Kind == StoryCssReferenceKind.Stylesheet &&
+                    !StoryCssReferences.IsExternal(reference.Value) &&
+                    StoryCssReferences.TryResolvePath(sheet.Path, reference.Value, out var imported) &&
+                    source.StylesheetPaths.Contains(imported))
+                    pendingStylesheets.Enqueue((imported, sheet.Depth + 1));
+            }
         }
 
         string Destination(string path)

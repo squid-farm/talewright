@@ -40,7 +40,8 @@ public sealed record EvaluationContext(IGameStateView State, NamedPredicateRegis
 
     public Func<SkillCheckExpr, Value>? ResolveSkillCheck { get; init; }
 
-    public IReadOnlyDictionary<string, string>? LoopItems { get; init; }
+    /// <summary>Values bound by the enclosing named loops for the current pass, keyed by loop name.</summary>
+    public IReadOnlyDictionary<string, Value>? LoopBindings { get; init; }
 
     public static EvaluationContext For(IGameStateView state) => new(state, NamedPredicateRegistry.Empty);
 }
@@ -222,7 +223,9 @@ public static class ExpressionEvaluator
             FlagRef e => Value.Of(state.GetFlag(e.Flag)),
             VarRef e => Value.Of(state.GetExactVariable(e.Variable)),
             TextVarRef e => Value.Of(state.GetTextVariable(e.Variable)),
-            LoopItemRef e => Value.Of(context.LoopItems?.GetValueOrDefault(e.Name) ?? string.Empty),
+            LoopBindingRef e => context.LoopBindings is { } bindings && bindings.TryGetValue(e.Name, out var bound)
+                ? bound
+                : throw new InvalidOperationException($"Loop name '{e.Name}' was evaluated outside its pass."),
             NameRef e => Value.Of(Name(state, e)),
             PronounRef e => Value.Of(Pronoun(state, e)),
             FactionNameRef e => Value.Of(state.World.Factions[e.Faction].Name),

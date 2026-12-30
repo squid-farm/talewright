@@ -1,3 +1,5 @@
+export { createUrl } from "./Components/MediaView.razor.js";
+
 function storyLinks(ownerId) {
     return Array.from(document.querySelectorAll("link[data-tw-story-style]"))
         .filter(link => link.dataset.twStoryStyleOwner === ownerId);
@@ -6,6 +8,14 @@ function storyLinks(ownerId) {
 function playerStylesheet() {
     return Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
         .find(link => new URL(link.href, document.baseURI).pathname.endsWith("/_content/Talewright.Player/talewright.css"));
+}
+
+export function createStylesheet(css) {
+    return URL.createObjectURL(new Blob([css], { type: "text/css;charset=utf-8" }));
+}
+
+export function revokeStylesheets(urls) {
+    urls.forEach(url => URL.revokeObjectURL(url));
 }
 
 export async function replace(ownerId, urls) {

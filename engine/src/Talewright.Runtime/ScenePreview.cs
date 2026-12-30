@@ -60,7 +60,7 @@ public static class ScenePreview
                             groupIndices[item.Item.Value] = itemGroupIndex + 1;
                             Walk(loop.Body, scope with
                             {
-                                LoopItems = LoopItemBindings.ForPass(scope.LoopItems, loop.Name, item),
+                                LoopBindings = LoopBindings.ForPass(scope.LoopBindings, loop.Name, LoopBindings.Item(item)),
                             }, item, itemGroupIndex);
                         }
                         break;
@@ -69,7 +69,10 @@ public static class ScenePreview
                         blocks.Add(new RenderedParagraph([
                             new RenderedText($"Repeats {ExpressionFormatter.Format(source.Count)} times.", TextStyle.None),
                         ]));
-                        Walk(loop.Body, scope);
+                        Walk(loop.Body, scope with
+                        {
+                            LoopBindings = LoopBindings.ForPass(scope.LoopBindings, loop.Name, LoopBindings.PassNumber(0)),
+                        });
                         break;
                     case LoopStep loop:
                         throw new NotSupportedException($"Unknown loop source '{loop.Collection.GetType().Name}'.");

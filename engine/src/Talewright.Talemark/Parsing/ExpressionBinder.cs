@@ -285,10 +285,11 @@ internal sealed class ExpressionBinder
     private Expr BindName(NameExpressionNode name)
     {
         var value = Text(name.Name);
-        if (IsLoopName(value))
+        if (FindLoopName(value) is { } loopName)
         {
             RecordLoopName(name.Name);
-            return BindItemReference(new LoopItemRef(value), null);
+            var reference = new LoopBindingRef(value, loopName.ValueType);
+            return loopName.Kind == LoopValueKind.Item ? BindItemReference(reference, null) : reference;
         }
         if (_symbols.World.Ruleset.FindTier(value) is { } tier)
         {
@@ -349,10 +350,10 @@ internal sealed class ExpressionBinder
 
         if (reference.Kind == ReferenceNamespace.Character && reference.Member is null)
         {
-            if (IsLoopName(ns))
+            if (FindLoopName(ns) is { } loopName)
             {
                 RecordLoopName(reference.Namespace);
-                return BindItemReference(new LoopItemRef(ns), reference.Name);
+                return BindItemReference(LoopItem(loopName, "has no item properties", reference.Name), reference.Name);
             }
             if (path == ExpressionVocabulary.Inventory)
                 Fail(CompilerDiagnosticCodes.InvalidExpression,
@@ -748,6 +749,7 @@ internal sealed class ExpressionBinder
         ErrorEffectSyntax => Fail<Effect>(CompilerDiagnosticCodes.InvalidExpression, "Expression is incomplete.", effect.Span.Start),
         SetFlagEffectSyntax setFlag => new SetFlag(new FlagId(Text(setFlag.Flag)), setFlag.Set),
         GiveTakeEffectSyntax giveTake => BindGiveTake(giveTake),
+        BareAssignmentEffectSyntax assignment => RejectBareAssignment(assignment),
         InventoryPropertyAssignmentEffectSyntax assignment => BindInventoryPropertyAssignment(assignment),
         AssignmentEffectSyntax assignment => BindAssignment(assignment),
         _ => throw new InvalidOperationException($"Unknown effect syntax node '{effect.GetType().Name}'."),
@@ -865,14 +867,28 @@ internal sealed class ExpressionBinder
         return kinds[0];
     }
 
+    private Effect RejectBareAssignment(BareAssignmentEffectSyntax effect)
+    {
+        var name = Text(effect.Name);
+        if (FindLoopName(name) is { } loopName)
+        {
+            RecordLoopName(effect.Name);
+            Fail(CompilerDiagnosticCodes.InvalidLoop, $"{loopName.Label} is read-only.", effect.Name);
+        }
+        return Fail<Effect>(CompilerDiagnosticCodes.InvalidExpression,
+            $"Expected ':' (effects look like 'player:hp -= 3', 'set flag:x', 'give player rope') but found '{Text(effect.Operator)}'.",
+            effect.Operator.Start);
+    }
+
     private Effect BindAssignment(AssignmentEffectSyntax effect)
     {
         var targetName = Text(effect.Target);
         var ns = Text(effect.Namespace);
-        if (effect.Kind == ReferenceNamespace.Character && IsLoopName(ns) && effect.Member is null)
+        if (effect.Kind == ReferenceNamespace.Character && FindLoopName(ns) is { } loopName && effect.Member is null)
         {
             RecordLoopName(effect.Namespace);
-            return BindItemReferenceAssignment(effect, new LoopItemRef(ns), effect.Target);
+            return BindItemReferenceAssignment(effect, LoopItem(loopName, "has no item properties", effect.Target),
+                effect.Target);
         }
         if (effect.Kind == ReferenceNamespace.Item)
         {
@@ -940,10 +956,10 @@ internal sealed class ExpressionBinder
             Expr stored;
             if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } itemReference)
                 stored = new TextLiteral(Item(itemReference.Name).Value);
-            else if (source is NameExpressionNode name && IsLoopName(Text(name.Name)))
+            else if (source is NameExpressionNode name && FindLoopName(Text(name.Name)) is { Kind: LoopValueKind.Item } item)
             {
                 RecordLoopName(name.Name);
-                stored = new LoopItemRef(Text(name.Name));
+                stored = new LoopBindingRef(item.Name, item.ValueType);
             }
             else if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Variable, Member: null } &&
                      Bind(source) is ItemNameRef { Item: ResolvedItemOperand resolved })
@@ -1034,7 +1050,7 @@ internal sealed class ExpressionBinder
         ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } => true,
         ReferenceExpressionNode { Kind: ReferenceNamespace.Variable, Member: null } =>
             expression is ItemNameRef { Item: ResolvedItemOperand },
-        NameExpressionNode => expression is ItemNameRef { Item: ResolvedItemOperand { Expression: LoopItemRef } },
+        NameExpressionNode => expression is ItemNameRef { Item: ResolvedItemOperand { Expression: LoopBindingRef } },
         _ => false,
     };
 
@@ -1052,10 +1068,10 @@ internal sealed class ExpressionBinder
         var separator = text.IndexOf(ExpressionVocabulary.Separator);
         if (separator < 0)
         {
-            if (IsLoopName(text))
+            if (FindLoopName(text) is { } loopName)
             {
                 RecordLoopName(span);
-                return new ResolvedItemOperand(new LoopItemRef(text));
+                return new ResolvedItemOperand(LoopItem(loopName, "is not an item", span));
             }
             return new FixedItemOperand(inventory ? InventoryItem(span) : Item(span));
         }
@@ -1099,7 +1115,15 @@ internal sealed class ExpressionBinder
         return id;
     }
 
-    private bool IsLoopName(string name) => _symbols.LoopNames.Contains(name, StringComparer.Ordinal);
+    private LoopBinding? FindLoopName(string name) => _symbols.LoopBindings.Find(name);
+
+    /// <summary>Binds a loop name where an item is required, reporting any other binding at <paramref name="span"/>.</summary>
+    private LoopBindingRef LoopItem(LoopBinding binding, string problem, ExpressionSpan span)
+    {
+        if (binding.Kind != LoopValueKind.Item)
+            Fail(CompilerDiagnosticCodes.TypeMismatch, $"{binding.Label} {problem}.", span);
+        return new LoopBindingRef(binding.Name, binding.ValueType);
+    }
     private void RecordLoopName(ExpressionSpan span) =>
         _symbols.Analysis?.AddLoopNameRange(_locate(span.Start), _locate(span.End));
 

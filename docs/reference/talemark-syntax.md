@@ -127,8 +127,9 @@ Folder, ZIP, embedded, and published stories use the same inputs.
 
 Only one file may declare `theme:`. Its `stylesheets:` list contains existing, story-relative `.css`
 paths in the order to use; URLs, absolute paths and traversal are invalid. The compiler records and
-validates the list. Folder, ZIP, embedded and published stories load these stylesheets in order;
-Author Debugger support is separate.
+validates the list. Folder, ZIP, embedded and published stories and the Author Debugger load
+these stylesheets in order. See [Styling the player](../guide/organizing-your-story.md#styling-the-player)
+for supported `url()` and `@import` references inside CSS.
 
 Only one file may declare `scripts:`. Its list contains existing, story-relative `.js` ES module paths
 in the order to mount; `.mjs`, URLs, absolute paths and traversal are invalid. The compiler records
@@ -450,6 +451,7 @@ Optional double-quoted reader text replaces the scene title only while that requ
 | `-> target`                                        | Leave now; later lines do not run. A scene destination is entered automatically; `-> END` shows the final frame. An entry-check outcome targeting a scene still pauses for **Continue**. |
 | `{if expr}` / `{else}` / `{/if}`                   | Conditionals — on their own lines (block) or inside a paragraph (inline).                      |
 | `{for name in player:inventory}` / `{/for}`       | Repeat a block once for each held inventory group, on their own lines.                         |
+| `{for name in N}` / `{/for}`                     | Repeat a block with a read-only pass number, starting at 1.                                    |
 
 Hub selectors use one operator throughout: `and` requires every tag, and `or` requires at least one. Do not mix
 them or use either word as a tag name.
@@ -709,8 +711,28 @@ is a compile error. If an expression calculates a fraction, the loop is skipped 
 Debugger records `InvalidLoopCount`. If it calculates a whole number above 10,000, the loop runs
 at most 10,000 passes and the debugger records `LoopPassLimit`. To see these decisions, filter by
 the **Loop** decision kind in the Author Debugger's **Branches** tool.
-Counted loops have no loop name and cannot contain choices. The preview
-shows the body once with its count expression rather than expanding every pass.
+
+To show the current round or do something on a particular pass, name the pass:
+
+```tale
+{for round in 3}
+Round {round}.
+{if round == 3}
+The bell rings.
+{/if}
+{/for}
+```
+
+This prints `Round 1.`, `Round 2.`, `Round 3.`, then `The bell rings.` once.
+The name is a read-only number. You can use it in conditions, calculations and effects such as
+`~ var:last-round = round`. The entire expression after `in` is the count, as in
+`{for round in var:rounds + 1}`.
+
+As with an inventory loop, use a bare name that doesn't conflict with a reserved word or story
+name. It is only available in the written body, not in the count expression, inserted partials or
+fragments, or after `{/for}`. Each loop starts numbering at 1. A divert stops the remaining passes.
+Counted loops cannot contain choices. The preview shows the count expression and walks the body
+once, with a named pass set to 1.
 
 An inventory loop can offer one choice per held group, in loop order. If a loop contains a choice,
 its body may contain only choices and `{if}` blocks whose branches contain only choices and more

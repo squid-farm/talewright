@@ -64,12 +64,13 @@ public static class EffectExecutor
     public static void ExecuteAll(IEnumerable<Effect> effects, EventLog log, NamedPredicateRegistry predicates,
         Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression,
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null,
-        IReadOnlyDictionary<string, string>? loopItems = null)
+        IReadOnlyDictionary<string, Value>? loopBindings = null)
     {
         predicates = predicates.WithPlainTextRenderer(renderPlainText);
         foreach (var effect in effects)
         {
-            Execute(effect, log, predicates, resolveSkillCheck, observeExpression, loopItems: loopItems);
+            Execute(effect, log, predicates, resolveSkillCheck, observeExpression,
+                loopBindings: loopBindings);
         }
     }
 
@@ -80,7 +81,7 @@ public static class EffectExecutor
     public static void Execute(Effect effect, EventLog log, NamedPredicateRegistry predicates,
         Func<SkillCheckExpr, Value>? resolveSkillCheck, Action<ExpressionTrace>? observeExpression,
         Func<PlainTextTemplate, EvaluationContext, string>? renderPlainText = null,
-        IReadOnlyDictionary<string, string>? loopItems = null)
+        IReadOnlyDictionary<string, Value>? loopBindings = null)
     {
         var state = log.State;
         predicates = predicates.WithPlainTextRenderer(renderPlainText);
@@ -88,7 +89,7 @@ public static class EffectExecutor
         {
             ResolveSkillCheck = resolveSkillCheck,
             Trace = observeExpression,
-            LoopItems = loopItems,
+            LoopBindings = loopBindings,
         };
         ExactNumber Eval(Expr e) => ExpressionEvaluator.EvaluateExactNumber(e, context);
         int EvalWhole(Expr e) => Eval(e).ToInt32RoundedAwayFromZero();

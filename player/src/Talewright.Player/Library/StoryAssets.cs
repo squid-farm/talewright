@@ -24,6 +24,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
     private readonly List<Task> _retired = [];
     private readonly IStoryAssetSource _source;
     private readonly HashSet<string> _imagePaths;
+    private readonly IReadOnlySet<string> _stylesheetPaths;
     private readonly HashSet<string> _paths;
     private Task<IJSObjectReference>? _module;
     private Task? _cleanup;
@@ -68,6 +69,9 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
             return new(entry.Url, () => ReleaseAsync(path, entry));
         }
     }
+
+    internal bool IsImagePath(string path) => _imagePaths.Contains(path);
+    internal bool IsStylesheetPath(string path) => _stylesheetPaths.Contains(path);
 
     internal Lease? TryAcquireExisting(string path)
     {
@@ -198,7 +202,8 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
     {
         _imagePaths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
             .ToHashSet(StringComparer.Ordinal);
-        _paths = _imagePaths.Concat(source.StylesheetPaths).ToHashSet(StringComparer.Ordinal);
+        _stylesheetPaths = source.StylesheetPaths;
+        _paths = _imagePaths.Concat(_stylesheetPaths).ToHashSet(StringComparer.Ordinal);
         _source = assetSource;
         Lifetime = _lifetime.Token;
     }

@@ -188,8 +188,9 @@ public static class AuthoringSyntaxVocabulary
             new(AuthoringTokenKind.For, SceneVocabulary.For,
                 $"Repeats the lines up to {inlineOpen}{SceneVocabulary.EndFor}{inlineClose} once for each held item, or a number of times given by a number expression: " +
                 $"{inlineOpen}{SceneVocabulary.For} gear {SceneVocabulary.In} {ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Inventory}{inlineClose} or " +
-                $"{inlineOpen}{SceneVocabulary.For} 3{inlineClose}."),
-            new(AuthoringTokenKind.In, SceneVocabulary.In, "Separates a loop name from its collection."),
+                $"{inlineOpen}{SceneVocabulary.For} 3{inlineClose}. Name the current pass with " +
+                $"{inlineOpen}{SceneVocabulary.For} round {SceneVocabulary.In} 3{inlineClose}."),
+            new(AuthoringTokenKind.In, SceneVocabulary.In, "Separates a loop name from its collection or count."),
             new(AuthoringTokenKind.EndFor, SceneVocabulary.EndFor, "Closes the current loop block."),
             new(AuthoringTokenKind.Visited, ExpressionVocabulary.Visited, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.Visited} scene: true when the player has visited the scene.", ExpressionToken: true),
             new(AuthoringTokenKind.FirstVisit, ExpressionVocabulary.FirstVisit, $"{ExpressionVocabulary.Player} {ExpressionVocabulary.FirstVisit} scene: true during the player's first visit to the scene; the same as scene{ExpressionVocabulary.Separator}{ExpressionVocabulary.Player}{ExpressionVocabulary.Separator}{ExpressionVocabulary.Visits} {ExpressionVocabulary.EqualTo} 1."),
