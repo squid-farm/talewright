@@ -371,7 +371,7 @@ public sealed class StorySession : IStorySession
         return Current;
     }
 
-    internal bool ChooseReplay(byte[] replayIdentity, out ChoiceView? selected)
+    internal bool ChooseReplay(ReadOnlySpan<byte> replayIdentity, out ChoiceView? selected)
     {
         selected = null;
         if (Current?.Scene is not { } currentScene)

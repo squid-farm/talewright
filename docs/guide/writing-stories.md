@@ -3,6 +3,7 @@
 A tour of writing stories in **Talemark**, with a short example for each feature.
 The [Talemark syntax reference](../reference/talemark-syntax.md)
 has every rule and option.
+For repeated passages or rules, see the guide to [loops](talemark/loops.md).
 
 For highlighting, suggestions and live checks as you type, use VS Code with the
 [Talewright extension](../../tooling/vscode-talewright/README.md). See

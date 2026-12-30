@@ -1,6 +1,8 @@
 # Author cheat sheet
 
 [Optional assistant guidance](talemark-agent-brief.md) |
+[Loops](talemark/loops.md) |
+[Reusable text](talemark/reusable-text.md) |
 [Full Talemark reference](../reference/talemark-syntax.md) |
 [Error codes](../reference/diagnostics.md) |
 [VS Code extension](../../tooling/vscode-talewright/README.md)
@@ -58,6 +60,7 @@ You have {player:inventory:credits:count} credits.
 | `@hub camp` | Offer available scenes tagged `camp`. |
 | `@hub camp and night` / `@hub camp or night` | Match all / any tags; do not mix `and` and `or`. |
 | `@hub-limit 3` | Limit generated hub choices, not authored choices. |
+| `@hub-effect var:leads += 1` | Apply an effect when a generated hub choice is selected. |
 | `> guide: Hello.` | Dialogue from character `guide`. |
 | `* [Go] -> gate` | Offer a choice and divert to `gate`. |
 | `* [Open] (requires player has key) { take player key } -> gate` | Choice with a condition and effect. |
@@ -68,6 +71,16 @@ You have {player:inventory:credits:count} credits.
 
 Put metadata directly after `===`. Scenes run top to bottom. After the first choice, use only
 choices, choice-only conditions, comments or blank lines.
+
+## Loops and reusable text
+
+| Syntax | Use |
+|---|---|
+| `{for gear in player:inventory}` … `{/for}` | Repeat for each held group in a character's inventory, such as `player` or `guide`. |
+| `{for 3}` / `{for var:rounds}` … `{/for}` | Repeat a counted block; at most 10,000 passes. |
+| `* [Pack {gear#a}] { var:chosen = gear } -> packed` | Offer one choice per held group and remember the selected group. |
+| `=== common.greeting` / `@fragment` / `{fragment common.greeting}` | Declare read-only reusable text and insert it in prose. |
+| `=== common.toll` / `@partial` / `{partial common.toll}` | Declare reusable text with effects; insert it alone on a line. |
 
 ## Prose, images and substitutions
 
@@ -87,6 +100,7 @@ choices, choice-only conditions, comments or blank lines.
 | `{var:weather}` / `{flag:met-guide}` | Variable / flag value. |
 | `{scene:player:visits}` / `{camp:player:visits}` | Player visits to the owning / named scene. |
 | `{player:inventory:arrow:count}` | Number of arrows held by the player. |
+| `~ var:chosen = gear` | Remember the current held group from an inventory loop in an item variable. |
 | `{item:key#the#capitalize}` | Chain text manipulators: **The brass key**. |
 | `{player:inventory:arrow:count#one-many("arrow", "arrows")}` | Select wording from a number (first string when the displayed value is 1). |
 | `{player:pronoun#one-many("is", "are")}` | Select wording from pronoun agreement. |
@@ -110,7 +124,7 @@ Talemark is not Markdown: headings use `@title` (not `#`), choices use `* [label
 | `player has credits 20` | Test whether the player holds at least 20 credits. |
 | `player:inventory:credits:count >= 3 and faction:guild:tier == friendly` | Combine conditions with `and`, `or`, `not`. |
 | `==` `!=` `<` `<=` `>` `>=` | Comparisons. |
-| `+` `-` `*` `/` | Integer arithmetic; put spaces around subtraction. |
+| `+` `-` `*` `/` | Exact arithmetic, including fractions; put spaces around subtraction. |
 | `{if flag:met-guide}Hello.{else}Who are you?{/if}` | Inline condition; the markers also work on separate lines. |
 | `~ set flag:met-guide` / `~ clear flag:met-guide` | Set / clear a flag. |
 | `~ give player key 2` / `~ take player key` | Give / take items. |
