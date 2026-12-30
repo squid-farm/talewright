@@ -6,6 +6,7 @@ using Talewright.Core.Rulesets;
 using Talewright.Core.World;
 using Talewright.Rules.Checks;
 using Talewright.Rules.Expressions;
+using Talewright.Rules.Triggers;
 using Talewright.Runtime;
 using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Diagnostics;
@@ -35,6 +36,30 @@ public sealed class StorySessionTargetValidationTests
     {
         AssertRejected(CreateStory(StartScene(new DivertStep("route", Source, Target("missing-scene")))),
             "missing-scene", "step 'route'");
+    }
+
+    [Fact]
+    public void Missing_trigger_divert_target_is_rejected_at_construction()
+    {
+        var trigger = new TriggerDefinition("redirect", new BoolLiteral(true), [], Once: true)
+        {
+            Divert = new TriggerDestination(new SceneId("missing-trigger-target")),
+        };
+
+        AssertRejected(CreateStory(Start, [StartScene()], [trigger]),
+            "missing-trigger-target", "trigger 'redirect'");
+    }
+
+    [Fact]
+    public void Trigger_end_target_is_valid()
+    {
+        var trigger = new TriggerDefinition("end", new BoolLiteral(true), [], Once: true)
+        {
+            Divert = TriggerDestination.End,
+        };
+        var story = CreateStory(Start, [StartScene()], [trigger]);
+
+        _ = new StorySession(story);
     }
 
     [Fact]
@@ -100,9 +125,13 @@ public sealed class StorySessionTargetValidationTests
         Assert.Equal(0, observedDecisions);
     }
 
-    private static StoryDefinition CreateStory(params SceneDefinition[] scenes) => CreateStory(Start, scenes);
+    private static StoryDefinition CreateStory(params SceneDefinition[] scenes) => CreateStory(Start, scenes, []);
 
-    private static StoryDefinition CreateStory(SceneId start, params SceneDefinition[] scenes) => new()
+    private static StoryDefinition CreateStory(SceneId start, params SceneDefinition[] scenes) =>
+        CreateStory(start, scenes, []);
+
+    private static StoryDefinition CreateStory(SceneId start, IReadOnlyList<SceneDefinition> scenes,
+        IReadOnlyList<TriggerDefinition> triggers) => new()
     {
         Id = "programmatic-story",
         Title = "Programmatic story",
@@ -111,7 +140,7 @@ public sealed class StorySessionTargetValidationTests
         Randomness = RandomnessMode.Off,
         World = World,
         Scenes = scenes,
-        Triggers = [],
+        Triggers = triggers,
         Predicates = NamedPredicateRegistry.Empty,
     };
 

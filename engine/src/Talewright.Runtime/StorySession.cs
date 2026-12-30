@@ -172,12 +172,17 @@ public sealed class StorySession : IStorySession
             throw new ArgumentException($"Start scene '{story.Start}' does not exist.", nameof(story));
         }
 
-        void ValidateTarget(DivertTarget? divertTarget, string reference)
+        void ValidateTarget(SceneId? target, string reference)
         {
-            if (divertTarget?.Scene is { } target && !sceneIds.Contains(target))
+            if (target is { } scene && !sceneIds.Contains(scene))
             {
-                throw new ArgumentException($"Missing target scene '{target}' referenced by {reference}.", nameof(story));
+                throw new ArgumentException($"Missing target scene '{scene}' referenced by {reference}.", nameof(story));
             }
+        }
+
+        foreach (var trigger in story.Triggers)
+        {
+            ValidateTarget(trigger.Divert?.Scene, $"trigger '{trigger.Id}'");
         }
 
         foreach (var scene in story.Scenes)
@@ -187,23 +192,23 @@ public sealed class StorySession : IStorySession
                 switch (step)
                 {
                     case DivertStep divert:
-                        ValidateTarget(divert.Target, $"scene '{scene.Id}' step '{divert.Id}'");
+                        ValidateTarget(divert.Target.Scene, $"scene '{scene.Id}' step '{divert.Id}'");
                         break;
                     case ChoiceStep { Choice: var choice }:
-                        ValidateTarget(choice.Divert, $"choice '{choice.Key}' (step '{step.Id}') in scene '{scene.Id}'");
+                        ValidateTarget(choice.Divert?.Scene, $"choice '{choice.Key}' (step '{step.Id}') in scene '{scene.Id}'");
                         if (choice.Check is { } choiceCheck)
                         {
                             var reference = $"outcome of choice '{choice.Key}' (step '{step.Id}') in scene '{scene.Id}'";
-                            ValidateTarget(choiceCheck.Success.Divert,
+                            ValidateTarget(choiceCheck.Success.Divert?.Scene,
                                 $"success {reference}");
-                            ValidateTarget(choiceCheck.Failure.Divert,
+                            ValidateTarget(choiceCheck.Failure.Divert?.Scene,
                                 $"failure {reference}");
                         }
                         break;
                     case CheckStep check:
                         var checkReference = $"skill check (step '{step.Id}') in scene '{scene.Id}'";
-                        ValidateTarget(check.Check.Success.Divert, $"success outcome of {checkReference}");
-                        ValidateTarget(check.Check.Failure.Divert, $"failure outcome of {checkReference}");
+                        ValidateTarget(check.Check.Success.Divert?.Scene, $"success outcome of {checkReference}");
+                        ValidateTarget(check.Check.Failure.Divert?.Scene, $"failure outcome of {checkReference}");
                         break;
                 }
             }
