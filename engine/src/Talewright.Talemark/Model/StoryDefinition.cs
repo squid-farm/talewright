@@ -172,7 +172,7 @@ public sealed class StoryDefinition
         foreach (var trigger in Triggers)
         {
             if (trigger.Divert?.Scene is { } target
-                && Scenes.Any(scene => !table.Offsets.ContainsKey((scene.Id, target))))
+                && Scenes.Any(scene => !table.HasDivert(scene.Id, target)))
             {
                 return null;
             }

@@ -1,9 +1,11 @@
 @inject WorkbenchModel Model
 @implements IAsyncDisposable
 
-<CascadingValue Value="Model.Images">
-    <DebuggerWorkspace Model="Model" OnRescan="Rescan" OnRestart="Restart" />
-</CascadingValue>
+<DebuggerStoryTheme Compilation="Model.AcceptedCompilation" ThemeAssets="Model.Images">
+    <CascadingValue Value="Model.Images">
+        <DebuggerWorkspace Model="Model" OnRescan="Rescan" OnRestart="Restart" />
+    </CascadingValue>
+</DebuggerStoryTheme>
 
 @code {
     private StoryReloadWatcher _watcher = null!;

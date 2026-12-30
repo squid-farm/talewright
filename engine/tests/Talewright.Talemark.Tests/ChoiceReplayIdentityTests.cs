@@ -4,6 +4,7 @@ using Talewright.Core;
 using Talewright.Core.Identity;
 using Talewright.Core.State;
 using Talewright.Core.World;
+using Talewright.Rules.Storylets;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Model;
 
@@ -309,6 +310,30 @@ public sealed class ChoiceReplayIdentityTests
         Assert.Equal(ChoiceReplayIdentity.FullLength, offerIdentity.Length);
         Assert.Equal(ChoiceReplayIdentity.FullLength, divertIdentity.Length);
         Assert.NotEqual(divertIdentity.ToArray(), offerIdentity.ToArray());
+    }
+
+    [Fact]
+    public void Hub_divert_identity_cache_is_bounded_to_the_current_hub()
+    {
+        const int sceneCount = 96;
+        var scenes = Enumerable.Range(0, sceneCount)
+            .Select(index => new SceneDefinition
+            {
+                Id = new SceneId($"scene-{index}"),
+                Hub = index < 24 ? new StoryletTags(["shared"]) : null,
+            })
+            .ToArray();
+        var table = ChoiceReplayIdentity.Build(scenes);
+
+        foreach (var hub in scenes.Where(scene => scene.Hub is not null))
+        {
+            foreach (var storylet in scenes.Where(scene => scene.Id != hub.Id))
+                table.ForHubOffer(hub.Id, storylet);
+
+            Assert.InRange(table.CachedIdentityCount, 0, sceneCount - 1);
+        }
+
+        Assert.Equal(sceneCount - 1, table.CachedIdentityCount);
     }
 
     private static void AssertSharedIdentityMemory(ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second)
