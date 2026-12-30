@@ -112,7 +112,7 @@ public static class StoryRename
             edits.AddRange(spans.Select(span => new StoryRenameEdit(span.Range, newName)));
         }
 
-        var renamed = analyze(new StorySource(files, analysis.Source.ImagePaths, analysis.Source.StylesheetPaths), cancellationToken);
+        var renamed = analyze(analysis.Source.WithFiles(files), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (Introduced(analysis, renamed, lintConfiguration) is { } introduced)
             return StoryRenameResult.Refused($"Renaming '{name}' to '{newName}' would introduce {introduced}");

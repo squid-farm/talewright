@@ -110,63 +110,10 @@ internal sealed class StoryYamlReader(StorySource source, StoryYamlContext yaml,
         return manifest;
     }
 
-    private IReadOnlyList<string>? ReadScripts(YamlNode? scriptsNode)
-    {
-        if (scriptsNode is null)
-            return null;
-
-        if (scriptsNode is not YamlSequenceNode scripts)
-        {
-            _yaml.Sequence(scriptsNode, ManifestVocabulary.Scripts);
-            return null;
-        }
-
-        var result = new List<string>(scripts.Children.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in scripts.Children)
-        {
-            var path = Scalar(entry);
-            if (entry is not YamlScalarNode || string.IsNullOrWhiteSpace(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
-                    "scripts entries must be non-empty scalar .js paths.", 0);
-                continue;
-            }
-
-            if (!path.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
-                    $"Script '{path}' must use the .js extension; .mjs is not supported.", 0);
-                continue;
-            }
-
-            if (!StoryImageResolver.IsSafePath(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
-                    $"Unsafe script path '{path}'. Use a relative path with / separators, no parent traversal, query or fragment, and no web address.",
-                    0);
-                continue;
-            }
-
-            if (!seen.Add(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
-                    $"Script '{path}' is declared more than once.", 0);
-                continue;
-            }
-
-            if (!_source.ScriptPaths.Contains(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
-                    $"Script '{path}' was not found in the story. Paths are case-sensitive.", 0);
-                continue;
-            }
-
-            result.Add(path);
-        }
-
-        return result.AsReadOnly();
-    }
+    private IReadOnlyList<string>? ReadScripts(YamlNode? scriptsNode) =>
+        ReadAssetPaths(scriptsNode, ManifestVocabulary.Scripts, _source.Assets.ScriptPaths,
+            CompilerDiagnosticCodes.InvalidStoryScript, StoryAssetCatalogue.ScriptExtension, "Script",
+            "scripts entries must be non-empty scalar .js paths.", "; .mjs is not supported.");
 
     private StoryTheme ReadTheme(YamlNode? node)
     {
@@ -177,60 +124,46 @@ internal sealed class StoryYamlReader(StorySource source, StoryYamlContext yaml,
         return new StoryTheme { Stylesheets = ReadThemeStylesheets(Get(theme, ManifestVocabulary.Stylesheets)) };
     }
 
-    private IReadOnlyList<string>? ReadThemeStylesheets(YamlNode? stylesheetsNode)
+    private IReadOnlyList<string>? ReadThemeStylesheets(YamlNode? stylesheetsNode) =>
+        ReadAssetPaths(stylesheetsNode, $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets}",
+            _source.Assets.StylesheetPaths, CompilerDiagnosticCodes.InvalidThemeStylesheet,
+            StoryAssetCatalogue.StylesheetExtension, "Stylesheet",
+            $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets} entries must be non-empty scalar paths.");
+
+    private IReadOnlyList<string>? ReadAssetPaths(YamlNode? node, string key, IReadOnlySet<string> available,
+        string diagnosticCode, string extension, string kind, string invalidEntry, string extensionHint = ".")
     {
-        if (stylesheetsNode is null)
+        if (node is null)
             return null;
 
-        if (stylesheetsNode is not YamlSequenceNode stylesheets)
+        if (node is not YamlSequenceNode sequence)
         {
-            _yaml.Sequence(stylesheetsNode, $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets}");
+            _yaml.Sequence(node, key);
             return null;
         }
 
-        var result = new List<string>(stylesheets.Children.Count);
+        var result = new List<string>(sequence.Children.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in stylesheets.Children)
+        foreach (var entry in sequence.Children)
         {
             var path = Scalar(entry);
             if (entry is not YamlScalarNode || string.IsNullOrWhiteSpace(path))
             {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
-                    $"{ManifestVocabulary.Theme}.{ManifestVocabulary.Stylesheets} entries must be non-empty scalar paths.",
-                    0);
+                _yaml.Error(entry, diagnosticCode, invalidEntry, 0);
                 continue;
             }
 
-            if (!path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
-                    $"Stylesheet '{path}' must use the .css extension.", 0);
-                continue;
-            }
-
-            if (!StoryImageResolver.IsSafePath(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
-                    $"Unsafe stylesheet path '{path}'. Use a relative path with / separators, no parent traversal, query or fragment, and no web address.",
-                    0);
-                continue;
-            }
-
-            if (!seen.Add(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
-                    $"Stylesheet '{path}' is declared more than once.", 0);
-                continue;
-            }
-
-            if (!_source.StylesheetPaths.Contains(path))
-            {
-                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidThemeStylesheet,
-                    $"Stylesheet '{path}' was not found in the story. Paths are case-sensitive.", 0);
-                continue;
-            }
-
-            result.Add(path);
+            if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                _yaml.Error(entry, diagnosticCode, $"{kind} '{path}' must use the {extension} extension{extensionHint}", 0);
+            else if (!StoryImageResolver.IsSafePath(path))
+                _yaml.Error(entry, diagnosticCode,
+                    $"Unsafe {kind.ToLowerInvariant()} path '{path}'. Use a relative path with / separators, no parent traversal, query or fragment, and no web address.", 0);
+            else if (!seen.Add(path))
+                _yaml.Error(entry, diagnosticCode, $"{kind} '{path}' is declared more than once.", 0);
+            else if (!available.Contains(path))
+                _yaml.Error(entry, diagnosticCode, $"{kind} '{path}' was not found in the story. Paths are case-sensitive.", 0);
+            else
+                result.Add(path);
         }
 
         return result.AsReadOnly();

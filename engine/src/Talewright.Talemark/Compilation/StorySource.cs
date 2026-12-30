@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Collections.ObjectModel;
-using System.Collections.Frozen;
 using Talewright.Talemark.Parsing;
 using Talewright.Talemark.Vocabulary;
 
@@ -16,7 +15,6 @@ public sealed class StorySource
     // These bound damaged or hostile archives (ZIP bombs), not story size, so they sit far above any real story.
     private const int MaxStoryFiles = 100_000;
     private const long MaxStoryFileBytes = 256L * 1024 * 1024;
-    private const int MaxStoryNesting = 64;
     /// <summary>Defensive expanded-text bound for story archives; not a folder or archive-image budget.</summary>
     public const long MaxArchiveExpandedBytes = 1024L * 1024 * 1024;
 
@@ -29,31 +27,46 @@ public sealed class StorySource
     public const string ManifestFileName = "story.talewright.yaml";
 
     internal const string ConfigurationFileExtension = ".talewright.yaml";
-    private const string ScriptExtension = ".js";
 
     /// <summary>Extension of narrative files.</summary>
     public const string TaleExtension = ".tale";
 
     public StorySource(IReadOnlyDictionary<string, string> files, IEnumerable<string>? imagePaths = null,
         IEnumerable<string>? stylesheetPaths = null, IEnumerable<string>? scriptPaths = null)
+        : this(new StoryAssetCatalogue(imagePaths, stylesheetPaths, scriptPaths), files)
+    {
+    }
+
+    private StorySource(StoryAssetCatalogue assets, IReadOnlyDictionary<string, string> files)
     {
         Files = new ReadOnlyDictionary<string, string>(files.ToDictionary(StringComparer.Ordinal));
-        ImagePaths = (imagePaths ?? []).ToFrozenSet(StringComparer.Ordinal);
-        StylesheetPaths = CreateStylesheetPaths(stylesheetPaths);
-        ScriptPaths = CreateScriptPaths(scriptPaths);
+        Assets = assets;
     }
+
+    /// <summary>Builds a text snapshot with an existing immutable asset catalogue.</summary>
+    public static StorySource FromFiles(IReadOnlyDictionary<string, string> files, StoryAssetCatalogue assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        return new(assets, files);
+    }
+
+    /// <summary>Replaces source text without changing the asset catalogue.</summary>
+    public StorySource WithFiles(IReadOnlyDictionary<string, string> files) => new(Assets, files);
 
     /// <summary>Relative path → file text.</summary>
     public IReadOnlyDictionary<string, string> Files { get; }
 
+    /// <summary>Available story assets, without reading their contents.</summary>
+    public StoryAssetCatalogue Assets { get; }
+
     /// <summary>Story-root-relative image file paths, including the <c>images/</c> prefix. No image bytes are loaded.</summary>
-    public IReadOnlySet<string> ImagePaths { get; }
+    public IReadOnlySet<string> ImagePaths => Assets.ImagePaths;
 
     /// <summary>Safe story-root-relative CSS file paths. Stylesheet bytes are not loaded.</summary>
-    public IReadOnlySet<string> StylesheetPaths { get; }
+    public IReadOnlySet<string> StylesheetPaths => Assets.StylesheetPaths;
 
     /// <summary>Safe story-root-relative JavaScript module paths. Script contents are not loaded or executed.</summary>
-    public IReadOnlySet<string> ScriptPaths { get; }
+    public IReadOnlySet<string> ScriptPaths => Assets.ScriptPaths;
 
     /// <summary>The <c>.tale</c> files in stable (ordinal path) order.</summary>
     public IEnumerable<KeyValuePair<string, string>> TaleFiles =>
@@ -80,9 +93,9 @@ public sealed class StorySource
 
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
-                    if (current.Depth >= MaxStoryNesting)
+                    if (current.Depth >= StoryAssetCatalogue.MaxNesting)
                     {
-                        throw new InvalidDataException($"Story folders may be nested at most {MaxStoryNesting} levels deep.");
+                        throw new InvalidDataException($"Story folders may be nested at most {StoryAssetCatalogue.MaxNesting} levels deep.");
                     }
 
                     pending.Push((path, current.Depth + 1));
@@ -131,7 +144,7 @@ public sealed class StorySource
     /// <summary>
     /// Loads source text and catalogs story-relative image, stylesheet, and script paths in the same discovery pass.
     /// The caller owns the archive and must keep it open while using the returned members. The source's text and
-    /// image catalogue are detached from the archive; only the caller-held mapping depends on its lifetime.
+    /// asset catalogue are detached from the archive; only the caller-held mapping depends on its lifetime.
     /// Unsafe member names and duplicate normalized asset paths are rejected, not silently remapped.
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries)
@@ -187,10 +200,7 @@ public sealed class StorySource
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var images = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         var stylesheets = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
-        var stylesheetPaths = new List<string>();
-        var stylesheetSet = new HashSet<string>(StringComparer.Ordinal);
-        var scriptPaths = new List<string>();
-        var scriptSet = new HashSet<string>(StringComparer.Ordinal);
+        var scripts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
         {
             var normalized = entry.FullName.Replace('\\', '/');
@@ -198,37 +208,14 @@ public sealed class StorySource
             var path = normalized[root.Length..];
             if (IsStylesheetPath(path))
             {
-                EnsureAssetNesting(path);
-
-                if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
-                {
-                    throw new InvalidDataException($"Story stylesheets cannot be symbolic links: '{entry.FullName}'.");
-                }
-
-                if (!stylesheetSet.Add(path))
-                {
-                    throw new InvalidDataException($"Story stylesheet '{path}' has duplicate archive entries.");
-                }
-
-                stylesheetPaths.Add(path);
+                ValidateArchiveAsset(path, entry, "stylesheet", stylesheets.ContainsKey(path));
                 stylesheets.Add(path, entry);
             }
 
             if (IsScriptPath(path))
             {
-                EnsureAssetNesting(path);
-
-                if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
-                {
-                    throw new InvalidDataException($"Story scripts cannot be symbolic links: '{entry.FullName}'.");
-                }
-
-                if (!scriptSet.Add(path))
-                {
-                    throw new InvalidDataException($"Story script '{path}' has duplicate archive entries.");
-                }
-
-                scriptPaths.Add(path);
+                ValidateArchiveAsset(path, entry, "script", scripts.Contains(path));
+                scripts.Add(path);
             }
 
             if (!IsImagePath(path)) continue;
@@ -254,55 +241,16 @@ public sealed class StorySource
         imageEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(images);
         stylesheetEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(stylesheets);
         expandedTextBytes = totalBytes;
-        return new StorySource(files, images.Keys, stylesheetPaths, scriptPaths);
+        return new StorySource(files, images.Keys, stylesheets.Keys, scripts);
     }
 
-    private static IReadOnlySet<string> CreateStylesheetPaths(IEnumerable<string>? paths)
+    private static void ValidateArchiveAsset(string path, ZipArchiveEntry entry, string kind, bool duplicate)
     {
-        var stylesheets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in paths ?? [])
-        {
-            if (!StoryImageResolver.IsSafePath(path) ||
-                !path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException($"Unsafe story stylesheet path '{path}'. Use a relative .css path with / separators and no traversal, query, fragment, or web address.");
-            }
-
-            EnsureAssetNesting(path);
-            if (!stylesheets.Add(path))
-            {
-                throw new InvalidDataException($"Story stylesheet '{path}' is listed more than once.");
-            }
-        }
-
-        return stylesheets.ToFrozenSet(StringComparer.Ordinal);
-    }
-
-    private static IReadOnlySet<string> CreateScriptPaths(IEnumerable<string>? paths)
-    {
-        var scripts = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in paths ?? [])
-        {
-            if (!StoryImageResolver.IsSafePath(path) ||
-                !path.EndsWith(ScriptExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException($"Unsafe story script path '{path}'. Use a relative .js path with / separators and no traversal, query, fragment, or web address.");
-            }
-
-            EnsureAssetNesting(path);
-            if (!scripts.Add(path))
-            {
-                throw new InvalidDataException($"Story script '{path}' is listed more than once.");
-            }
-        }
-
-        return scripts.ToFrozenSet(StringComparer.Ordinal);
-    }
-
-    private static void EnsureAssetNesting(string path)
-    {
-        if (path.Count(character => character == '/') > MaxStoryNesting)
-            throw new InvalidDataException($"Story folders may be nested at most {MaxStoryNesting} levels deep.");
+        StoryAssetCatalogue.EnsureNesting(path);
+        if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+            throw new InvalidDataException($"Story {kind}s cannot be symbolic links: '{entry.FullName}'.");
+        if (duplicate)
+            throw new InvalidDataException($"Story {kind} '{path}' has duplicate archive entries.");
     }
 
     private static string ReadText(Stream input, string path, ref long totalBytes, ArchiveLimits limits)
@@ -432,8 +380,8 @@ public sealed class StorySource
         path.StartsWith("images/", StringComparison.Ordinal) && path.Length > "images/".Length;
 
     private static bool IsStylesheetPath(string path) =>
-        path.EndsWith(".css", StringComparison.OrdinalIgnoreCase);
+        path.EndsWith(StoryAssetCatalogue.StylesheetExtension, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsScriptPath(string path) =>
-        path.EndsWith(ScriptExtension, StringComparison.OrdinalIgnoreCase);
+        path.EndsWith(StoryAssetCatalogue.ScriptExtension, StringComparison.OrdinalIgnoreCase);
 }
