@@ -164,6 +164,11 @@ public sealed record LoopItemRef(string Name) : Expr
     public override ExprType Type => ExprType.Text;
 }
 
+public sealed record LoopNumberRef(string Name) : Expr
+{
+    public override ExprType Type => ExprType.Number;
+}
+
 public enum NamePart
 {
     First,

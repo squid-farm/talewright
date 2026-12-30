@@ -447,7 +447,7 @@ public static class TalemarkClassifier
                     TalemarkClassificationKind.Keyword);
             }
 
-            if (hasIn && tokens.Count > 3)
+            if (hasIn && tokens[2].Kind != TokenKind.End)
             {
                 var source = tokens[2];
                 ClassifyExpression(header[source.Offset..], At(scene, line, part.ValueStart + source.Offset));

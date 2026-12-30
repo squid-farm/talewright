@@ -73,7 +73,7 @@
   {"owner":"scene","member":"Else","spelling":"else","line":"{if true}yes{else}no{/if}","reference":"{else}"},
   {"owner":"scene","member":"EndIf","spelling":"/if","line":"{if true}yes{/if}","reference":"{/if}"},
   {"owner":"scene","member":"For","spelling":"for","line":"{for 3}\nYou set something down.\n{/for}","reference":"{for 3}"},
-  {"owner":"scene","member":"In","spelling":"in","line":"{for gear in player:inventory}","reference":"{for gear in player:inventory}"},
+  {"owner":"scene","member":"In","spelling":"in","line":"{for round in 3}","reference":"{for round in 3}"},
   {"owner":"scene","member":"EndFor","spelling":"/for","line":"{/for}","reference":"{/for}"},
   {"owner":"scene","member":"Title","spelling":"title","line":"@title Sample","reference":"@title text"},
   {"owner":"scene","member":"ChoiceLabel","spelling":"choice-label","line":"@choice-label Speak to the guide","reference":"@choice-label text"},

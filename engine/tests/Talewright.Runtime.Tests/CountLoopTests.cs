@@ -64,6 +64,55 @@ public sealed class CountLoopTests
     }
 
     [Fact]
+    public void Named_passes_are_numbers_and_preview_walks_the_first_pass()
+    {
+        var story = Compile(Loop("round in 3", """
+            Round {round}.
+            {if round == 3}
+            The bell rings.
+            {/if}
+            """));
+        var history = new StoryHistory(story, 42);
+        Assert.Equal(["Round 1.", "Round 2.", "Round 3.", "The bell rings.", "After."],
+            history.Current.Document.Blocks.Select(block => block.ToPlainText()));
+
+        var preview = ScenePreview.Build(story, story.Start, history.State);
+        Assert.Equal(["Repeats 3 times.", "Round 1.", "After."],
+            preview.Document.Blocks.Select(block => block.ToPlainText()));
+    }
+
+    [Fact]
+    public void Named_count_is_snapshotted_and_each_loop_restarts_at_one()
+    {
+        var story = Compile("""
+            === start
+            {for round in var:count + 1}
+            ~ var:last-round = round; var:count -= round * 2
+            {/for}
+            {for round in 0}
+            ~ var:passes += round
+            {/for}
+            {for round in 10}
+            ~ var:passes += round
+            {if round == 2}
+            -> next
+            {/if}
+            {/for}
+            Unreachable.
+            -> END
+
+            === next
+            Previous final pass: {var:last-round}.
+            -> END
+            """);
+        var history = new StoryHistory(story, 42);
+        Assert.Equal(4, history.State.GetVariable(new VarId("last-round")));
+        Assert.Equal(-17, history.State.GetVariable(new VarId("count")));
+        Assert.Equal(3, history.State.GetVariable(new VarId("passes")));
+        Assert.Equal("Previous final pass: 4.", history.Current.Document.Blocks.Single().ToPlainText());
+    }
+
+    [Fact]
     public void Counted_loop_can_run_five_thousand_passes()
     {
         var story = Compile(Loop("5000", "Pass."));
@@ -126,6 +175,7 @@ public sealed class CountLoopTests
     [Theory]
     [InlineData("var:count + 9998")]
     [InlineData("var:count * 1000000000")]
+    [InlineData("round in var:count * 1000000000")]
     public void Oversized_whole_count_caps_passes_and_records_the_limit(string count)
     {
         var story = Compile(Loop(count, "Pass.\n~ var:passes += 1"));
@@ -192,7 +242,31 @@ public sealed class CountLoopTests
     }
 
     [Fact]
-    public void Each_counted_loop_pass_resolves_its_own_skill_check_and_replays_identically()
+    public void Named_pass_numbers_reproduce_on_load_and_redisplay()
+    {
+        var story = Compile(Loop("round in var:count", "Round {round}.\n~ var:passes += round")
+            .Replace("-> END", "* [Finish] -> END", StringComparison.Ordinal));
+        var history = new StoryHistory(story, 42);
+        var save = history.Save();
+        var restored = StoryHistory.Restore(story, save);
+
+        Assert.Equal(["Round 1.", "Round 2.", "Round 3.", "After."],
+            restored.Current.Document.Blocks.Select(block => block.ToPlainText()));
+        Assert.Equal(6, restored.State.GetVariable(new VarId("passes")));
+        Assert.Equal(history.Events, restored.Events);
+        Assert.Equal(save, restored.Save());
+
+        var author = AuthorSession.Create(story, story.Start, true, seed: 42);
+        var before = author.Events.ToArray();
+        author.Edit(new AuthorSetup());
+        Assert.Equal(history.Current.Document.ToPlainText(), author.Current.Document.ToPlainText());
+        Assert.Equal(before, author.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_counted_loop_pass_resolves_its_own_skill_check_and_replays_identically(bool named)
     {
         const string manifest = """
             game: {id: counted-checks, title: Counted checks, start: start, talemark: 2,
@@ -209,7 +283,7 @@ public sealed class CountLoopTests
               enemy: {first-name: Goblin, stats: {dex: 10, defense: 0, hp: 20}}
             vars: {attack-roll: 0}
             """;
-        var story = Compile("""
+        const string tale = """
             === start
             ~ var:attack-roll = skill-check player finesse
             {for 10}
@@ -218,13 +292,25 @@ public sealed class CountLoopTests
               {/if}
             {/for}
             -> END
-            """, manifest);
+            """;
+        var story = Compile(named ? tale
+            .Replace("{for 10}", "{for round in 10}", StringComparison.Ordinal)
+            .Replace("dc var:attack-roll", "dc var:attack-roll + round", StringComparison.Ordinal)
+            : tale, manifest);
         var history = new StoryHistory(story, 42);
         var checks = history.Events.OfType<SkillCheckResolved>()
             .Where(check => check.Skill == new StatId("defense")).ToArray();
 
         Assert.Equal(10, checks.Length);
         Assert.Equal(Enumerable.Range(0, 10).Select(pass => $"[{pass}]"), checks.Select(check => check.LoopPass));
+        if (named)
+        {
+            var unnamed = new StoryHistory(Compile(tale, manifest), 42);
+            Assert.Equal(unnamed.Events.OfType<DiceRolled>(), history.Events.OfType<DiceRolled>());
+            var attackRoll = history.Events.OfType<SkillCheckResolved>().First().Total;
+            Assert.Equal(Enumerable.Range(1, 10).Select(pass => (int?)(attackRoll + pass)),
+                checks.Select(check => check.Difficulty));
+        }
         Assert.Equal(11, history.Events.OfType<DiceRolled>().Count());
         var restored = StoryHistory.Restore(story, history.Save());
         Assert.Equal(checks, restored.Events.OfType<SkillCheckResolved>()

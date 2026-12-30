@@ -42,7 +42,7 @@ internal static class ExpressionParser
     internal static void CollectDeclarations(string text, ISet<FlagId> flags,
         IDictionary<VarId, ExactNumber> variables, Action<string, bool, int>? declaration = null,
         Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default,
-        int talemarkVersion = 2, IReadOnlyList<string>? loopNames = null) =>
+        int talemarkVersion = 2, IReadOnlyList<LoopNameInfo>? loopNames = null) =>
         CollectDeclarations(Lexer.Tokenize(text, talemarkVersion), text.Length, flags, variables, declaration,
             typedDeclaration, location, loopNames);
 
@@ -59,7 +59,7 @@ internal static class ExpressionParser
     internal static void CollectDeclarations(TokenBuffer tokens, int expressionLength, ISet<FlagId> flags,
         IDictionary<VarId, ExactNumber> variables, Action<string, bool, int>? declaration = null,
         Action<VariableDeclaration>? typedDeclaration = null, SourceLocation location = default,
-        IReadOnlyList<string>? loopNames = null)
+        IReadOnlyList<LoopNameInfo>? loopNames = null)
     {
         for (var start = 0; start < tokens.Count - 1;)
         {

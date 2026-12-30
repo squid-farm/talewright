@@ -100,6 +100,7 @@ public static class ExpressionFormatter
         VarRef variable => Reference(Var, Name(variable.Variable.Value)),
         TextVarRef variable => Reference(Var, Name(variable.Variable.Value)),
         LoopItemRef item => Name(item.Name),
+        LoopNumberRef number => Name(number.Name),
         NameRef name => Reference(Character(name.Character),
             TryGetSpelling(name.Part, out var part) ? part : throw Invalid("Unknown name part.")),
         PronounRef pronoun => PronounReference(Character(pronoun.Character), pronoun.Form),

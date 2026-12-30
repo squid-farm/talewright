@@ -569,9 +569,23 @@ internal static class InlineParser
             var bareCondition = conditionalText.Equals(SceneVocabulary.If, StringComparison.Ordinal);
             var condition = conditionalText.StartsWith(SceneVocabulary.IfPrefix, StringComparison.Ordinal) ||
                 bareCondition;
+            var kind = condition ? ExpressionContextKind.Condition : ExpressionContextKind.Substitution;
             var expressionOffset = condition
                 ? lead + (bareCondition ? SceneVocabulary.If.Length : SceneVocabulary.IfPrefix.Length)
                 : 0;
+            var expressionEnd = incomplete.Length;
+            var lineStart = open == 0 ? 0 : text.LastIndexOf('\n', open - 1) + 1;
+            if (context.IsSceneBodyParagraph && text.AsSpan(lineStart, open - lineStart).Trim().IsEmpty &&
+                SceneVocabulary.StartsWithKeyword(conditionalText, SceneVocabulary.For))
+            {
+                kind = ExpressionContextKind.Number;
+                var headerStart = lead + SceneVocabulary.For.Length;
+                var lineEnd = incomplete.IndexOf('\n', headerStart);
+                expressionEnd = lineEnd < 0 ? incomplete.Length : lineEnd;
+                var header = Lexer.Tokenize(incomplete[headerStart..expressionEnd], context.Symbols.World.TalemarkVersion);
+                var hasName = header.Count > 1 && header[1].Is(SceneVocabulary.In);
+                expressionOffset = headerStart + header[hasName ? 2 : 0].Offset;
+            }
             if (condition)
             {
                 analysis.Tokens.Add(new(SceneVocabulary.If,
@@ -582,8 +596,8 @@ internal static class InlineParser
 
             var expressionStart = start + expressionOffset;
             var expressionSource = context.Source;
-            expressionTokens = analysis.Expression(condition ? ExpressionContextKind.Condition : ExpressionContextKind.Substitution,
-                incomplete[expressionOffset..], expressionSource.Locate(expressionStart),
+            expressionTokens = analysis.Expression(kind, incomplete[expressionOffset..expressionEnd],
+                expressionSource.Locate(expressionStart),
                 offset => expressionSource.Locate(expressionStart + offset),
                 loopNames: context.Symbols.LoopNameInfos);
             errorStart = expressionStart;

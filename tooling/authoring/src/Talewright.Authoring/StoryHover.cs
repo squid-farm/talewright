@@ -41,7 +41,9 @@ public static class StoryHover
         {
             if (site.LoopNames.FirstOrDefault(loopName => loopName.Name == site.Text) is { } loopName)
                 return Help(loopName.Name,
-                    $"Loop item: one held group from `{loopName.SourceDescription}` (line {loopName.Declaration.Start.Line})",
+                    loopName.IsNumber
+                        ? $"Loop number: the current pass, starting at 1 (line {loopName.Declaration.Start.Line}). Read-only."
+                        : $"Loop item: one held group from `{loopName.SourceDescription}` (line {loopName.Declaration.Start.Line})",
                     site.Range);
             var symbol = (site.Candidates ?? analysis.Symbols).FirstOrDefault(candidate =>
                 site.Kinds.Contains(candidate.Kind) && candidate.Name == site.Text);

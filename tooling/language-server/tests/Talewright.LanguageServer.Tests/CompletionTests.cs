@@ -362,6 +362,38 @@ public sealed partial class ServerTests
     }
 
     [Theory]
+    [InlineData("{for pass in 3}\n{pa|}\n{/for}", "pass", true)]
+    [InlineData("{for pass in 3}\n~ var:coins = pa|\n{/for}", "pass", true)]
+    [InlineData("{for pass in 3}\n{(pass + 1)#|}\n{/for}", "round-up", true)]
+    [InlineData("{for pass in 3}\n{pass:|}\n{/for}", "name", false)]
+    [InlineData("{for pass in 3}\n{if player has pa|}\n{/if}\n{/for}", "pass", false)]
+    [InlineData("{for pass in 3}\n~ give player rope pa|\n{/for}", "pass", true)]
+    [InlineData("{for pass in 3}\n{/for}\n{pa|}", "pass", false)]
+    [InlineData("{for pass in pa|}\n{/for}", "pass", false)]
+    [InlineData("{for pass in var:co|", "coins", true)]
+    public async Task Named_counted_loop_completion_obeys_type_and_scope(string body, string label, bool present)
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: {id: loop-completion, title: Loop completion, start: start}
+            characters: {player: {first-name: Ada}}
+            items: {rope: {name: Rope, weight: 1}}
+            vars: {coins: 3}
+            """);
+        await client.Initialize();
+        var marked = $"=== start\n{body}";
+        await client.Open("start.tale", marked.Replace("|", "", StringComparison.Ordinal), 1);
+
+        var matches = Array.FindAll(Items(await Completion(client, "start.tale", marked)), HasLabel(label));
+        if (!present)
+            Assert.Empty(matches);
+        else if (label == "pass")
+            Assert.Equal("Variable: number (loop pass)", Assert.Single(matches).GetProperty("detail").GetString());
+        else
+            Assert.Single(matches);
+    }
+
+    [Theory]
     [InlineData(":::|", "::: skill-check ", " skill-check ", 3, 3)]
     [InlineData("::: |", "::: skill-check ", "skill-check ", 4, 4)]
     [InlineData(":::ski|ll-che", "::: skill-check ", " skill-check ", 3, 12)]

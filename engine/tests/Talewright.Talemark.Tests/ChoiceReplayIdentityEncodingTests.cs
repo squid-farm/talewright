@@ -70,6 +70,7 @@ public sealed class ChoiceReplayIdentityEncodingTests
         { "variable", new VarRef(Gold), """["variable-ref","gold"]""" },
         { "text variable", new TextVarRef(Nickname), """["text-variable-ref","nickname"]""" },
         { "loop item", new LoopItemRef("gear"), """["loop-item-ref","gear"]""" },
+        { "loop number", new LoopNumberRef("round"), """["loop-number-ref","round"]""" },
         { "name", new NameRef(Player, NamePart.Full), """["name-ref","player","Full"]""" },
         { "pronoun", new PronounRef(Player, PronounForm.PossessivePronoun),
             """["pronoun-ref","player","PossessivePronoun"]""" },

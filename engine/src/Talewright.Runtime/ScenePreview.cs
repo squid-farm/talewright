@@ -69,7 +69,7 @@ public static class ScenePreview
                         blocks.Add(new RenderedParagraph([
                             new RenderedText($"Repeats {ExpressionFormatter.Format(source.Count)} times.", TextStyle.None),
                         ]));
-                        Walk(loop.Body, scope);
+                        Walk(loop.Body, loop.Name is null ? scope : scope with { LoopPassNumber = 1 });
                         break;
                     case LoopStep loop:
                         throw new NotSupportedException($"Unknown loop source '{loop.Collection.GetType().Name}'.");

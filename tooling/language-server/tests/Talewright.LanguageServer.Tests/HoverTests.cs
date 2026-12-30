@@ -94,6 +94,28 @@ public sealed partial class ServerTests
         Assert.Contains("Loop item: one held group from `player:inventory` (line 2)", hover);
     }
 
+    [Theory]
+    [InlineData("{for rou|nd in 3}\n{round}\n{/for}", true)]
+    [InlineData("{for round in 3}\n{if rou|nd == 3}Last.{/if}\n{/for}", true)]
+    [InlineData("{for round in 3}\n{/for}\n{rou|nd}", false)]
+    public async Task Named_counted_loop_hover_describes_the_read_only_number_in_scope(string body, bool present)
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: {id: loop-hover, title: Loop hover, start: start}
+            characters: {player: {first-name: Ada}}
+            """);
+        await client.Initialize();
+        var marked = $"=== start\n{body}\n-> END";
+        await client.Open("start.tale", marked.Replace("|", "", StringComparison.Ordinal), 1);
+
+        var response = await Hover(client, "start.tale", marked);
+        if (present)
+            Assert.Contains("Loop number: the current pass, starting at 1 (line 2). Read-only.", Text(response));
+        else
+            Assert.Equal(JsonValueKind.Null, response.GetProperty("result").ValueKind);
+    }
+
     [Fact]
     public async Task Hover_negotiates_markdown_and_keeps_source_inside_code()
     {

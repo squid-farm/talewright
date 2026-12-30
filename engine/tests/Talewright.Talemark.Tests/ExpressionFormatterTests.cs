@@ -245,6 +245,9 @@ public class ExpressionFormatterTests
         var captured = Assert.IsType<SetTextVariable>(Assert.Single(Assert.IsType<EffectStep>(Assert.Single(loop.Body)).Effects));
         Assert.Equal("gear", ExpressionFormatter.Format(captured.Value));
         covered.Add(captured.Value.GetType());
+        var pass = new LoopNumberRef("round");
+        Assert.Equal("round", ExpressionFormatter.Format(pass));
+        covered.Add(pass.GetType());
         covered.Add(ParseCondition("skill-check perception dc 12").GetType());
         var nodes = typeof(Expr).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract);
         Assert.Equal(nodes.OrderBy(type => type.Name), covered.OrderBy(type => type.Name));
