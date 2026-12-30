@@ -1,5 +1,6 @@
-/* Talewright player styles. Hosts link this as _content/Talewright.Player/talewright.css.
-   Colours are CSS variables so a host (or a future story theme) can override them. */
+/* Talewright player styles. Story themes may override --tw-* properties and use stable .tw-* classes.
+   Reader preferences set defaults; normal CSS specificity and source order still apply. Story CSS is not
+   sandboxed: sufficiently specific rules and !important can override preferences and accessibility styles. */
 
 :root {
     --tw-base-font-size: 18px;

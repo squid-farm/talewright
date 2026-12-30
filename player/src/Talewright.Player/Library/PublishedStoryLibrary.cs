@@ -23,7 +23,7 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
     {
         CheckId(id);
         var catalog = await GetCatalogAsync();
-        return new(catalog.Source, StoryImages.FromSource(catalog.Source,
+        return new(catalog.Source, StoryAssets.FromSource(catalog.Source,
             new HttpImages(client, catalog.Versions)));
     }
 
@@ -88,7 +88,7 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
     private static string ContentUrl(string path, string hash) =>
         string.Join("/", path.Split('/').Select(Uri.EscapeDataString)) + "?v=" + hash;
 
-    private sealed class HttpImages(HttpClient client, IReadOnlyDictionary<string, string> versions) : IStoryImageSource
+    private sealed class HttpImages(HttpClient client, IReadOnlyDictionary<string, string> versions) : IStoryAssetSource
     {
         public async ValueTask<Stream> OpenAsync(string path, CancellationToken cancellationToken)
         {

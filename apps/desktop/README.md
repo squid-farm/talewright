@@ -38,7 +38,7 @@ Native WebView and system warnings may still appear on the console.
 | `DesktopLaunchOptions.cs` | Parses story paths, `--no-library`, `--help`, and `--`. |
 | `App.razor` | Root component: passes `AutoStartStoryId` and `LibraryEnabled` to the shared player. |
 | `wwwroot/index.html` | Shell page: `<app>` mount point, Player stylesheet, `_framework/blazor.webview.js`. Copied to the output folder. |
-| `Talewright.Host.Desktop.csproj` | Razor SDK; embeds `samples/**/*.tale` and `*.yaml` as `stories/<Story>/<path>` resources. |
+| `Talewright.Host.Desktop.csproj` | Razor SDK; embeds sample Talemark files and CSS as `stories/<Story>/<path>` resources, plus images. |
 
 ## Packaging
 

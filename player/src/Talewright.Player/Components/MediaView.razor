@@ -30,7 +30,7 @@
 
 @code {
     [Parameter, EditorRequired] public RenderedMedia Media { get; set; } = default!;
-    [Parameter] public StoryImages? Images { get; set; }
+    [Parameter] public StoryAssets? Images { get; set; }
     [Parameter] public bool ChoiceLabel { get; set; }
     [CascadingParameter] public PlayerDiagnostics? Report { get; set; }
 
@@ -41,8 +41,8 @@
     private IJSObjectReference? _module;
     private DotNetObjectReference<MediaView>? _reference;
     private CancellationTokenSource? _loading;
-    private StoryImages.Lease? _lease;
-    private StoryImages? _boundImages;
+    private StoryAssets.Lease? _lease;
+    private StoryAssets? _boundImages;
     private string? _boundMediaId;
     private Task _activeLoad = Task.CompletedTask;
     private int _sourceGeneration;
@@ -160,7 +160,7 @@
         return _activeLoad = LoadAsync(images, generation, loading, module);
     }
 
-    private async Task LoadAsync(StoryImages images, int generation, CancellationTokenSource loading,
+    private async Task LoadAsync(StoryAssets images, int generation, CancellationTokenSource loading,
         IJSObjectReference module)
     {
         var token = loading.Token;
@@ -206,8 +206,8 @@
                 if (dimensions.Length != 2 || dimensions[0] <= 0 || dimensions[1] <= 0)
                     throw new InvalidDataException("The image's natural dimensions are unavailable.");
                 images.RecordImageDimensions(Media.MediaId, dimensions[0], dimensions[1]);
-                _smallImage = dimensions[0] <= StoryImages.SmallImageMaxWidth &&
-                    dimensions[1] <= StoryImages.SmallImageMaxHeight;
+                _smallImage = dimensions[0] <= StoryAssets.SmallImageMaxWidth &&
+                    dimensions[1] <= StoryAssets.SmallImageMaxHeight;
                 _imageMeasured = true;
             }
         }
@@ -253,7 +253,7 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private bool IsCurrent(StoryImages images, int generation) =>
+    private bool IsCurrent(StoryAssets images, int generation) =>
         !_disposed && generation == _sourceGeneration && ReferenceEquals(images, Images);
 
     public async ValueTask DisposeAsync()
