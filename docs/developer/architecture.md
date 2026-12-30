@@ -345,7 +345,7 @@ Entry point: `StoryCompiler.Compile(StorySource, CompilerOptions?) → Compilati
 
 ```mermaid
 flowchart TD
-  src[/"StorySource<br/>path → text, image path catalogue"/]
+  src[/"StorySource<br/>path → text, asset path catalogue"/]
   yaml["StoryYamlReader<br/>story.talewright.yaml → manifest"]
   world["Ruleset factory + WorldDefinition<br/>(CompilerOptions.Rulesets)"]
   syn["TaleSyntaxParser per .tale<br/>scenes + classified lines, no symbols"]
@@ -364,9 +364,11 @@ is bound, so forward references resolve; only binding runs the full binder. The 
 at story load, including in WebAssembly, so parser cost is load-time cost; see [performance](performance.md).
 
 - **`Compilation/`**
-  - `StorySource`: a dictionary of relative path → text, plus an immutable `ImagePaths` catalogue of
-    story-root-relative paths under `images/`. Image bytes are not read or decoded.
-    In-memory callers can supply image paths through the constructor.
+  - `StorySource`: an immutable snapshot of relative path → text and a typed `StoryAssetCatalogue`
+    with separate ordinal sets for image, stylesheet, and script paths. It does not load asset bytes
+    or run scripts. In-memory callers can supply paths through the constructor. Text replacement
+    reuses the catalogue across whole-workspace analysis, current-file analysis, and rename.
+    Image updates replace the catalogue without changing earlier snapshots or the other asset sets.
     Factories: `FromDirectory`, `FromZip(stream)` (a
     single wrapping top-level folder is stripped). `ReadTitle()` peeks at `story.talewright.yaml` without compiling (used
     by the library screen).

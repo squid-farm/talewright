@@ -640,6 +640,55 @@ public sealed class StorySourceTests : IDisposable
     }
 
     [Fact]
+    public void Mixed_asset_catalogues_compile_equivalently_from_folder_zip_and_memory()
+    {
+        var files = new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest +
+                "theme: {stylesheets: [styles/base.css]}\nscripts: [scripts/z-hook.JS, scripts/a-hook.js]\n",
+            ["main.tale"] = "=== start\n{image(\"map.png\", \"Map\")}\n-> END",
+        };
+        string[] images = ["images/map.png"];
+        string[] stylesheets = ["styles/base.css"];
+        string[] scripts = ["scripts/z-hook.JS", "scripts/a-hook.js"];
+        var members = files.Concat(images.Concat(stylesheets).Concat(scripts)
+            .Select(path => KeyValuePair.Create(path, "throw new Error('not executed');")));
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, text) in members)
+            {
+                var diskPath = Path.Combine(_root, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(diskPath)!);
+                File.WriteAllText(diskPath, text);
+                using var member = new StreamWriter(archive.CreateEntry($"wrapped/{path}").Open());
+                member.Write(text);
+            }
+        }
+
+        buffer.Position = 0;
+        string? fingerprint = null;
+        foreach (var source in new[]
+        {
+            StorySource.FromDirectory(_root), StorySource.FromZip(buffer), new StorySource(files, images, stylesheets, scripts),
+        })
+        {
+            Assert.True(source.Assets.ImagePaths.SetEquals(images));
+            Assert.True(source.Assets.StylesheetPaths.SetEquals(stylesheets));
+            Assert.True(source.Assets.ScriptPaths.SetEquals(scripts));
+            Assert.False(source.Assets.ScriptPaths.Contains("scripts/z-hook.js"));
+            Assert.Equal(files.Keys.Order(StringComparer.Ordinal), source.Files.Keys.Order(StringComparer.Ordinal));
+            var result = StoryCompiler.Compile(source);
+            Assert.Empty(result.Diagnostics);
+            Assert.NotNull(result.Story);
+            Assert.Equal(scripts, result.Story.Scripts);
+            Assert.Equal(stylesheets, result.Story.Theme.Stylesheets);
+            fingerprint ??= result.Story.ContentFingerprint;
+            Assert.Equal(fingerprint, result.Story.ContentFingerprint);
+        }
+    }
+
+    [Fact]
     public void Stylesheet_catalogues_exclude_css_bytes_and_match_folder_zip_and_memory_sources()
     {
         var styles = Path.Combine(_root, "styles");

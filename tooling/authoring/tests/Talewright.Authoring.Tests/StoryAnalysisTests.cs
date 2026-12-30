@@ -438,6 +438,31 @@ public class StoryAnalysisTests
     }
 
     [Fact]
+    public async Task Editing_with_a_declared_script_keeps_all_assets_in_current_file_and_workspace_analysis()
+    {
+        const string script = "scripts/hook.js";
+        const string path = "main.tale";
+        const string edited = "=== first\n{image(\"map.png\", \"Map\")}\n-> END";
+        var source = new StorySource(Source(yaml: Manifest + $"\ntheme: {{stylesheets: [styles/base.css]}}\nscripts: [{script}]").Files,
+            ["images/map.png"], ["styles/base.css"], [script]);
+        var workspace = new StoryWorkspace(source);
+        workspace.Open(path, 1, source.Files[path]);
+        var original = (await workspace.AnalyzeAsync(TimeSpan.Zero)).Analysis;
+        Assert.Empty(original.Diagnostics);
+        Assert.True(workspace.Change(path, 2, edited));
+
+        var current = workspace.AnalyzeCurrentFile(path, edited, original, CancellationToken.None);
+        var full = (await workspace.AnalyzeAsync(TimeSpan.Zero)).Analysis;
+        foreach (var analysis in new[] { current, full })
+        {
+            Assert.Equal(edited, analysis.Source.Files[path]);
+            Assert.Same(source.Assets, analysis.Source.Assets);
+            Assert.Empty(analysis.Diagnostics);
+        }
+        Assert.Equal([script], full.Story!.Scripts);
+    }
+
+    [Fact]
     public async Task Disk_file_changes_and_invalid_unsaved_yaml_do_not_reuse_old_symbols()
     {
         var workspace = new StoryWorkspace(Source());
