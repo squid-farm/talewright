@@ -113,7 +113,7 @@ public sealed class StorySource
     internal static StorySource FromZip(Stream zip, ArchiveLimits limits)
     {
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
-        return FromZip(archive, out _, out _, limits);
+        return FromZip(archive, out _, out _, out _, limits);
     }
 
     /// <summary>
@@ -123,17 +123,30 @@ public sealed class StorySource
     /// Unsafe member names and duplicate normalized image or stylesheet paths are rejected, not silently remapped.
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries)
-        => FromZip(archive, out imageEntries, out _);
+        => FromZip(archive, out imageEntries, out _, out _, ArchiveLimits.Default);
+
+    /// <summary>
+    /// Loads a caller-owned archive and returns the retained image and stylesheet entries keyed by story-relative path.
+    /// The caller owns the archive and must keep it open while using the returned mappings.
+    /// </summary>
+    public static StorySource FromZipWithAssets(ZipArchive archive,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> stylesheetEntries) =>
+        FromZip(archive, out imageEntries, out stylesheetEntries, out _, ArchiveLimits.Default);
 
     /// <summary>
     /// Loads a caller-owned archive and reports actual expanded text bytes, including BOMs and configuration.
     /// This count is not a combined text/image budget. Mapping lifetime matches the archive.
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
-        out long expandedTextBytes) => FromZip(archive, out imageEntries, out expandedTextBytes, ArchiveLimits.Default);
+        out long expandedTextBytes) =>
+        FromZip(archive, out imageEntries, out _, out expandedTextBytes, ArchiveLimits.Default);
 
-    private static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
-        out long expandedTextBytes, ArchiveLimits limits)
+    private static StorySource FromZip(ZipArchive archive,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> stylesheetEntries,
+        out long expandedTextBytes,
+        ArchiveLimits limits)
     {
         foreach (var entry in archive.Entries)
         {
@@ -161,6 +174,7 @@ public sealed class StorySource
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var images = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        var stylesheets = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         var stylesheetPaths = new List<string>();
         var stylesheetSet = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
@@ -183,6 +197,7 @@ public sealed class StorySource
                 }
 
                 stylesheetPaths.Add(path);
+                stylesheets.Add(path, entry);
             }
 
             if (!IsImagePath(path)) continue;
@@ -206,6 +221,7 @@ public sealed class StorySource
         }
 
         imageEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(images);
+        stylesheetEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(stylesheets);
         expandedTextBytes = totalBytes;
         return new StorySource(files, images.Keys, stylesheetPaths);
     }

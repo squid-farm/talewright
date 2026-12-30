@@ -1,0 +1,9 @@
+game:
+  id: embedded-theme
+  title: Embedded theme
+  start: start
+characters:
+  player: { first-name: Tester }
+theme:
+  stylesheets:
+    - theme.css

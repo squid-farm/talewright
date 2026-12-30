@@ -29,7 +29,7 @@ else
 
 @code {
     [Parameter, EditorRequired] public RenderedMedia Media { get; set; } = default!;
-    [Parameter] public StoryImages? Images { get; set; }
+    [Parameter] public StoryAssets? Images { get; set; }
     [Parameter] public bool ChoiceLabel { get; set; }
     private bool _revealed;
     private bool _smallImage;
@@ -38,14 +38,14 @@ else
     private bool _disposed;
     private int _classificationGeneration;
     private int _measurementHandle;
-    private StoryImages? _classifiedImages;
+    private StoryAssets? _classifiedImages;
     private string? _classifiedMediaId;
     private bool _classifiedChoiceLabel;
     private ElementReference _measurementTarget;
     private IJSObjectReference? _module;
     private DotNetObjectReference<HistoryMediaView>? _reference;
     private CancellationTokenSource? _measurementCancellation;
-    private StoryImages.Lease? _classificationLease;
+    private StoryAssets.Lease? _classificationLease;
     private Task _measurement = Task.CompletedTask;
     private Task _initializing = Task.CompletedTask;
     private string ToggleText => Media.Accessibility == MediaAccessibility.Decorative
@@ -67,8 +67,8 @@ else
         ++_classificationGeneration;
         var dimensions = images?.GetRecordedImageDimensions(mediaId);
         _smallImage = ChoiceLabel || dimensions is { } measured &&
-            measured.Width <= StoryImages.SmallImageMaxWidth &&
-            measured.Height <= StoryImages.SmallImageMaxHeight;
+            measured.Width <= StoryAssets.SmallImageMaxWidth &&
+            measured.Height <= StoryAssets.SmallImageMaxHeight;
         _measurementPending = !ChoiceLabel && images is not null && dimensions is null;
         _measurementObserverStarted = false;
     }
@@ -119,7 +119,7 @@ else
         var generation = _classificationGeneration;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(images.Lifetime);
         _measurementCancellation = cancellation;
-        StoryImages.Lease? lease = null;
+        StoryAssets.Lease? lease = null;
         try
         {
             lease = images.Acquire(mediaId, JS);
@@ -130,8 +130,8 @@ else
                 throw new InvalidDataException("The image's natural dimensions are unavailable.");
 
             images.RecordImageDimensions(mediaId, dimensions[0], dimensions[1]);
-            _smallImage = dimensions[0] <= StoryImages.SmallImageMaxWidth &&
-                dimensions[1] <= StoryImages.SmallImageMaxHeight;
+            _smallImage = dimensions[0] <= StoryAssets.SmallImageMaxWidth &&
+                dimensions[1] <= StoryAssets.SmallImageMaxHeight;
             _measurementPending = false;
             if (_smallImage)
             {
@@ -164,7 +164,7 @@ else
 
     private void Toggle() => _revealed = !_revealed;
 
-    private bool IsCurrent(StoryImages images, string mediaId, int generation) =>
+    private bool IsCurrent(StoryAssets images, string mediaId, int generation) =>
         !_disposed && generation == _classificationGeneration &&
         ReferenceEquals(images, Images) && mediaId == Media.MediaId;
 

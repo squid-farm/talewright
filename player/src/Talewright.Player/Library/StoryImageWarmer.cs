@@ -33,11 +33,11 @@ public sealed class StoryImageWarmer : IAsyncDisposable
         }
     }
 
-    private sealed class Entry(string path, StoryImages images, StoryImages.Lease lease)
+    private sealed class Entry(string path, StoryAssets images, StoryAssets.Lease lease)
     {
         public string Path { get; } = path;
-        public StoryImages Images { get; } = images;
-        public StoryImages.Lease Lease { get; } = lease;
+        public StoryAssets Images { get; } = images;
+        public StoryAssets.Lease Lease { get; } = lease;
         public Task Transfer { get; set; } = Task.CompletedTask;
         public bool Released { get; set; }
     }
@@ -53,7 +53,7 @@ public sealed class StoryImageWarmer : IAsyncDisposable
     private HashSet<string> _desiredPaths = new(StringComparer.Ordinal);
     private object? _owner;
     private StoryDefinition? _story;
-    private StoryImages? _images;
+    private StoryAssets? _images;
     private StoryDefinition? _mapStory;
     private StoryMap? _storyMap;
     private Plan? _plan;
@@ -68,7 +68,7 @@ public sealed class StoryImageWarmer : IAsyncDisposable
         _delay = delay ?? Task.Delay;
     }
 
-    internal bool Navigate(object owner, StoryDefinition story, StoryImages? images, SceneId? current, TimeSpan delay)
+    internal bool Navigate(object owner, StoryDefinition story, StoryAssets? images, SceneId? current, TimeSpan delay)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(story);

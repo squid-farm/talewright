@@ -35,7 +35,7 @@ public sealed class PublishedStoryLibraryTests
             Assert.Single(requests);
             Assert.True(warmer.Navigate(owner, compilation.Story!, loaded.Images,
                 new SceneId("next"), TimeSpan.Zero));
-            var handoff = Assert.IsType<StoryImages.Lease>(loaded.Images!.TryAcquireExisting("images/photo.jpeg"));
+            var handoff = Assert.IsType<StoryAssets.Lease>(loaded.Images!.TryAcquireExisting("images/photo.jpeg"));
             await handoff.Url;
             warmer.CompleteHandoff();
             Assert.Equal(1, browser.StartedFor("images/photo.jpeg"));

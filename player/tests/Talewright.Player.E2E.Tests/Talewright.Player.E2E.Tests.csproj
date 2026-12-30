@@ -16,8 +16,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../../samples/**/*.tale;../../../samples/**/*.yaml;../../../samples/**/images/**/*"
+    <EmbeddedResource Include="../../../samples/**/*.tale;../../../samples/**/*.yaml;../../../samples/**/*.css;../../../samples/**/images/**/*"
                       LogicalName="stories/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="EmbeddedTheme/**/*"
+                      LogicalName="stories/EmbeddedTheme/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../native/atspi_adapter.py" Link="native/atspi_adapter.py" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
