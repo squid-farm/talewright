@@ -101,7 +101,7 @@ media accessibility is descriptive 0 or decorative 1. Pronoun agreement is singu
 These are not CLR enum ordinals. The codec coverage test requires every rendered type and enum member
 to have an encoding.
 
-The runtime uses MessagePack-CSharp 3.1.12 with its compile-time source-generated formatters and
+The runtime uses MessagePack-CSharp 3.1.13 with its compile-time source-generated formatters and
 `MessagePackSecurity.UntrustedData`. No protobuf schema, handwritten wire codec, or runtime-generated
 formatter is used. MessagePack-CSharp and its runtime dependencies are MIT-licensed.
 
