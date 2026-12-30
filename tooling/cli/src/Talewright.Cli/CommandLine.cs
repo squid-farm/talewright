@@ -168,8 +168,7 @@ public static class CommandLine
         var result = new StringBuilder(text.Length);
         foreach (var character in text)
         {
-            if (character != '\n' &&
-                (character <= '\u001F' || character is >= '\u007F' and <= '\u009F'))
+            if (character <= '\u001F' || character is >= '\u007F' and <= '\u009F')
             {
                 result.Append("\\u")
                     .Append(((int)character).ToString("X4", CultureInfo.InvariantCulture));

@@ -133,26 +133,38 @@ public sealed class ValidationTests : IDisposable
     [InlineData("lint")]
     public void Human_diagnostics_escape_terminal_controls_without_changing_json(string command)
     {
-        const string fileName = "broken\u001B[\u0085.tale";
-        File.WriteAllText(Path.Combine(_root, fileName), "=== broken\nDead end.");
+        const string fileName = "main.tale";
+        const string controls = "\u001B\u009B";
+        File.WriteAllText(Path.Combine(_root, fileName), $"=== a\n* [Go] -> END {controls}");
         var expected = StoryCompiler.Compile(StorySource.FromDirectory(_root)).Diagnostics
-            .Single(diagnostic => diagnostic.Code == "TW3002");
+            .Single(diagnostic => diagnostic.Message.Contains(controls, StringComparison.Ordinal));
 
         using var humanOutput = new StringWriter();
         using var humanError = new StringWriter();
         Assert.Equal(1, CommandLine.Run([command, _root], humanOutput, humanError));
 
-        Assert.Contains(@"broken\u001B[\u0085.tale", humanOutput.ToString());
-        Assert.DoesNotContain(fileName, humanOutput.ToString());
+        Assert.Contains(@"\u001B\u009B", humanOutput.ToString());
+        var rendered = humanOutput.ToString();
+        Assert.False(rendered.Contains(controls, StringComparison.Ordinal));
 
         using var jsonOutput = new StringWriter();
         using var jsonError = new StringWriter();
         Assert.Equal(1, CommandLine.Run([command, _root, "--format", "json"], jsonOutput, jsonError));
         using var json = JsonDocument.Parse(jsonOutput.ToString());
         var diagnostic = Assert.Single(json.RootElement.GetProperty("diagnostics").EnumerateArray(),
-            item => item.GetProperty("code").GetString() == expected.Code);
+            item => item.GetProperty("message").GetString() == expected.Message);
         Assert.Equal(fileName, diagnostic.GetProperty("file").GetString());
         Assert.Equal(expected.Message, diagnostic.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public void Human_diagnostics_escape_embedded_linefeeds_but_keep_the_output_line_break()
+    {
+        using var output = new StringWriter();
+
+        CommandLine.WriteHumanDiagnostic(output, "first\nsecond");
+
+        Assert.Equal($"first\\u000Asecond{Environment.NewLine}", output.ToString());
     }
 
     [Theory]
