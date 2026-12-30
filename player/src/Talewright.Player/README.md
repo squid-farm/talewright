@@ -323,7 +323,8 @@ See the [runtime compatibility policy](../../../engine/src/Talewright.Runtime/RE
 
 Hosts link `_content/Talewright.Player/talewright.css`. The
 [styling guide](../../../docs/guide/organizing-your-story.md#styling-the-player) lists the supported custom
-properties and stable classes. The player tests check that list against the stylesheet and component markup.
+properties and stable classes. The player tests pin those hooks independently of the guide so that removing
+a hook from both the guide and the player still flags a breaking change for existing themes.
 Host and story stylesheets can override the custom properties. When a sheet is present, the layout is two columns
 (transcript + sheet), collapsing to one below 52rem. Without a sheet, the transcript has the only layout
 column at every width; the reading-width setting can still limit its visible width.

@@ -7,7 +7,6 @@
       "cache": false,
       "inputs": [
         "default",
-        "{workspaceRoot}/docs/guide/organizing-your-story.md",
         "{workspaceRoot}/player/src/Talewright.Player/Components/**/*.razor",
         "{workspaceRoot}/player/src/Talewright.Player/wwwroot/talewright.css",
         "{workspaceRoot}/player/src/Talewright.Player/**/*.js",
