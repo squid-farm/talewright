@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Photino.Blazor;
 using Photino.NET;
+using Talewright.Player;
 using Talewright.Player.Diagnostics;
 using Talewright.Player.Library;
 using Talewright.Player.Preferences;
@@ -37,8 +38,12 @@ internal static class Program
         builder.RootComponents.Add<App>("app");
         var app = builder.Build(services => services.GetRequiredService<PhotinoWindow>().LogVerbosity = 0);
         window = app.MainWindow;
-        options.SetTitle = title => app.MainWindow.SetTitle(title);
-        app.MainWindow.SetTitle("Talewright").SetSize(1200, 850).SetUseOsDefaultSize(false).Center();
+        options.SetTitle = title => app.MainWindow.SetTitle(PhotinoTitle.Clamp(title));
+        app.MainWindow
+            .SetTitle(PhotinoTitle.Clamp("Talewright"))
+            .SetSize(1200, 850)
+            .SetUseOsDefaultSize(false)
+            .Center();
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Console.Error.WriteLine(e.ExceptionObject);
