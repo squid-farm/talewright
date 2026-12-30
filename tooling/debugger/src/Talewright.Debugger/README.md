@@ -32,7 +32,8 @@ How it's built:
   the toolbar or with Ctrl+Shift+C, and press Esc to exit.
 - **Reader presentation.** The scene view and map preview use Player's `ReaderPresentation` and
   `StoryStage`, so their rendering and choices match the player. Reader settings are the player's
-  settings and apply at the root of the debugger window.
+  settings and apply at the root of the debugger window. One document-level stylesheet owner applies
+  the story's declared theme to both views and replaces it when a story reload is accepted.
 - **Reload.** `StoryReloadWatcher` watches saved changes, creates, deletes and renames, debounces editor
   bursts, and compiles one complete source snapshot at a time off the UI thread. Generation checks
   discard superseded results, including at commit after runtime reconstruction. Play and swaps share the

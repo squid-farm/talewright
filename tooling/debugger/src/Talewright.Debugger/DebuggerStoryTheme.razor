@@ -1,0 +1,35 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@using Talewright.Player.Diagnostics
+@using Talewright.Player.Library
+@using Talewright.Talemark.Compilation
+@inject IJSRuntime JS
+@inject IServiceProvider Services
+@implements IAsyncDisposable
+
+@ChildContent
+
+@code {
+    [Parameter] public CompilationResult? Compilation { get; set; }
+    [Parameter] public StoryAssets? ThemeAssets { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly PlayerDiagnostics _fallbackDiagnostics = new();
+    private PlayerDiagnostics Diagnostics => Services.GetService<PlayerDiagnostics>() ?? _fallbackDiagnostics;
+    private StoryStylesheetOwner? _owner;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        _owner ??= new StoryStylesheetOwner(JS);
+        if (Compilation is null)
+            await _owner.ClearAsync(Diagnostics);
+        else
+            await _owner.ApplyAsync(Compilation, ThemeAssets, Diagnostics);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_owner is not null)
+            await _owner.DisposeAsync();
+    }
+}
