@@ -177,13 +177,13 @@ public class GoldenSaveTests
             "loop-replay-v6.twsave");
         var bytes = File.ReadAllBytes(path);
         Assert.Equal(expectedBytes, bytes);
-        Assert.Equal("94D7F099C67CB5B351B2F009EFEA707B5A321BECDC4ED933759E1E6D6B4CBF3B",
+        Assert.Equal("5D9FB0AAA838777745EC92CC002AED5DFABACB7939512ED61712DC2953EEDB4A",
             Convert.ToHexString(SHA256.HashData(bytes)));
         var save = SaveFormat.Read(bytes);
         Assert.Equal(["storylet:offer", "continue", "c0:apple:0", "continue"], save.Choices);
         Assert.Equal(4, save.Cursor);
         Assert.Equal(
-            ["4FD6FFB10F0F8FA2", "1E46D3FE6C1C4159", "62F7A640A6520F1F", "3D139A6DCF641974"],
+            ["4FD6FFB10F0F8FA2", "1E46D3FE6C1C4159", "90EF181F41748162", "3D139A6DCF641974"],
             save.ReplayChoiceIdentities!.Select(Convert.ToHexString));
         Assert.NotNull(save.Continuation);
 

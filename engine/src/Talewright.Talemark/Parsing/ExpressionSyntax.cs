@@ -75,6 +75,9 @@ internal sealed record GiveTakeEffectSyntax(bool Give, ExpressionSpan Character,
 internal sealed record AssignmentEffectSyntax(ReferenceNamespace Kind, ExpressionSpan Namespace, ExpressionSpan Target,
     ExpressionSpan? Member, AssignOp Operator, ExpressionNode Amount, ExpressionSpan Span) : EffectSyntax(Span);
 
+internal sealed record BareAssignmentEffectSyntax(ExpressionSpan Name, ExpressionSpan Operator)
+    : EffectSyntax(new ExpressionSpan(Name.Start, Operator.End - Name.Start));
+
 internal sealed record InventoryPropertyAssignmentEffectSyntax(ExpressionSpan Character, ExpressionSpan Item,
     ExpressionSpan Property, AssignOp Operator, ExpressionNode Amount, ExpressionSpan Span) : EffectSyntax(Span);
 

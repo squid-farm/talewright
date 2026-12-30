@@ -22,7 +22,7 @@ public sealed record CompletionSite(string Text, SourceRange Range, IReadOnlyLis
     public SourceRange? ReplacementRange { get; init; }
     public string CompletionPrefix { get; init; } = string.Empty;
     public string? CompletionSuffix { get; init; }
-    public IReadOnlyList<LoopNameInfo> LoopNames { get; init; } = [];
+    public IReadOnlyList<LoopBinding> LoopNames { get; init; } = [];
 }
 
 internal static class ExpressionCompletion
@@ -46,11 +46,14 @@ internal static class ExpressionCompletion
 
     internal static IEnumerable<CompletionSite> Sites(TokenBuffer tokens, ExpressionContextKind kind, Func<int, int, SourceRange> map,
         IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion, WorldDefinition? world,
-        IReadOnlySet<string> itemVariables, IReadOnlyList<LoopNameInfo> loopNames)
+        IReadOnlySet<string> itemVariables, IReadOnlyList<LoopBinding> loopNames)
     {
         var text = tokens.Source;
         var loopCandidates = loopNames.Select(loopName => new AuthoringSymbol(loopName.Name,
-            AuthoringSymbolKind.Variable, $"loop item ({loopName.SourceDescription})", loopName.Declaration)).ToArray();
+            AuthoringSymbolKind.Variable, loopName.Detail, loopName.Declaration)).ToArray();
+        // Each slot offers the loop names whose bound value it accepts.
+        AuthoringSymbol[] LoopCandidates(Func<LoopBinding, bool> accepts) =>
+            [.. loopCandidates.Where((_, index) => accepts(loopNames[index]))];
         foreach (var token in tokens)
         {
             if (token.Kind is not (TokenKind.String or TokenKind.Error))
@@ -117,13 +120,13 @@ internal static class ExpressionCompletion
             AuthoringSymbolKind[] kinds = [];
             string[] keywords = [];
             IReadOnlyDictionary<string, string>? details = null;
-            var includeLoopNames = false;
+            AuthoringSymbol[] scopedCandidates = [];
             if (start > 0 && text[start - 1] == ModifierMarker || before is [.., { Kind: TokenKind.Hash }])
             {
                 if (kind == ExpressionContextKind.Substitution)
                 {
                     kinds = [AuthoringSymbolKind.Modifier];
-                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
+                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world, loopNames))
                     {
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
@@ -136,7 +139,7 @@ internal static class ExpressionCompletion
                 }
                 else if (kind is ExpressionContextKind.Condition or ExpressionContextKind.Number or ExpressionContextKind.Effects)
                 {
-                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world))
+                    if (IsNumericExpressionBeforeModifier(tokens, start, symbols, world, loopNames))
                     {
                         keywords = NumericModifierKeywords;
                         details = NumericModifierDetails;
@@ -181,9 +184,7 @@ internal static class ExpressionCompletion
                      HasSymbol(symbols, AuthoringSymbolKind.Character, inventoryOwner))
             {
                 kinds = [AuthoringSymbolKind.Item];
-                if (loopCandidates.Length > 0)
-                    kinds = [AuthoringSymbolKind.Item, AuthoringSymbolKind.Variable];
-                includeLoopNames = true;
+                scopedCandidates = LoopCandidates(BindsItem);
             }
             else if (start > 0 && text[start - 1] == PredicateMarker)
             {
@@ -209,6 +210,7 @@ internal static class ExpressionCompletion
             {
                 kinds = [AuthoringSymbolKind.Character];
                 keywords = [VarPrefix, ScenePrefix, SceneVocabulary.SkillCheck];
+                scopedCandidates = LoopCandidates(BindsNumber);
             }
             else if (tokenIndex >= 3 && tokens[tokenIndex - 3].Is(SceneVocabulary.SkillCheck) &&
                      tokens[tokenIndex - 2].Kind == TokenKind.Identifier &&
@@ -221,7 +223,7 @@ internal static class ExpressionCompletion
                 keywords = [SceneVocabulary.Hidden];
             }
             else if (before is [.., { Kind: TokenKind.Identifier } member, { Kind: TokenKind.Colon }] &&
-                     (loopNames.Any(loopName => member.Is(loopName.Name)) ||
+                     (BindsItem(loopNames.Find(member.Text)) ||
                       tokenIndex >= 4 &&
                       tokens[tokenIndex - 4].Kind == TokenKind.Identifier &&
                       tokens[tokenIndex - 3].Kind == TokenKind.Colon &&
@@ -231,7 +233,7 @@ internal static class ExpressionCompletion
                        symbols.Any(symbol => symbol.Kind == AuthoringSymbolKind.Character &&
                            tokens[tokenIndex - 4].Is(symbol.Name)))))
             {
-                if (loopNames.Any(loopName => member.Is(loopName.Name)))
+                if (BindsItem(loopNames.Find(member.Text)))
                 {
                     var properties = ItemVariableProperties(world, kind);
                     keywords = kind == ExpressionContextKind.Number ? properties : [Name, .. properties];
@@ -309,9 +311,7 @@ internal static class ExpressionCompletion
             else if (before is [.., { Text: Has }])
             {
                 kinds = kind is ExpressionContextKind.Condition or ExpressionContextKind.Effects ? [AuthoringSymbolKind.Item] : [];
-                if (kinds.Length > 0 && loopCandidates.Length > 0)
-                    kinds = [AuthoringSymbolKind.Item, AuthoringSymbolKind.Variable];
-                includeLoopNames = kinds.Length > 0;
+                if (kinds.Length > 0) scopedCandidates = LoopCandidates(BindsItem);
             }
             else if (before is [.., { Text: Has }, { Kind: TokenKind.Identifier }] ||
                      tokenIndex >= 4 && tokens.Slice(tokenIndex - 4, 4) is
@@ -319,13 +319,12 @@ internal static class ExpressionCompletion
             {
                 kinds = [AuthoringSymbolKind.Character];
                 keywords = [VarPrefix, FactionPrefix, ScenePrefix];
+                scopedCandidates = LoopCandidates(BindsNumber);
             }
             else if (before is [.., { Text: Give or Take }, { Kind: TokenKind.Identifier }])
             {
                 kinds = kind == ExpressionContextKind.Effects ? [AuthoringSymbolKind.Item] : [];
-                if (kinds.Length > 0 && loopCandidates.Length > 0)
-                    kinds = [AuthoringSymbolKind.Item, AuthoringSymbolKind.Variable];
-                includeLoopNames = kinds.Length > 0;
+                if (kinds.Length > 0) scopedCandidates = LoopCandidates(BindsItem);
             }
             else if (before is [.., { Text: Give or Take }])
                 kinds = kind == ExpressionContextKind.Effects ? [AuthoringSymbolKind.Character] : [];
@@ -335,6 +334,7 @@ internal static class ExpressionCompletion
             {
                 kinds = [AuthoringSymbolKind.Character];
                 keywords = [VarPrefix, FactionPrefix, ScenePrefix];
+                scopedCandidates = LoopCandidates(BindsNumber);
             }
             else if (before is [.., { Text: Set or Clear }])
                 keywords = kind == ExpressionContextKind.Effects ? [FlagPrefix] : [];
@@ -345,7 +345,10 @@ internal static class ExpressionCompletion
                      before[^1].Text is And or Or or Not)
             {
                 kinds = [AuthoringSymbolKind.Character];
-                includeLoopNames = kind != ExpressionContextKind.Number;
+                scopedCandidates = kind == ExpressionContextKind.Number ? LoopCandidates(BindsNumber) : loopCandidates;
+                if (kind == ExpressionContextKind.Effects &&
+                    (before.Length == 0 || before[^1].Kind == TokenKind.Semicolon))
+                    scopedCandidates = LoopCandidates(BindsItem);
                 keywords = kind switch
                 {
                     ExpressionContextKind.Effects when before.Length == 0 || before[^1].Kind == TokenKind.Semicolon
@@ -359,12 +362,12 @@ internal static class ExpressionCompletion
                         SceneVocabulary.SkillCheck]
                 };
             }
-            if (includeLoopNames && loopCandidates.Length > 0)
+            if (scopedCandidates.Length > 0)
             {
                 if (!kinds.Contains(AuthoringSymbolKind.Variable))
                     kinds = [.. kinds, AuthoringSymbolKind.Variable];
                 var candidates = symbols.Where(symbol => kinds.Contains(symbol.Kind) &&
-                    symbol.Kind != AuthoringSymbolKind.Variable).Concat(loopCandidates).ToArray();
+                    symbol.Kind != AuthoringSymbolKind.Variable).Concat(scopedCandidates).ToArray();
                 yield return new(text[start..end], map(start, end - start), kinds, keywords,
                     Enumerable.Range(start, end - start + 1).Select(index => map(index, 0).Start).ToArray(),
                     end < text.Length && text[end] is Separator or OpenParen ? text[end] : null, candidates, details)
@@ -426,7 +429,7 @@ internal static class ExpressionCompletion
     }
 
     private static bool IsNumericExpressionBeforeModifier(TokenBuffer tokens, int position,
-        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world)
+        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world, IReadOnlyList<LoopBinding> loopNames)
     {
         var hashIndex = -1;
         for (var index = 0; index < tokens.Count; index++)
@@ -441,7 +444,7 @@ internal static class ExpressionCompletion
         {
             var openIndex = FindMatchingOpenParen(tokens, hashIndex - 1);
             if (openIndex >= 0)
-                return IsNumericExpression(tokens, tokens[openIndex].Offset, hashOffset, symbols, world);
+                return IsNumericExpression(tokens, tokens[openIndex].Offset, hashOffset, symbols, world, loopNames);
         }
 
         for (var index = hashIndex - 1; index >= 0; index--)
@@ -454,7 +457,7 @@ internal static class ExpressionCompletion
                 tokens[index - 1].Kind is TokenKind.Colon or TokenKind.Hash)
                 continue;
 
-            if (IsNumericExpression(tokens, token.Offset, hashOffset, symbols, world))
+            if (IsNumericExpression(tokens, token.Offset, hashOffset, symbols, world, loopNames))
                 return true;
         }
 
@@ -462,13 +465,13 @@ internal static class ExpressionCompletion
     }
 
     private static bool IsNumericExpression(TokenBuffer tokens, int startOffset, int endOffset,
-        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world)
+        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world, IReadOnlyList<LoopBinding> loopNames)
     {
         var source = tokens.Source[startOffset..endOffset];
         var operandTokens = Lexer.Tokenize(source, tokens.TalemarkVersion);
         var syntax = ExpressionSyntaxParser.ParseExpression(operandTokens, source.Length,
             offset => new SourceLocation("completion", 1, offset + 1), new DiagnosticBag());
-        return !syntax.HasErrors && InferNumeric(operandTokens, syntax.Root, symbols, world) == true;
+        return !syntax.HasErrors && InferNumeric(operandTokens, syntax.Root, symbols, world, loopNames) == true;
     }
 
     private static int FindMatchingOpenParen(TokenBuffer tokens, int closingIndex)
@@ -491,17 +494,17 @@ internal static class ExpressionCompletion
     }
 
     private static bool? InferNumeric(TokenBuffer tokens, ExpressionNode node,
-        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world)
+        IReadOnlyList<AuthoringSymbol> symbols, WorldDefinition? world, IReadOnlyList<LoopBinding> loopNames)
     {
         return node switch
         {
             NumberExpressionNode => true,
             TextExpressionNode => false,
             BooleanExpressionNode => false,
-            NameExpressionNode => false,
+            NameExpressionNode name => BindsNumber(loopNames.Find(SpanText(tokens, name.Name))),
             NamedPredicateExpressionNode => false,
             PlayerVisitedExpressionNode => false,
-            ParenthesizedExpressionNode parenthesized => InferNumeric(tokens, parenthesized.Inner, symbols, world),
+            ParenthesizedExpressionNode parenthesized => InferNumeric(tokens, parenthesized.Inner, symbols, world, loopNames),
             InventoryItemPropertyExpressionNode property => InferHeldItemPropertyNumeric(tokens, property, world),
             InventoryItemNameExpressionNode => false,
             SkillCheckExpressionNode => true,
@@ -509,15 +512,16 @@ internal static class ExpressionCompletion
             UnaryExpressionNode unary => unary.Operator switch
             {
                 UnaryOp.Not => false,
-                UnaryOp.Negate => InferNumeric(tokens, unary.Operand, symbols, world),
+                UnaryOp.Negate => InferNumeric(tokens, unary.Operand, symbols, world, loopNames),
                 UnaryOp.Round or UnaryOp.RoundUp or UnaryOp.RoundDown =>
-                    InferNumeric(tokens, unary.Operand, symbols, world),
+                    InferNumeric(tokens, unary.Operand, symbols, world, loopNames),
                 _ => null,
             },
             BinaryExpressionNode binary => binary.Operator switch
             {
                 BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply or BinaryOp.Divide =>
-                    InferNumeric(tokens, binary.Left, symbols, world) & InferNumeric(tokens, binary.Right, symbols, world),
+                    InferNumeric(tokens, binary.Left, symbols, world, loopNames) &
+                    InferNumeric(tokens, binary.Right, symbols, world, loopNames),
                 BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.Less or BinaryOp.LessOrEqual or
                     BinaryOp.Greater or BinaryOp.GreaterOrEqual or BinaryOp.And or BinaryOp.Or => false,
                 _ => null,
@@ -590,10 +594,13 @@ internal static class ExpressionCompletion
         return InferSymbolNumeric(tokens, member.Value, AuthoringSymbolKind.Stat, symbols);
     }
 
+    private static bool BindsItem(LoopBinding? binding) => binding?.Kind == LoopValueKind.Item;
+    private static bool BindsNumber(LoopBinding? binding) => binding?.ValueType == ExprType.Number;
+
     private static string SpanText(TokenBuffer tokens, ExpressionSpan span) =>
         tokens.Source[span.Start..span.End];
     private static bool IsAgreementReference(TokenBuffer tokens, IReadOnlyList<AuthoringSymbol> symbols,
-        IReadOnlySet<string> itemVariables, IReadOnlyList<LoopNameInfo> loopNames)
+        IReadOnlySet<string> itemVariables, IReadOnlyList<LoopBinding> loopNames)
     {
         var hash = tokens.FindHash();
         if (hash < 0) return false;
@@ -607,7 +614,7 @@ internal static class ExpressionCompletion
         }
         var bareItem = count == 1 ? tokens[reference[0]] : default;
         if (count == 1 && bareItem.Kind == TokenKind.Identifier &&
-            loopNames.Any(loopName => bareItem.Is(loopName.Name)))
+            BindsItem(loopNames.Find(bareItem.Text)))
             return true;
         if (count < 3 || tokens[reference[0]].Kind != TokenKind.Identifier ||
             tokens[reference[1]].Kind != TokenKind.Colon ||
@@ -615,7 +622,7 @@ internal static class ExpressionCompletion
             return false;
         var owner = tokens[reference[0]];
         var member = tokens[reference[2]];
-        if (count == 3 && member.Is(Name) && loopNames.Any(loopName => owner.Is(loopName.Name)))
+        if (count == 3 && member.Is(Name) && BindsItem(loopNames.Find(owner.Text)))
             return true;
         if (owner.Is(Var) && itemVariables.Contains(member.Value))
         {

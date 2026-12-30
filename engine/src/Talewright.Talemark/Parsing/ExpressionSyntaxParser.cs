@@ -791,6 +791,13 @@ internal sealed class ExpressionSyntaxParser
             return ParseInventoryPropertyAssignment();
 
         var first = Expect(TokenKind.Identifier, "an effect");
+        if (Peek.Kind is TokenKind.Assign or TokenKind.PlusAssign or TokenKind.MinusAssign)
+        {
+            var opSpan = Span(Next());
+            while (Peek.Kind is not (TokenKind.End or TokenKind.Semicolon))
+                Next();
+            return new BareAssignmentEffectSyntax(Span(first), opSpan);
+        }
         if (Peek.Kind != TokenKind.Colon && (first.Is(ExpressionVocabulary.Set) || first.Is(ExpressionVocabulary.Clear)))
         {
             var ns = Expect(TokenKind.Identifier, $"'{ExpressionVocabulary.Flag}'");

@@ -32,7 +32,6 @@ public sealed record ExpressionContext(ExpressionContextKind Kind, string Text, 
 
 public sealed record AuthoredSubstitution(SourceRange Range, SubstitutionTemplate Template);
 public sealed record AuthoredScene(SceneDefinition Definition, bool HasExplicitPriority);
-public sealed record LoopNameInfo(string Name, SourceRange Declaration, string SourceDescription);
 
 /// <summary>Immutable, source-aware authoring data, separate from the runtime story model.</summary>
 public sealed class StoryAnalysis
@@ -334,7 +333,7 @@ public static class StoryAnalyzer
             var localFlags = new HashSet<FlagId>();
             var localVariables = new HashSet<VarId>();
             var currentDeclarations = new List<TaleDeclaration>();
-            void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<string> loopNames) =>
+            void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<LoopBinding> loopNames) =>
                 ExpressionParser.CollectDeclarations(text, localFlags, discoveredNumbers,
                     declaration: (name, flag, _) =>
                     {
@@ -563,6 +562,13 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     private void AddSite(CompletionSite site) => CompletionSites.Add(CompletionSiteSource.Of(site));
     internal void AddLoopNameRange(SourceLocation start, SourceLocation end) =>
         LoopNameRanges.Add((start, end));
+
+    internal void LoopDeclaration(LoopBinding name) =>
+        AddSite(new(name.Name, name.Declaration, [], [],
+            Enumerable.Range(0, name.Name.Length + 1).Select(name.Declaration.Start.Offset).ToArray())
+        {
+            LoopNames = [name],
+        });
 
     internal void SkillCheckOutcomeSites(string file, TaleFileSyntax syntax)
     {
@@ -966,7 +972,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     // Prose callers pass their paragraph mapping as locate, so positions come straight from the line map.
     internal TokenBuffer Expression(ExpressionContextKind kind, string text, SourceLocation location,
         Func<int, SourceLocation>? locate = null, bool cacheForReuse = false,
-        IReadOnlyList<LoopNameInfo>? loopNames = null)
+        IReadOnlyList<LoopBinding>? loopNames = null)
     {
         YamlScalarSource? scalar = null;
         if (locate is null) _scalars.TryGetValue(location, out scalar);

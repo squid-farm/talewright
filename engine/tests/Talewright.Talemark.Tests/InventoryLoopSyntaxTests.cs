@@ -191,6 +191,11 @@ public sealed class InventoryLoopSyntaxTests
     [Theory]
     [InlineData("{for var:gear in player:inventory}\n{/for}", "A loop name is a bare name")]
     [InlineData("{for 2.5}\n{/for}", "whole number")]
+    [InlineData("{for round in 2.5}\n{/for}", "whole number")]
+    [InlineData("{for round in 10001}\n{/for}", "can't be more than 10,000")]
+    [InlineData("{for round in }\n{/for}", "needs a number expression")]
+    [InlineData("{for 2 in 3}\n{/for}", "bare name")]
+    [InlineData("{for rope in 3}\n{/for}", "reserved word")]
     [InlineData("{for gear in guide:inventory}\n{/for}", "only go through `player:inventory`")]
     [InlineData("{for true in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for guide in player:inventory}\n{/for}", "reserved word")]
@@ -236,6 +241,7 @@ public sealed class InventoryLoopSyntaxTests
     [InlineData("{for 10001}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 10,000")]
     [InlineData("{for 2147483648}", CompilerDiagnosticCodes.InvalidLoop, "can't be more than 10,000")]
     [InlineData("{for \"three\"}", CompilerDiagnosticCodes.TypeMismatch, "number")]
+    [InlineData("{for round in \"three\"}", CompilerDiagnosticCodes.TypeMismatch, "number")]
     [InlineData("{for var:x in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]
     [InlineData("{for scene:player:visits in player:inventory}", CompilerDiagnosticCodes.InvalidLoop, "loop name is a bare name")]
     public void Invalid_counted_loop_headers_report_clear_diagnostics(string loop, string code, string message)
@@ -247,12 +253,14 @@ public sealed class InventoryLoopSyntaxTests
         Assert.Contains(message, diagnostic.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void Counted_loop_choices_report_the_loop_diagnostic()
+    [Theory]
+    [InlineData("3")]
+    [InlineData("round in 3")]
+    public void Counted_loop_choices_report_the_loop_diagnostic(string header)
     {
-        var result = Compile("""
+        var result = Compile($$"""
             === camp
-            {for 3}
+            {for {{header}}}
             * [Choose] -> END
             {/for}
             -> END
@@ -263,10 +271,62 @@ public sealed class InventoryLoopSyntaxTests
         Assert.Contains("Choices can't be inside a counted loop", diagnostic.Message);
     }
 
+    [Theory]
+    [InlineData("~ round = 9", CompilerDiagnosticCodes.InvalidLoop, "read-only", 3, 5)]
+    [InlineData("{round:name}", CompilerDiagnosticCodes.TypeMismatch, "no item properties", 8, 4)]
+    [InlineData("~ take player round", CompilerDiagnosticCodes.TypeMismatch, "not an item", 15, 5)]
+    public void Invalid_pass_number_uses_point_to_the_offending_text(string body, string code, string message,
+        int column, int length)
+    {
+        var result = Compile($"=== camp\n{{for round in 3}}\n{body}\n{{/for}}\n-> END");
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(code, diagnostic.Code);
+        Assert.Contains(message, diagnostic.Message);
+        Assert.Equal(new SourceLocation("main.tale", 3, column), diagnostic.Location);
+        Assert.Equal(diagnostic.Location.Offset(length), diagnostic.EndLocation);
+    }
+
+    [Fact]
+    public void Loop_item_name_is_read_only_like_every_loop_binding()
+    {
+        var result = Compile("=== camp\n{for gear in player:inventory}\n~ gear = 9\n{/for}\n-> END");
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
+        Assert.Equal("Loop item 'gear' is read-only.", diagnostic.Message);
+        Assert.Equal(new SourceLocation("main.tale", 3, 3), diagnostic.Location);
+        Assert.Equal(diagnostic.Location.Offset(4), diagnostic.EndLocation);
+    }
+
+    [Fact]
+    public void Pass_number_is_not_visible_in_its_count_inserted_content_or_after_the_loop()
+    {
+        var result = Compile("""
+            === camp
+            {for round in round + 1}
+            {round}
+            {partial sidebar}
+            See {fragment aside}.
+            {/for}
+            {round}
+            -> END
+            === sidebar
+            @partial
+            Partial: {round}.
+            === aside
+            @fragment
+            Fragment: {round}.
+            """);
+
+        Assert.Equal([2, 7, 11, 14], result.Errors
+            .Where(diagnostic => diagnostic.Code == CompilerDiagnosticCodes.UnknownNameOrProperty &&
+                diagnostic.Message.Contains("'round'", StringComparison.Ordinal))
+            .Select(diagnostic => diagnostic.Location.Line).Order());
+    }
+
     [Fact]
     public void Loop_item_reads_bind_and_round_trip()
     {
-        var item = new ResolvedItemOperand(new LoopItemRef("gear"));
+        var item = new ResolvedItemOperand(new LoopBindingRef("gear", ExprType.Text));
         AssertRead("gear", new ItemNameRef(item));
         AssertRead("gear:name", new ItemNameRef(item));
         AssertRead("gear:wet", new ItemReferencePropertyRef(item, "wet", ItemPropertyValueKind.Boolean));
@@ -314,7 +374,7 @@ public sealed class InventoryLoopSyntaxTests
         var quotedSubstitution = Assert.Single(reparsedLabel.Template.Parts.OfType<PlainTextSubstitutionPart>());
         Assert.Equal(prose, quotedSubstitution.Value);
 
-        (InterpolatedTextExpr Label, LoopItemRef Chosen, Expr Prose) CompileBody(
+        (InterpolatedTextExpr Label, LoopBindingRef Chosen, Expr Prose) CompileBody(
             string label, string operand, string substitution)
         {
             var result = Compile($$"""
@@ -332,7 +392,7 @@ public sealed class InventoryLoopSyntaxTests
             var paragraph = Assert.IsType<ParagraphTemplate>(proseStep.Block);
             return (
                 Assert.IsType<InterpolatedTextExpr>(Assert.IsType<SetTextVariable>(effects[0]).Value),
-                Assert.IsType<LoopItemRef>(Assert.IsType<SetTextVariable>(effects[1]).Value),
+                Assert.IsType<LoopBindingRef>(Assert.IsType<SetTextVariable>(effects[1]).Value),
                 Assert.IsType<SubstitutionTemplate>(Assert.Single(paragraph.Inlines)).Value);
         }
     }
@@ -364,7 +424,7 @@ public sealed class InventoryLoopSyntaxTests
         Assert.False(analysis.StaticallyKnownItemVariables.ContainsKey("chosen"));
         var loop = Assert.IsType<LoopStep>(analysis.Story!.GetScene(analysis.Story.Start).Steps[0]);
         var branch = Assert.IsType<ConditionalStep>(Assert.Single(loop.Body));
-        var item = new LoopItemRef(loopName);
+        var item = new LoopBindingRef(loopName, ExprType.Text);
         Assert.Equal(new ItemReferencePropertyRef(item, "uses", ItemPropertyValueKind.Number),
             Assert.IsType<BinaryExpr>(branch.Condition).Left);
         var effects = Assert.IsType<EffectStep>(Assert.Single(branch.Then)).Effects;
@@ -540,12 +600,14 @@ public sealed class InventoryLoopSyntaxTests
             token.Kind == TalemarkClassificationKind.Property);
     }
 
-    [Fact]
-    public void Counted_loop_header_classifies_its_expression()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Counted_loop_header_classifies_its_expression(bool named)
     {
-        const string tale = """
+        var tale = $$"""
             === camp
-            {for var:rounds + 1}
+            {for {{(named ? "round in " : "")}}var:rounds + 1}
             Body.
             {/for}
             """;
@@ -560,6 +622,14 @@ public sealed class InventoryLoopSyntaxTests
             token.Kind == TalemarkClassificationKind.Operator);
         Assert.Contains(tokens, token => TextOf(tale, token) == "1" &&
             token.Kind == TalemarkClassificationKind.Number);
+        if (named)
+        {
+            Assert.Contains(tokens, token => TextOf(tale, token) == "round" &&
+                token.Kind == TalemarkClassificationKind.Identifier &&
+                token.Modifiers.HasFlag(TalemarkClassificationModifiers.Declaration));
+            Assert.Contains(tokens, token => TextOf(tale, token) == "in" &&
+                token.Kind == TalemarkClassificationKind.Keyword);
+        }
     }
 
     private static string TextOf(string source, TalemarkClassification classification)

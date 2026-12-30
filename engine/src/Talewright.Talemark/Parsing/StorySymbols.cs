@@ -36,8 +36,7 @@ internal sealed class StorySymbols
     public required TextModifierRegistry Modifiers { get; init; }
     public bool UsesCustomInterpolatedModifiers { get; set; }
     public FragmentSyntaxIndex Fragments { get; init; } = new();
-    public IReadOnlyList<string> LoopNames { get; set; } = [];
-    public IReadOnlyList<LoopNameInfo> LoopNameInfos { get; set; } = [];
+    public IReadOnlyList<LoopBinding> LoopBindings { get; set; } = [];
 
     private StorySymbols? _withoutAnalysis;
 
@@ -65,8 +64,7 @@ internal sealed class StorySymbols
             Modifiers = Modifiers,
             Fragments = Fragments,
         };
-        symbols.LoopNames = LoopNames;
-        symbols.LoopNameInfos = LoopNameInfos;
+        symbols.LoopBindings = LoopBindings;
         return symbols;
     }
 
