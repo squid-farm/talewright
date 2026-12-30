@@ -60,7 +60,7 @@ internal static class TaleDeclarations
                         LoopName(tokens[0]) is { } name)
                         loopNames = [.. loopNames, NamedLoop(name,
                             At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart + tokens[0].Offset),
-                            BoundValue(tokens))];
+                            tokens)];
                     continue;
                 }
 
@@ -113,10 +113,10 @@ internal static class TaleDeclarations
     internal static LoopValueKind BoundValue(TokenBuffer tokens) =>
         IsInventoryLoopSource(tokens) ? LoopValueKind.Item : LoopValueKind.Number;
 
-    internal static LoopBinding NamedLoop(string name, SourceLocation location, LoopValueKind kind) =>
-        new(name, AnalysisCollector.Range(location, name), kind == LoopValueKind.Item
-            ? $"{ExpressionVocabulary.Player}:{ExpressionVocabulary.Inventory}"
-            : "pass number", kind);
+    internal static LoopBinding NamedLoop(string name, SourceLocation location, TokenBuffer tokens) =>
+        new(name, AnalysisCollector.Range(location, name), IsInventoryLoopSource(tokens)
+            ? $"{tokens[2].Text}:{ExpressionVocabulary.Inventory}"
+            : "pass number", BoundValue(tokens));
 
     private static SourceLocation At(string file, TaleSceneSyntax scene, TaleLineSyntax line, int column) =>
         new(file, scene.FileLine(line.Line) + 1, column + 1);

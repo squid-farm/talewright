@@ -76,7 +76,7 @@ choices, choice-only conditions, comments or blank lines.
 
 | Syntax | Use |
 |---|---|
-| `{for gear in player:inventory}` … `{/for}` | Repeat for each held group in the player's inventory. |
+| `{for gear in player:inventory}` … `{/for}` | Repeat for each held group in a character's inventory, such as `player` or `guide`. |
 | `{for 3}` / `{for var:rounds}` … `{/for}` | Repeat a counted block; at most 10,000 passes. |
 | `* [Pack {gear#a}] { var:chosen = gear } -> packed` | Offer one choice per held group and remember the selected group. |
 | `=== common.greeting` / `@fragment` / `{fragment common.greeting}` | Declare read-only reusable text and insert it in prose. |

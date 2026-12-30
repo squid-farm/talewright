@@ -58,6 +58,26 @@ public sealed class InventoryLoopSyntaxTests
     }
 
     [Fact]
+    public void Inventory_loops_go_through_any_declared_characters_inventory()
+    {
+        var result = Compile("=== camp\n{for gear in guide:inventory}\n{gear:name}\n{/for}\n-> END");
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var loop = Assert.Single(result.Story!.GetScene(new SceneId("camp")).Steps.OfType<LoopStep>());
+        Assert.Equal(new InventoryLoopSource(new EntityId("guide")), loop.Collection);
+    }
+
+    [Fact]
+    public void Inventory_loops_through_an_unknown_character_report_the_character()
+    {
+        var result = Compile("=== camp\n{for gear in stranger:inventory}\n{/for}\n-> END");
+
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.UnknownNameOrProperty, diagnostic.Code);
+        Assert.Equal("Unknown character 'stranger'.", diagnostic.Message);
+    }
+
+    [Fact]
     public void Counted_loop_headers_bind_number_literals_variables_and_arithmetic()
     {
         var result = Compile("""
@@ -196,7 +216,6 @@ public sealed class InventoryLoopSyntaxTests
     [InlineData("{for round in }\n{/for}", "needs a number expression")]
     [InlineData("{for 2 in 3}\n{/for}", "bare name")]
     [InlineData("{for rope in 3}\n{/for}", "reserved word")]
-    [InlineData("{for gear in guide:inventory}\n{/for}", "only go through `player:inventory`")]
     [InlineData("{for true in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for guide in player:inventory}\n{/for}", "reserved word")]
     [InlineData("{for rope in player:inventory}\n{/for}", "reserved word")]
