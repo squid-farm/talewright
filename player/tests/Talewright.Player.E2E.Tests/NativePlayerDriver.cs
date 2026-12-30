@@ -195,7 +195,8 @@ public sealed class NativePlayerDriver(string artifacts, string? executableOverr
 
     public async Task<PlayerObservation> ObserveAsync()
     {
-        var data = await CommandAsync("snapshot");
+        // Unlike SnapshotAsync, observation waits until no visible region is aria-busy.
+        var data = await CommandAsync("snapshot", new { ready = true });
         var root = data.Deserialize<AccessibleNode>(Json) ?? throw new InvalidDataException("Missing accessibility snapshot.");
         var nodes = root.Descendants().ToArray();
         AccessibleNode? Named(string name) => nodes.FirstOrDefault(node => node.Name == name);

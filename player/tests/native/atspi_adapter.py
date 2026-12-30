@@ -100,6 +100,25 @@ class Desktop:
             time.sleep(0.1)
         raise TimeoutError(f"Native action timed out: {description}; last accessibility error: {last_error}")
 
+    def busy_regions(self):
+        # WebKitGTK maps aria-busy="true" to STATE_BUSY and does not expose hidden regions.
+        root = self.root()
+        if root is None:
+            return []
+        return [normalized(node.name) or node.getRoleName() for node in nodes(root)
+                if node.getState().contains(pyatspi.STATE_BUSY)]
+
+    def when_ready(self, predicate, description):
+        """Every action and observation waits for the player's readiness contract before touching the app."""
+        try:
+            return self.wait(lambda: None if self.busy_regions() else predicate(), description)
+        except TimeoutError as error:
+            busy = self.busy_regions()
+            if not busy:
+                raise
+            raise TimeoutError(f"Native action timed out: {description}; "
+                               f"the player stayed busy: {', '.join(busy)}") from error
+
     def find(self, name=None, role=None, pattern=None, within=None):
         root = self.root()
         if root is None:
@@ -122,7 +141,7 @@ class Desktop:
             return node if (state.contains(pyatspi.STATE_ENABLED)
                             and state.contains(pyatspi.STATE_SENSITIVE)) else None
 
-        node = self.wait(enabled, f"enabled activation target {query}")
+        node = self.when_ready(enabled, f"enabled activation target {query}")
         actions = node.queryAction()
         if actions.nActions == 0 or not actions.doAction(0):
             raise RuntimeError(f"Control does not support activation: {query}")
@@ -316,7 +335,10 @@ def serve(args):
                 elif app is None:
                     raise RuntimeError("Launch the app first")
                 elif command == "snapshot":
-                    result = app.wait(app.snapshot, "read accessibility tree")
+                    if arguments.get("ready"):
+                        result = app.when_ready(app.snapshot, "observe the player")
+                    else:
+                        result = app.wait(app.snapshot, "read accessibility tree")
                 elif command == "image-pixel":
                     image = GdkPixbuf.Pixbuf.new_from_file(arguments["path"])
                     x, y = arguments["x"], arguments["y"]
@@ -339,7 +361,7 @@ def serve(args):
                 elif command == "scroll-at":
                     app.scroll_at(**arguments)
                 elif command == "activate":
-                    app.wait(lambda: app.find(name=arguments["name"]), "keyboard activation target")
+                    app.when_ready(lambda: app.find(name=arguments["name"]), "keyboard activation target")
                     app.activate_window()
                     node = app.wait(lambda: app.find(name=arguments["name"]), "keyboard activation target")
                     if not node.queryComponent().grabFocus():
@@ -355,7 +377,7 @@ def serve(args):
                     if not node.queryComponent().scrollTo(pyatspi.SCROLL_ANYWHERE):
                         raise RuntimeError(f"Could not scroll target into view: {arguments}")
                 elif command == "fill":
-                    node = app.wait(lambda: app.find(name=arguments["name"]), "editable named field")
+                    node = app.when_ready(lambda: app.find(name=arguments["name"]), "editable named field")
                     node.queryComponent().grabFocus()
                     app.key("Control_L", pyatspi.KEY_PRESS)
                     try:
@@ -369,6 +391,7 @@ def serve(args):
                 elif command == "upload":
                     app.upload(**arguments)
                 elif command == "key":
+                    app.when_ready(lambda: True, f"press {arguments['key']}")
                     app.key(**arguments)
                 elif command == "resize":
                     app.resize(arguments["width"], arguments["height"])
