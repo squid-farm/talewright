@@ -25,8 +25,44 @@ const componentHooks = [
     ["MediaView.razor", ".tw-media"],
     ["ReaderSettingsDialog.razor", ".tw-settings"],
 ];
+function markdownTableRows(markdown, header) {
+    const lines = markdown.split(/\r?\n/);
+    const headerIndex = lines.indexOf(header);
+    assert.notEqual(headerIndex, -1, `Missing table in ${guidePath}: ${header}`);
+    const rows = [];
+    for (const line of lines.slice(headerIndex + 2)) {
+        if (!line.startsWith("|")) break;
+        rows.push(line.slice(1, -1).split("|").map(cell => cell.trim()));
+    }
+    return rows;
+}
+
 const stylesheet = (await readFile(new URL("wwwroot/talewright.css", player), "utf8"))
     .replace(/\/\*[\s\S]*?\*\//g, "");
+
+test("The guide documents only pinned theming hooks", async () => {
+    const guide = await readFile(guidePath, "utf8");
+    const compatibilityProperties = new Set([...declaredProperties, ...fallbackProperties]);
+    for (const [propertyCell] of markdownTableRows(
+        guide, "| Custom property | Styles | Player default |")) {
+        const property = /^`(--tw-[\w-]+)`$/.exec(propertyCell)?.[1];
+        assert.ok(property, `Unrecognized custom property in ${guidePath}: ${propertyCell}`);
+        assert.ok(compatibilityProperties.has(property),
+            `The compatibility baseline does not cover ${property} documented in ${guidePath}.`);
+    }
+
+    const compatibilityComponents = new Set(
+        componentHooks.map(([component, hook]) => `${component}:${hook}`));
+    for (const [classCell, , componentCell] of markdownTableRows(
+        guide, "| Class | Styles | Player component |")) {
+        const hook = /^`(\.tw-[\w-]+)`$/.exec(classCell)?.[1];
+        const component = /([^/()\]]+\.razor)\)/.exec(componentCell)?.[1];
+        assert.ok(hook, `Unrecognized class in ${guidePath}: ${classCell}`);
+        assert.ok(component, `Missing player component in ${guidePath}: ${componentCell}`);
+        assert.ok(compatibilityComponents.has(`${component}:${hook}`),
+            `The compatibility baseline does not cover ${hook} in ${component}, documented in ${guidePath}.`);
+    }
+});
 
 test("The player stylesheet preserves the public custom properties", () => {
     const root = stylesheet.match(/(?:^|\})\s*:root\s*\{([^{}]+)\}/)?.[1] ?? "";
