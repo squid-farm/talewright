@@ -3,6 +3,8 @@
 Thanks for helping. This page gets you building and testing. For how the code fits together, start with
 the [architecture tour](docs/developer/architecture.md).
 
+Report vulnerabilities privately using the [security policy](SECURITY.md).
+
 **Before adding settings or syntax:** read the
 [naming conventions](docs/developer/naming-conventions.md). This applies to human
 contributors and coding agents; author-facing YAML keys use lowercase kebab-case,

@@ -17,8 +17,8 @@ jobs:
       TALEWRIGHT_BENCHMARK_OUTPUT: ${{ github.workspace }}/artifacts/performance/metadata
       TALEWRIGHT_BENCHMARK_POWER_CACHE: GitHub-hosted ubuntu-24.04; power governor and filesystem cache are not controlled
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
       - name: Prepare owned artifact paths
@@ -55,7 +55,7 @@ jobs:
           --cli tooling/cli/src/Talewright.Cli/bin/Release/net11.0/Talewright.Cli.dll
           --output artifacts/performance/publication
           --timeout-seconds 2700
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: real-file-benchmarks
@@ -74,14 +74,14 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify prebuilt UI test environment
         run: python3 .github/docker/ui-tests/verify.py
       - name: Run real-file browser measurements
         run: >
           python3 player/tests/run_e2e.py web --browser ${{ matrix.browser }}
           --filter 'FullyQualifiedName~RealCorpusBrowserPerformanceTests'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: real-file-player-${{ matrix.browser }}
@@ -96,14 +96,14 @@ jobs:
       image: ghcr.io/squid-farm/talewright-ui-tests:pw1.63.0-r3
       options: --user 1001:1001 --init --shm-size=1g
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify prebuilt UI test environment
         run: python3 .github/docker/ui-tests/verify.py
       - name: Run real-file Linux Photino measurements
         run: >
           python3 player/tests/run_e2e.py linux
           --filter 'FullyQualifiedName~RealCorpusNativePerformanceTests'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: real-file-player-linux-photino
@@ -124,8 +124,8 @@ jobs:
       group: real-file-performance-history
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: real-file-*
           path: artifacts/performance-input
@@ -164,7 +164,7 @@ jobs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "Record performance run $GITHUB_RUN_ID"
           git -C "$HISTORY_PATH" push origin HEAD:refs/heads/performance-results
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: real-file-performance-summary
           path: ${{ runner.temp }}/performance-report
