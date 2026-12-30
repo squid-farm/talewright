@@ -188,15 +188,41 @@ include them in published games yet.
 
 ### Styling the player
 
-Themes can set the player's `--tw-*` custom properties: colors
-(`--tw-bg`, `--tw-fg`, `--tw-muted`, `--tw-accent`, `--tw-panel`,
-`--tw-border`, `--tw-error`, `--tw-warning`), fonts (`--tw-font`,
-`--tw-ui-font`), and layout (`--tw-base-font-size`,
-`--tw-transcript-max-width`, `--tw-transcript-line-height`,
-`--tw-toolbar-offset`, `--tw-choices-margin`,
-`--tw-scene-title-margin-top`). The stable `.tw-*` classes are styling hooks;
-for example, `.tw-transcript`, `.tw-paragraph`, `.tw-choice`, `.tw-sheet`,
-`.tw-media`, and `.tw-settings`.
+Themes can set these custom properties:
+
+| Custom property | Styles | Player default |
+| --- | --- | --- |
+| `--tw-bg` | Page background | Declared |
+| `--tw-fg` | Main text | Declared |
+| `--tw-muted` | Secondary text | Declared |
+| `--tw-accent` | Links and other highlighted elements | Declared |
+| `--tw-panel` | Panel and button backgrounds | Declared |
+| `--tw-border` | Borders and dividers | Declared |
+| `--tw-error` | Errors | Declared |
+| `--tw-warning` | Warnings | Declared |
+| `--tw-font` | Story text font | Declared |
+| `--tw-ui-font` | Interface font | Declared |
+| `--tw-base-font-size` | Base text size | Declared |
+| `--tw-transcript-max-width` | Transcript reading width | Declared |
+| `--tw-transcript-line-height` | Transcript line spacing | Declared |
+| `--tw-toolbar-offset` | Space reserved for the toolbar when scrolling or positioning the sheet | Fallback |
+| `--tw-choices-margin` | Margin around the choice list | Fallback |
+| `--tw-scene-title-margin-top` | Space above a scene title | Fallback |
+
+Declared defaults are set on the document root. A fallback is used where the stylesheet reads
+the property if no value has been set; the player also sets the toolbar offset when it measures the toolbar.
+
+These classes are stable styling hooks. Other player classes may change.
+
+| Class | Styles | Player component |
+| --- | --- | --- |
+| `.tw-transcript` | Current story transcript | [Story stage](../../player/src/Talewright.Player/Components/StoryStage.razor) |
+| `.tw-transcript` | Recorded history transcript | [Transcript history](../../player/src/Talewright.Player/Components/TranscriptHistory.razor) |
+| `.tw-paragraph` | Story paragraphs | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-choice` | Story choice buttons | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
+| `.tw-sheet` | Character sheet | [Character sheet](../../player/src/Talewright.Player/Components/CharacterSheet.razor) |
+| `.tw-media` | Story media wrapper | [Media view](../../player/src/Talewright.Player/Components/MediaView.razor) |
+| `.tw-settings` | Reader settings dialog | [Reader settings](../../player/src/Talewright.Player/Components/ReaderSettingsDialog.razor) |
 
 Reader settings are applied on the document root as `data-tw-theme`,
 `data-tw-text-size`, `data-tw-hide-mechanical-notes`,

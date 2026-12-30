@@ -321,15 +321,12 @@ See the [runtime compatibility policy](../../../engine/src/Talewright.Runtime/RE
 
 ## Styling (`wwwroot/talewright.css`)
 
-Hosts link `_content/Talewright.Player/talewright.css`. Colours and fonts are CSS variables on `:root`
-(`--tw-bg`, `--tw-fg`, `--tw-muted`, `--tw-accent`, `--tw-panel`, `--tw-border`, `--tw-error`, `--tw-warning`,
-`--tw-font`, `--tw-ui-font`), with a dark palette under `prefers-color-scheme: dark`. Override them in a host
-stylesheet to re-theme. All classes are prefixed `tw-`. When a sheet is present, the layout is two columns
+Hosts link `_content/Talewright.Player/talewright.css`. The
+[styling guide](../../../docs/guide/organizing-your-story.md#styling-the-player) lists the supported custom
+properties and stable classes. The player tests check that list against the stylesheet and component markup.
+Host and story stylesheets can override the custom properties. When a sheet is present, the layout is two columns
 (transcript + sheet), collapsing to one below 52rem. Without a sheet, the transcript has the only layout
 column at every width; the reading-width setting can still limit its visible width.
-
-Story- and host-supplied themes beyond these CSS variables are tracked in
-[#13](https://github.com/squid-farm/talewright/issues/13).
 
 ## Character creation
 
