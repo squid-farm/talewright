@@ -48,7 +48,12 @@
 
             // Match the v1 store's case-insensitive fields and whole-record fallback for malformed types.
             if (preferences && typeof preferences === "object" && !Array.isArray(preferences)) {
-                const fields = Object.fromEntries(Object.entries(preferences).map(([key, value]) => [key.toLowerCase(), value]));
+                // JSON.parse loses number spelling. Mark decimal/exponent tokens as invalid types
+                // for layout validation only, without changing quoted strings or other preferences.
+                const layoutJson = value.replace(/"(?:[^"\\]|\\.)*"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+(?:[eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)/g,
+                    token => token.startsWith('"') ? token : "{}");
+                const layoutPreferences = layoutJson === value ? preferences : JSON.parse(layoutJson);
+                const fields = Object.fromEntries(Object.entries(layoutPreferences).map(([key, value]) => [key.toLowerCase(), value]));
                 const isInt32 = value => {
                     const number = typeof value === "string" && /^[+-]?[0-9]+$/.test(value) ? Number(value) : value;
                     return Number.isInteger(number) && number >= -2147483648 && number <= 2147483647;
