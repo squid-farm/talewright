@@ -483,7 +483,8 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-.nx/installation
+.nx/installation/*
+!.nx/installation/.npmrc
 .nx/cache
 .nx/workspace-data
 .nx/self-healing
