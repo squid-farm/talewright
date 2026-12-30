@@ -118,7 +118,8 @@ internal static class ExpressionParser
         Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null, SceneId? sceneOwner = null)
     {
         var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Condition, text,
-            authoringLocation ?? location, locate) ?? Lexer.Tokenize(text, symbols.World.TalemarkVersion);
+            authoringLocation ?? location, locate, loopNames: symbols.LoopNameInfos)
+            ?? Lexer.Tokenize(text, symbols.World.TalemarkVersion);
         var syntax = ExpressionSyntaxParser.ParseExpression(tokens, text.Length, locate ?? location.Offset, diagnostics,
             highlightUnexpectedTokens: highlightUnexpectedTokens, allowSkillChecks: allowSkillChecks);
         return ExpressionBinder.Bind(syntax, symbols, diagnostics, locate ?? location.Offset, ExprType.Bool,
@@ -129,7 +130,8 @@ internal static class ExpressionParser
     public static Expr? ParseNumber(string text, SourceLocation location, StorySymbols symbols,
         DiagnosticBag diagnostics, SceneId? sceneOwner = null)
     {
-        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Number, text, location)
+        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Number, text, location,
+            loopNames: symbols.LoopNameInfos)
             ?? Lexer.Tokenize(text, symbols.World.TalemarkVersion);
         var syntax = ExpressionSyntaxParser.ParseExpression(tokens, text.Length, location.Offset, diagnostics);
         return ExpressionBinder.Bind(syntax, symbols, diagnostics, location.Offset, ExprType.Number,
@@ -141,7 +143,8 @@ internal static class ExpressionParser
         DiagnosticBag diagnostics, Func<int, SourceLocation>? locate = null, bool allowFormattedOutput = true,
         SceneId? sceneOwner = null)
     {
-        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Substitution, text, location, locate)
+        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Substitution, text, location, locate,
+            loopNames: symbols.LoopNameInfos)
             ?? Lexer.Tokenize(text, symbols.World.TalemarkVersion);
         var syntax = ExpressionSyntaxParser.ParseSubstitution(tokens, text.Length, locate ?? location.Offset,
             diagnostics);
@@ -154,7 +157,8 @@ internal static class ExpressionParser
         DiagnosticBag diagnostics, Func<EntityId, StatId, SkillCheckIdentity>? createSkillCheckIdentity = null,
         SceneId? sceneOwner = null)
     {
-        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Effects, text, location)
+        var tokens = symbols.Analysis?.Expression(ExpressionContextKind.Effects, text, location,
+            loopNames: symbols.LoopNameInfos)
             ?? Lexer.Tokenize(text, symbols.World.TalemarkVersion);
         var syntax = ExpressionSyntaxParser.ParseEffects(tokens, text.Length, location.Offset, diagnostics,
             allowSkillChecks: createSkillCheckIdentity is not null);

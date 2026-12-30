@@ -286,7 +286,10 @@ internal sealed class ExpressionBinder
     {
         var value = Text(name.Name);
         if (IsLoopName(value))
+        {
+            RecordLoopName(name.Name);
             return BindItemReference(new LoopItemRef(value), null);
+        }
         if (_symbols.World.Ruleset.FindTier(value) is { } tier)
         {
             return new TierLiteral(tier);
@@ -347,7 +350,10 @@ internal sealed class ExpressionBinder
         if (reference.Kind == ReferenceNamespace.Character && reference.Member is null)
         {
             if (IsLoopName(ns))
+            {
+                RecordLoopName(reference.Namespace);
                 return BindItemReference(new LoopItemRef(ns), reference.Name);
+            }
             if (path == ExpressionVocabulary.Inventory)
                 Fail(CompilerDiagnosticCodes.InvalidExpression,
                     "The inventory namespace requires an item id; use '<character>:inventory:<item>'.",
@@ -864,7 +870,10 @@ internal sealed class ExpressionBinder
         var targetName = Text(effect.Target);
         var ns = Text(effect.Namespace);
         if (effect.Kind == ReferenceNamespace.Character && IsLoopName(ns) && effect.Member is null)
+        {
+            RecordLoopName(effect.Namespace);
             return BindItemReferenceAssignment(effect, new LoopItemRef(ns), effect.Target);
+        }
         if (effect.Kind == ReferenceNamespace.Item)
         {
             var item = Item(effect.Target);
@@ -932,7 +941,10 @@ internal sealed class ExpressionBinder
             if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } itemReference)
                 stored = new TextLiteral(Item(itemReference.Name).Value);
             else if (source is NameExpressionNode name && IsLoopName(Text(name.Name)))
+            {
+                RecordLoopName(name.Name);
                 stored = new LoopItemRef(Text(name.Name));
+            }
             else if (source is ReferenceExpressionNode { Kind: ReferenceNamespace.Variable, Member: null } &&
                      Bind(source) is ItemNameRef { Item: ResolvedItemOperand resolved })
                 stored = resolved.Expression;
@@ -1041,7 +1053,10 @@ internal sealed class ExpressionBinder
         if (separator < 0)
         {
             if (IsLoopName(text))
+            {
+                RecordLoopName(span);
                 return new ResolvedItemOperand(new LoopItemRef(text));
+            }
             return new FixedItemOperand(inventory ? InventoryItem(span) : Item(span));
         }
         var variable = new VarId(text[(separator + 1)..].Trim());
@@ -1085,6 +1100,8 @@ internal sealed class ExpressionBinder
     }
 
     private bool IsLoopName(string name) => _symbols.LoopNames.Contains(name, StringComparer.Ordinal);
+    private void RecordLoopName(ExpressionSpan span) =>
+        _symbols.Analysis?.AddLoopNameRange(_locate(span.Start), _locate(span.End));
 
     private ItemId Item(ExpressionSpan span)
     {

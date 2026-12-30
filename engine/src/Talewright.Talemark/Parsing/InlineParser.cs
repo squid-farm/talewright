@@ -584,7 +584,8 @@ internal static class InlineParser
             var expressionSource = context.Source;
             expressionTokens = analysis.Expression(condition ? ExpressionContextKind.Condition : ExpressionContextKind.Substitution,
                 incomplete[expressionOffset..], expressionSource.Locate(expressionStart),
-                offset => expressionSource.Locate(expressionStart + offset));
+                offset => expressionSource.Locate(expressionStart + offset),
+                loopNames: context.Symbols.LoopNameInfos);
             errorStart = expressionStart;
         }
 
