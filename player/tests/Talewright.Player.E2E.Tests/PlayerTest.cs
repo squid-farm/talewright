@@ -364,6 +364,33 @@ public abstract class PlayerTest(WebHostFixture host, ITestOutputHelper output) 
         }
     }
 
+    // Re-resolves the locator on every attempt, so a re-rendered element cannot leave the wait pinned to a detached node.
+    protected static async Task WaitForElement(ILocator locator, string predicate, float timeout = 10_000)
+    {
+        var timer = Stopwatch.StartNew();
+        while (true)
+        {
+            var remaining = timeout - (float)timer.Elapsed.TotalMilliseconds;
+            if (remaining <= 0)
+            {
+                throw new TimeoutException($"{locator} did not satisfy '{predicate}' within {timeout}ms.");
+            }
+
+            try
+            {
+                if (await locator.EvaluateAsync<bool>(predicate, null, new() { Timeout = remaining }))
+                {
+                    return;
+                }
+            }
+            catch (PlaywrightException) when (timer.Elapsed.TotalMilliseconds < timeout)
+            {
+            }
+
+            await Task.Delay(50);
+        }
+    }
+
     public virtual async Task DisposeAsync()
     {
         if (Driver is not null)

@@ -26,19 +26,19 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await Expect(theme.Locator("option")).ToHaveTextAsync(["System", "Light", "Dark"]);
         Assert.True(await dialog.EvaluateAsync<bool>("element => element.matches(':modal')"));
 
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByLabel("Text size", new() { Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByLabel("Hide mechanical notes", new() { Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByLabel("Reading width", new() { Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByLabel("Line spacing", new() { Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByLabel("Reduced motion", new() { Exact = true })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(close).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(theme).ToBeFocusedAsync();
 
         await theme.SelectOptionAsync("Light");
@@ -46,7 +46,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         Assert.Equal("light", await Page.Locator("html").EvaluateAsync<string>("element => getComputedStyle(element).colorScheme"));
         Assert.Equal("rgb(250, 248, 243)", await Page.Locator("body").EvaluateAsync<string>("element => getComputedStyle(element).backgroundColor"));
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(toggle).ToBeFocusedAsync();
         await ReloadAsync();
@@ -99,7 +99,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await Driver.ClickAsync("More actions");
         await Driver.ClickAsync("Settings");
         await Expect(Page.GetByLabel("Hide mechanical notes", new() { Exact = true })).Not.ToBeCheckedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
     }
 
     [Theory]
@@ -165,7 +165,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
             """);
         Assert.Equal(["none", "0s", "auto"], styles);
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Page.EvaluateAsync("""
             () => {
                 window.__twRevealBehavior = null;
@@ -215,7 +215,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         Assert.Equal(choicesBefore, (await Driver.ObserveAsync()).Choices);
         Assert.True(await Page.EvaluateAsync<bool>(
             "() => JSON.parse(localStorage.getItem('talewright.player.preferences')).hideMechanicalNotes"));
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
 
         await Choose("Donate relic");
         await Expect(Latest).ToContainTextAsync("The donation is complete.");
@@ -243,7 +243,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await Driver.ClickAsync("More actions");
         await Driver.ClickAsync("Settings");
         await Expect(hide).ToBeCheckedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         Assert.Equal("rgb(38, 35, 31)", await saves.EvaluateAsync<string>("element => getComputedStyle(element).backgroundColor"));
         Assert.Equal("rgb(232, 226, 214)", await saves.EvaluateAsync<string>("element => getComputedStyle(element).color"));
         await Expect(saves.GetByRole(AriaRole.Button, new() { Name = "Close saves", Exact = true })).ToBeEnabledAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(saves).ToBeHiddenAsync();
 
         await Library();
@@ -311,8 +311,8 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         var initial = await list.GetByRole(AriaRole.Option).First.BoundingBoxAsync();
         Assert.NotNull(initial);
         Assert.Equal("18px", await list.EvaluateAsync<string>("element => getComputedStyle(element).fontSize"));
-        await Page.Keyboard.PressAsync("End");
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("End");
+        await Driver.PressAsync("Escape");
         await Expect(list).ToHaveCountAsync(0);
         await Expect(theme).ToHaveValueAsync("System");
         await Expect(theme).ToBeFocusedAsync();
@@ -323,7 +323,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         {
             var control = Page.GetByLabel(name, new() { Exact = true });
             await control.FocusAsync();
-            await Page.Keyboard.PressAsync("Enter");
+            await Driver.PressAsync("Enter");
             var options = Page.GetByRole(AriaRole.Listbox, new() { Name = name, Exact = true });
             await Expect(options).ToBeVisibleAsync();
             await Expect(options).ToBeFocusedAsync();
@@ -351,20 +351,20 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
                         && bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
                 }
                 """), $"{name} options should fit the narrow viewport at 200%.");
-            await Page.Keyboard.PressAsync("Escape");
+            await Driver.PressAsync("Escape");
             await Expect(control).ToBeFocusedAsync();
         }
 
         await theme.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
-        await Page.Keyboard.PressAsync("End");
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
+        await Driver.PressAsync("End");
+        await Driver.PressAsync("Enter");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-tw-theme", "dark");
         await Expect(theme).ToBeFocusedAsync();
         await theme.ClickAsync();
-        await Page.Keyboard.PressAsync("Home");
-        await Page.Keyboard.PressAsync("ArrowDown");
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Home");
+        await Driver.PressAsync("ArrowDown");
+        await Driver.PressAsync("Tab");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-tw-theme", "light");
         await Expect(Page.GetByLabel("Text size", new() { Exact = true })).ToBeFocusedAsync();
 
@@ -374,16 +374,16 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-tw-theme", "dark");
         await Expect(theme).ToBeFocusedAsync();
         await theme.ClickAsync();
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Close settings", Exact = true })).ToBeFocusedAsync();
 
         var motion = Page.GetByLabel("Reduced motion", new() { Exact = true });
         await motion.ClickAsync();
-        await Page.Keyboard.PressAsync("r");
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("r");
+        await Driver.PressAsync("Enter");
         await Expect(motion).ToHaveValueAsync("reduce");
         await motion.ClickAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Close settings", Exact = true })).ToBeFocusedAsync();
         await theme.ClickAsync();
         await Page.Mouse.ClickAsync(1, 1);
@@ -432,13 +432,13 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         await label.ClickAsync(new() { Position = new() { X = labelBounds.Width - 2, Y = labelBounds.Height / 2 } });
         await Expect(checkbox).ToBeCheckedAsync();
         await checkbox.FocusAsync();
-        await Page.Keyboard.PressAsync("Space");
+        await Driver.PressAsync("Space");
         await Expect(checkbox).Not.ToBeCheckedAsync();
-        await Page.Keyboard.PressAsync("Space");
+        await Driver.PressAsync("Space");
         await Expect(checkbox).ToBeCheckedAsync();
         await Expect(checkbox).ToBeFocusedAsync();
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await ReloadAsync();
         await Upload(TestStories.Linear);
         await Observe(new(null, "First passage"));
@@ -470,7 +470,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         Assert.Equal(200, await Page.EvaluateAsync<int>(
             "() => JSON.parse(localStorage.getItem('talewright.player.preferences')).textSizePercent"));
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await ReloadAsync();
         Assert.Equal("36px", await Page.Locator("html").EvaluateAsync<string>(
             "element => getComputedStyle(element).fontSize"));
@@ -530,7 +530,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
         Assert.True(await settings.EvaluateAsync<bool>("element => element.scrollWidth <= element.clientWidth + 1"),
             "Settings dialog should fit in a narrow window.");
         Assert.True(await textSize.EvaluateAsync<bool>("element => element.getBoundingClientRect().right <= innerWidth"));
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
     }
 
     [Fact]
@@ -622,7 +622,7 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
             }
         }
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         var stored = await Page.EvaluateAsync<string>(
             "() => localStorage.getItem('talewright.player.preferences')");
         using (var preferences = System.Text.Json.JsonDocument.Parse(stored))

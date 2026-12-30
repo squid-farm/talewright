@@ -432,6 +432,14 @@ neither host trait and run on both. Native execution initializes neither Playwri
 Browser observations read the DOM in one synchronous snapshot so an upload or library transition cannot
 remove controls between a presence check and a text read. A driver regression exercises rapid replacements.
 
+Both drivers gate actions and observations on the player's readiness contract: nothing visible may be
+`aria-busy="true"`. The browser driver checks the DOM; the native adapter checks the AT-SPI busy state, which
+WebKitGTK maps from `aria-busy`. Act through the driver (`Driver.PressAsync` rather than `Page.Keyboard`) and
+wait on locators (`WaitForElement`, `Expect`) rather than pinned element handles, which wait forever on a node
+Blazor has replaced. `ReadinessGuardTests` counts raw keyboard input, element handles, fixed sleeps and timeout
+overrides outside the drivers against an allow-list with a reason for each use, such as an absence check or a
+bounded poll.
+
 ## CI and deployment checks
 
 The Build workflow calls the reusable Tests workflow once per run. Tests retains

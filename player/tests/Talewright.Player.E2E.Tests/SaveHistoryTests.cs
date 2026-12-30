@@ -234,9 +234,9 @@ public sealed class SaveHistoryTests(WebHostFixture host, ITestOutputHelper outp
         Assert.Equal(dark ? "rgb(38, 35, 31)" : "rgb(240, 235, 224)",
             await dialog.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor"));
         await Expect(dialog.Locator("[data-save-kind=autosave]")).ToHaveCountAsync(1);
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
         await Expect(dialog.Locator("[data-save-kind=autosave] button").Last).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(close).ToBeFocusedAsync();
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Refresh saves" })).ToHaveCountAsync(0);
         await Page.GetByLabel("Save name", new() { Exact = true }).FillAsync(new string('S', 64));
@@ -253,7 +253,7 @@ public sealed class SaveHistoryTests(WebHostFixture host, ITestOutputHelper outp
                 """));
         var bounds = (await dialog.BoundingBoxAsync())!;
         Assert.True(bounds.X >= 0 && bounds.X + bounds.Width <= 320);
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Saves", Exact = true })).ToBeFocusedAsync();
         await Driver.ClickAsync("Saves");
