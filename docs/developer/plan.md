@@ -57,5 +57,7 @@ An engine for text-first RPGs and visual novels where:
 - **C# story project:** reference the `Talewright` NuGet packages, register named predicates, stats,
   modifiers, grammar modifiers and rulesets, and build your own web and desktop app. See
   [C# extensions](csharp-extensions.md).
-- **Runtime plugins (planned):** plugins loaded by the standard player. Sandboxed scripts are preferred on
-  the web; trusted DLLs on desktop.
+- **Runtime plugins (superseded):** plugins loaded by the standard player, using sandboxed scripts on the
+  web and trusted DLLs on desktop. Replaced by the plugin contract in
+  [#168](https://github.com/squid-farm/talewright/issues/168): compile-time Talemark generation plus a
+  JavaScript UI bridge, with no runtime DLLs.
