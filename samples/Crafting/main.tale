@@ -1,12 +1,15 @@
 === crafting
 @title Choose Your Ingredients
 
-~ var:first = item:iron-ore
-~ var:second = item:charcoal
-
-You set aside {var:first} and {var:second} for the smith.
-
-* [Carry the ingredients to the forge] -> forge
+Choose an ingredient to set aside for the smith.
+{for held in player:inventory}
+{if held == iron-ore}
+* [{held}] { var:first = held; var:second = item:charcoal } -> forge
+{else}
+* [{held}] { var:first = held; var:second = item:iron-ore } -> forge
+{/if}
+{/for}
+* [Never mind] -> END
 
 === forge
 @title At the Forge

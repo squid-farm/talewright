@@ -208,6 +208,35 @@ public sealed class CompilerDiagnosticCoverageTests
             ThemeStory("theme:\n  stylesheets: []")),
         Error("TW4006", ThemeStory("theme:\n  palette: dusk"), new(StorySource.ManifestFileName, 5, 3),
             ThemeStory("theme:\n  stylesheets: []")),
+        Error("TW4003", ScriptStory("scripts: not-a-list"),
+            new(StorySource.ManifestFileName, 4, 10), ScriptStory("scripts: []")),
+        Error("TW4003", ScriptStory("scripts: null"),
+            new(StorySource.ManifestFileName, 4, 10), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - {path: scripts/worker.js}"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - \"\""),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - scripts/worker.mjs"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - ../scripts/worker.js"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - /scripts/worker.js"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - C:/scripts/worker.js"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - https://example.test/worker.js"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - 'scripts\\worker.js'"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - scripts/worker.js?version=1"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - scripts/worker.js#draft"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
+        Error("TW4010", ScriptStory("scripts:\n  - scripts/worker.js\n  - scripts/worker.js", ["scripts/worker.js"]),
+            new(StorySource.ManifestFileName, 6, 5),
+            ScriptStory("scripts:\n  - scripts/worker.js", ["scripts/worker.js"])),
+        Error("TW4010", ScriptStory("scripts:\n  - scripts/missing.js"),
+            new(StorySource.ManifestFileName, 5, 5), ScriptStory("scripts: []")),
         Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - {path: styles/base.css}"),
             new(StorySource.ManifestFileName, 6, 7), ThemeStory("theme:\n  stylesheets: []")),
         Error("TW4008", ThemeStory("theme:\n  stylesheets:\n    - \"\""),
@@ -249,6 +278,12 @@ public sealed class CompilerDiagnosticCoverageTests
                 ["extra/theme.talewright.yaml"] = "theme: {stylesheets: []}",
             }), DiagnosticSeverity.Error, new("extra/theme.talewright.yaml", 1, 8),
             ThemeStory("theme:\n  stylesheets: []")),
+        new("TW4007", ScriptStory("scripts: []", supportingFiles:
+            new Dictionary<string, string>
+            {
+                ["extra/scripts.talewright.yaml"] = "scripts: []",
+            }), DiagnosticSeverity.Error, new("extra/scripts.talewright.yaml", 1, 10),
+            ScriptStory("scripts: []")),
         new("TW4009", Story("=== start\n-> END", """
             game: {id: coverage, title: Coverage, start: start}
             characters: {player: {first-name: Ada}}
@@ -340,6 +375,23 @@ public sealed class CompilerDiagnosticCoverageTests
         Assert.Empty(empty.Story!.Theme.Stylesheets!);
         Assert.True(ordered.Success, string.Join("\n", ordered.Diagnostics));
         Assert.Equal(["styles/dark.CSS", "vendor/base.css"], ordered.Story!.Theme.Stylesheets);
+    }
+
+    [Fact]
+    public void Compiled_scripts_preserve_order_and_distinguish_omission_from_empty()
+    {
+        var omitted = StoryCompiler.Compile(Story("=== start\n-> END"));
+        var empty = StoryCompiler.Compile(ScriptStory("scripts: []"));
+        var ordered = StoryCompiler.Compile(ScriptStory(
+            "scripts:\n  - scripts/ambient-audio.js\n  - effects/passage-effects.JS",
+            ["effects/passage-effects.JS", "scripts/ambient-audio.js"]));
+
+        Assert.True(omitted.Success, string.Join("\n", omitted.Diagnostics));
+        Assert.Null(omitted.Story!.Scripts);
+        Assert.True(empty.Success, string.Join("\n", empty.Diagnostics));
+        Assert.Empty(empty.Story!.Scripts!);
+        Assert.True(ordered.Success, string.Join("\n", ordered.Diagnostics));
+        Assert.Equal(["scripts/ambient-audio.js", "effects/passage-effects.JS"], ordered.Story!.Scripts);
     }
 
     [Fact]
@@ -671,6 +723,20 @@ public sealed class CompilerDiagnosticCoverageTests
             foreach (var (path, text) in supportingFiles)
                 files.Add(path, text);
         return new StorySource(files, stylesheetPaths: stylesheetPaths);
+    }
+
+    private static StorySource ScriptStory(string scripts, IEnumerable<string>? scriptPaths = null,
+        IReadOnlyDictionary<string, string>? supportingFiles = null)
+    {
+        var files = new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = MinimalYaml + "\n" + scripts,
+            [MainFile] = "=== start\n-> END",
+        };
+        if (supportingFiles is not null)
+            foreach (var (path, text) in supportingFiles)
+                files.Add(path, text);
+        return new StorySource(files, scriptPaths: scriptPaths);
     }
 
     private static StorySource FragmentChain(int fragmentCount)

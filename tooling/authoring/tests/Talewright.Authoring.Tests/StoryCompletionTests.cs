@@ -28,6 +28,14 @@ public sealed class StoryCompletionTests
         """;
     private static readonly string VersionTwoManifest =
         Manifest.Replace("  start: first", "  talemark: 2\n  start: first", StringComparison.Ordinal);
+    private const string LoopManifest = """
+        game: {id: loops, title: Loops, start: first, talemark: 2}
+        characters: {player: {first-name: Ada}}
+        items:
+          rope: {name: Rope, weight: 2, material: hemp}
+          sword: {name: Sword, weight: 4, material: iron}
+        vars: {chosen: item:rope}
+        """;
 
     [Theory]
     [InlineData(false)]
@@ -1278,6 +1286,72 @@ public sealed class StoryCompletionTests
             completion => completion.Label == expected);
         Assert.Equal($"@requires @{expected}",
             Apply(marked.Split('\n')[1].Replace("|", ""), item.Range.Start.Column, item.Range.End.Column, item.NewText));
+    }
+
+    [Fact]
+    public void Loop_names_complete_only_inside_the_inventory_loop()
+    {
+        var (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{g|}\n{/for}", LoopManifest);
+        var completion = Assert.Single(StoryCompletion.Complete(analysis, position),
+            item => item.Label == "gear");
+        Assert.Equal("Variable: loop item (player:inventory)", completion.Detail);
+
+        (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{g|", LoopManifest);
+        Assert.Contains(StoryCompletion.Complete(analysis, position), item => item.Label == "gear");
+
+        (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{|}\n{/for}", LoopManifest);
+        Assert.Contains(StoryCompletion.Complete(analysis, position),
+            item => item.Label == "gear" && item.Detail == "Variable: loop item (player:inventory)");
+
+        (analysis, position) = Analyze(
+            "=== first\n{gear|}\n{for gear in player:inventory}\n{gear}\n{/for}", LoopManifest);
+        Assert.Empty(StoryCompletion.Complete(analysis, position));
+
+        (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{gear}\n{/for}\n{gear|}", LoopManifest);
+        Assert.Empty(StoryCompletion.Complete(analysis, position));
+
+        (analysis, position) = Analyze(
+            "=== first\n{for 3}\n{g|}\n{/for}", LoopManifest);
+        Assert.Empty(StoryCompletion.Complete(analysis, position));
+    }
+
+    [Theory]
+    [InlineData("{gear:|}")]
+    [InlineData("{var:chosen:|}")]
+    public void Loop_and_item_variable_property_completion_offer_name_and_common_item_properties(string marked)
+    {
+        var (analysis, position) = Analyze(
+            $"=== first\n{{for gear in player:inventory}}\n{marked}\n{{/for}}", LoopManifest);
+        var labels = StoryCompletion.Complete(analysis, position).Select(item => item.Label).ToArray();
+        Assert.Contains("name", labels);
+        Assert.Contains("weight", labels);
+        Assert.Contains("material", labels);
+    }
+
+    [Theory]
+    [InlineData("{if player has ge|}")]
+    [InlineData("~ take player ge|")]
+    [InlineData("~ give player ge|")]
+    [InlineData("{player:inventory:ge|}")]
+    public void Loop_names_complete_in_item_operand_positions(string marked)
+    {
+        var (analysis, position) = Analyze(
+            $"=== first\n{{for gear in player:inventory}}\n{marked}\n{{/for}}", LoopManifest);
+        Assert.Contains(StoryCompletion.Complete(analysis, position), item => item.Label == "gear");
+    }
+
+    [Theory]
+    [InlineData("{gear#|}")]
+    [InlineData("{gear:name#|}")]
+    public void Loop_item_agreement_modifier_completes_after_its_name_reference(string marked)
+    {
+        var (analysis, position) = Analyze(
+            $"=== first\n{{for gear in player:inventory}}\n{marked}\n{{/for}}", LoopManifest);
+        Assert.Contains(StoryCompletion.Complete(analysis, position), item => item.Label == "one-many");
     }
 
     private static (StoryAnalysis Analysis, SourceLocation Position) Analyze(string marked, string manifest = Manifest)

@@ -23,6 +23,8 @@ internal static class StoryYamlAssembler
         SourceLocation? triggerLocation = null;
         YamlNode? theme = null;
         SourceLocation? themeLocation = null;
+        YamlNode? scripts = null;
+        SourceLocation? scriptsLocation = null;
         void Duplicate(string kind, string id, YamlNode node, SourceLocation first) =>
             yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration, $"{kind} '{id}' is declared more than once (first at {first}).", yaml.At(node));
         void AddFlag(YamlNode key, YamlNode value)
@@ -43,7 +45,7 @@ internal static class StoryYamlAssembler
         }
         void Collect(YamlMappingNode document)
         {
-            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars, ManifestVocabulary.Triggers, ManifestVocabulary.Theme);
+            yaml.CheckKeys(document, ManifestVocabulary.Game, ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Flags, ManifestVocabulary.Vars, ManifestVocabulary.Triggers, ManifestVocabulary.Theme, ManifestVocabulary.Scripts);
             foreach (var name in new[] { ManifestVocabulary.Characters, ManifestVocabulary.Factions, ManifestVocabulary.Items, ManifestVocabulary.Vars })
             {
                 if (Get(document, name) is not { } node || yaml.Mapping(node, name) is not { } map) continue;
@@ -100,6 +102,17 @@ internal static class StoryYamlAssembler
                     themeLocation = yaml.At(themeNode);
                 }
             }
+            if (Get(document, ManifestVocabulary.Scripts) is { } scriptsNode)
+            {
+                if (scriptsLocation is { } first)
+                    yaml.Diagnostics.Error(CompilerDiagnosticCodes.DuplicateConfigurationDeclaration,
+                        $"Only one '{ManifestVocabulary.Scripts}:' declaration is allowed (first at {first}).", yaml.At(scriptsNode));
+                else
+                {
+                    scripts = scriptsNode;
+                    scriptsLocation = yaml.At(scriptsNode);
+                }
+            }
         }
         Collect(root);
         foreach (var (file, text) in source.Files
@@ -129,6 +142,7 @@ internal static class StoryYamlAssembler
         var assembled = new YamlMappingNode();
         if (Get(root, ManifestVocabulary.Game) is { } rootGame) assembled.Add(ManifestVocabulary.Game, rootGame);
         if (theme is not null) assembled.Add(ManifestVocabulary.Theme, theme);
+        if (scripts is not null) assembled.Add(ManifestVocabulary.Scripts, scripts);
         foreach (var (name, map) in sections) assembled.Add(name, map);
         assembled.Add(ManifestVocabulary.Flags, flags);
         if (triggers is not null) assembled.Add(ManifestVocabulary.Triggers, triggers);

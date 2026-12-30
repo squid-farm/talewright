@@ -1,0 +1,5 @@
+game: {id: scripts-invalid-entry, title: Invalid script entries, start: beginning}
+characters: {player: {first-name: Ada}}
+scripts:
+  - {path: scripts/worker.js}
+  - ""
