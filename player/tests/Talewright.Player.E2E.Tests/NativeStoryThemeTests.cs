@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Talewright.Testing;
 using Xunit.Abstractions;
+using Xunit.Sdk;
 
 namespace Talewright.Player.E2E.Tests;
 
@@ -37,25 +39,36 @@ public sealed class NativeStoryThemeTests(WebHostFixture host, ITestOutputHelper
         await Library();
         await Driver.ClickAsync($"Plain story {plain}");
         await Observe(new(null, "Plain story."));
-        var plainPixel = await ParagraphPixelAsync(native, "Plain story.");
-        Assert.DoesNotContain(string.Join(',', plainPixel),
-            new[] { "255,0,0", "0,0,255", "0,128,0" });
+        await AssertParagraphPixelAsync(native, "Plain story.", pixel =>
+            Assert.DoesNotContain(string.Join(',', pixel), new[] { "255,0,0", "0,0,255", "0,128,0" }));
     }
 
-    private static async Task AssertParagraphBackgroundAsync(
-        NativePlayerDriver driver, string text, int[] expected)
-    {
-        Assert.Equal(expected, await ParagraphPixelAsync(driver, text));
-    }
+    private static Task AssertParagraphBackgroundAsync(
+        NativePlayerDriver driver, string text, int[] expected) =>
+        AssertParagraphPixelAsync(driver, text, pixel => Assert.Equal(expected, pixel));
 
-    private static async Task<int[]> ParagraphPixelAsync(NativePlayerDriver driver, string text)
+    private static async Task AssertParagraphPixelAsync(
+        NativePlayerDriver driver, string text, Action<int[]> assertion)
     {
-        var paragraph = Assert.Single((await driver.SnapshotAsync()).Descendants(),
-            node => node.Role == "paragraph" && node.Text.Trim() == text);
-        Assert.True(paragraph.Bounds.Width > 4 && paragraph.Bounds.Height > 4);
-        var x = checked((int)Math.Round(paragraph.Bounds.X + 2));
-        var y = checked((int)Math.Round(paragraph.Bounds.Y + 2));
-        return await driver.ReadScreenPixelAsync(x, y);
+        // AT-SPI can expose the new passage before its stylesheet has loaded and painted.
+        var timer = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                var paragraph = Assert.Single((await driver.SnapshotAsync()).Descendants(),
+                    node => node.Role == "paragraph" && node.Text.Trim() == text);
+                Assert.True(paragraph.Bounds.Width > 4 && paragraph.Bounds.Height > 4);
+                var x = checked((int)Math.Round(paragraph.Bounds.X + 2));
+                var y = checked((int)Math.Round(paragraph.Bounds.Y + 2));
+                assertion(await driver.ReadScreenPixelAsync(x, y));
+                return;
+            }
+            catch (XunitException) when (timer.Elapsed < TimeSpan.FromSeconds(15))
+            {
+                await Task.Delay(100);
+            }
+        }
     }
 
     private sealed class StoryFolders : IDisposable
