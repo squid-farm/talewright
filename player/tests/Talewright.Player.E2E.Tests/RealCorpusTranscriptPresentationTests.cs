@@ -77,8 +77,7 @@ public sealed class RealCorpusTranscriptPresentationTests : PlayerTest
             {
                 var image = Latest.GetByAltText($"Camp {index}", new() { Exact = true });
                 await image.ScrollIntoViewIfNeededAsync();
-                await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth === 320",
-                    await image.ElementHandleAsync());
+                await WaitForElement(image, "image => image.complete && image.naturalWidth === 320");
             }
             if (index == 120) break;
             var start = Stopwatch.GetTimestamp();

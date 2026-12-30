@@ -94,14 +94,11 @@ public sealed class ImageRenderingTests : PlayerTest
         var coldImage = Page.GetByRole(AriaRole.Img, new() { Name = "Cold control map", Exact = true });
         var coldChoice = Choices.Last;
         Assert.Equal(0, await Page.EvaluateAsync<int>("window.imageUrls.length"));
-        var coldChoiceTopBefore = await Page.EvaluateAsync<double>(
-            "element => element.getBoundingClientRect().top + window.scrollY", await coldChoice.ElementHandleAsync());
+        var coldChoiceTopBefore = await coldChoice.EvaluateAsync<double>("element => element.getBoundingClientRect().top + window.scrollY");
         await coldImage.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-            await coldImage.ElementHandleAsync(), new() { Timeout = 30_000 });
+        await WaitForElement(coldImage, "image => image.complete && image.naturalWidth > 0", 30_000);
         coldTimer.Stop();
-        var coldChoiceTopAfter = await Page.EvaluateAsync<double>(
-            "element => element.getBoundingClientRect().top + window.scrollY", await coldChoice.ElementHandleAsync());
+        var coldChoiceTopAfter = await coldChoice.EvaluateAsync<double>("element => element.getBoundingClientRect().top + window.scrollY");
         Assert.Equal(1, await Page.EvaluateAsync<int>("window.imageUrls.length"));
         var coldChoiceDisplacement = coldChoiceTopAfter - coldChoiceTopBefore;
 
@@ -153,8 +150,7 @@ public sealed class ImageRenderingTests : PlayerTest
                 Assert.True(await image.EvaluateAsync<bool>("element => element.getBoundingClientRect().top > innerHeight"));
                 Assert.Null(await image.GetAttributeAsync("src"));
                 var finish = Choices.Last;
-                var finishTopBefore = await Page.EvaluateAsync<double>(
-                    "element => element.getBoundingClientRect().top + window.scrollY", await finish.ElementHandleAsync());
+                var finishTopBefore = await finish.EvaluateAsync<double>("element => element.getBoundingClientRect().top + window.scrollY");
                 await image.ScrollIntoViewIfNeededAsync();
                 if (!waitForWarm)
                 {
@@ -170,11 +166,9 @@ public sealed class ImageRenderingTests : PlayerTest
                         }
                         """);
                 }
-                await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                    await image.ElementHandleAsync(), new() { Timeout = 30_000 });
+                await WaitForElement(image, "image => image.complete && image.naturalWidth > 0", 30_000);
                 navigationTimer.Stop();
-                var finishTopAfter = await Page.EvaluateAsync<double>(
-                    "element => element.getBoundingClientRect().top + window.scrollY", await finish.ElementHandleAsync());
+                var finishTopAfter = await finish.EvaluateAsync<double>("element => element.getBoundingClientRect().top + window.scrollY");
                 Assert.Equal(1, await Page.EvaluateAsync<int>("window.imageUrls.length"));
                 Assert.Equal(await Page.EvaluateAsync<string>("window.imageUrls[0]"), await image.GetAttributeAsync("src"));
                 return (navigationTimer.ElapsedMilliseconds, warmMilliseconds, warmUrlsAtNavigation, finishTopAfter - finishTopBefore);
@@ -229,7 +223,7 @@ public sealed class ImageRenderingTests : PlayerTest
         var image = Page.GetByRole(AriaRole.Img, new() { Name = "A riverside expedition camp with canvas tents and supplies at the edge of dense jungle.", Exact = true });
         await image.ScrollIntoViewIfNeededAsync();
         await Expect(image).ToHaveJSPropertyAsync("complete", true);
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         await Page.SetViewportSizeAsync(390, 844);
         await image.ScrollIntoViewIfNeededAsync();
         var fits = await image.EvaluateAsync<bool>("""
@@ -243,12 +237,12 @@ public sealed class ImageRenderingTests : PlayerTest
         var url = await image.GetAttributeAsync("src");
         Assert.StartsWith("blob:", url);
         await Choices.First.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(image).ToHaveAttributeAsync("src", url!);
         Assert.False(await Page.EvaluateAsync<bool>("url => window.imageRevocations.includes(url)", url));
         await Driver.ClickAsync("Back");
         await image.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         var restoredUrl = await image.GetAttributeAsync("src");
         Assert.Equal(url, restoredUrl);
         await Library();
@@ -289,10 +283,10 @@ public sealed class ImageRenderingTests : PlayerTest
         await Choose("Tie off the rope and cross carefully");
         await Choose("Make camp before the climb");
         await images.First.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await images.First.ElementHandleAsync());
+        await WaitForElement(images.First, "image => image.complete && image.naturalWidth > 0");
         await Choose("Eat a ration");
         await images.First.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await images.First.ElementHandleAsync());
+        await WaitForElement(images.First, "image => image.complete && image.naturalWidth > 0");
         var url = await images.First.GetAttributeAsync("src");
         await Choose("Share supper by the fire");
         await Expect(images).ToHaveCountAsync(1);
@@ -336,7 +330,7 @@ public sealed class ImageRenderingTests : PlayerTest
         await Expect(Latest.GetByRole(AriaRole.Status)).ToContainTextAsync(
             ["This image could not be displayed.", "This image could not be displayed."]);
         await Choices.First.FocusAsync();
-        await Page.Keyboard.PressAsync("Space");
+        await Driver.PressAsync("Space");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Play again", Exact = true })).ToBeVisibleAsync();
     }
 
@@ -357,15 +351,15 @@ public sealed class ImageRenderingTests : PlayerTest
         await Expect(Latest).ToContainTextAsync("Before");
         var image = Page.GetByAltText("A camp", new() { Exact = true });
         await image.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         var url = await image.GetAttributeAsync("src");
         await Choices.First.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Latest).ToContainTextAsync("Next passage.");
         Assert.False(await Page.EvaluateAsync<bool>("url => window.archiveRevoked.includes(url)", url));
         var next = Page.GetByAltText("Next camp", new() { Exact = true });
         await next.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await next.ElementHandleAsync());
+        await WaitForElement(next, "image => image.complete && image.naturalWidth > 0");
         var nextUrl = await next.GetAttributeAsync("src");
         Assert.Equal(url, nextUrl);
         await Page.GetByRole(AriaRole.Button, new() { Name = "Reveal image: A camp", Exact = true }).ClickAsync();
@@ -373,7 +367,7 @@ public sealed class ImageRenderingTests : PlayerTest
         await Expect(image).ToHaveAttributeAsync("src", nextUrl!);
         await Driver.ClickAsync("Back");
         await image.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         var restoredUrl = await image.GetAttributeAsync("src");
         Assert.StartsWith("blob:", restoredUrl);
         await Library();
@@ -402,15 +396,13 @@ public sealed class ImageRenderingTests : PlayerTest
         await Expect(Latest).ToContainTextAsync("Hello from supporting configuration.");
         var image = Page.GetByAltText("A camp", new() { Exact = true });
         await image.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth === 1376 && image.naturalHeight === 768",
-            await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth === 1376 && image.naturalHeight === 768");
         Assert.StartsWith("blob:", await image.GetAttributeAsync("src"));
         await Choose((await Driver.ObserveAsync()).Choices[0]);
         await Expect(Latest).ToContainTextAsync("Next passage.");
         var next = Page.GetByAltText("Next camp", new() { Exact = true });
         await next.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth === 1376 && image.naturalHeight === 768",
-            await next.ElementHandleAsync());
+        await WaitForElement(next, "image => image.complete && image.naturalWidth === 1376 && image.naturalHeight === 768");
         var nextUrl = await next.GetAttributeAsync("src");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Reveal image: A camp", Exact = true }).ClickAsync();
         await image.ScrollIntoViewIfNeededAsync();
@@ -488,9 +480,8 @@ public sealed class ImageRenderingTests : PlayerTest
 
         var tiny = Page.GetByAltText("Tiny credit", new() { Exact = true });
         var illustration = Page.Locator(".tw-frame .tw-media > img[alt='A camp']");
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await tiny.ElementHandleAsync());
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-            await illustration.ElementHandleAsync());
+        await WaitForElement(tiny, "image => image.complete && image.naturalWidth > 0");
+        await WaitForElement(illustration, "image => image.complete && image.naturalWidth > 0");
         Assert.Null(await tiny.GetAttributeAsync("role"));
         Assert.Null(await tiny.GetAttributeAsync("tabindex"));
         Assert.Empty(await Page.GetByRole(AriaRole.Button, new() { Name = "Expand image: Tiny credit", Exact = true }).AllAsync());
@@ -514,15 +505,14 @@ public sealed class ImageRenderingTests : PlayerTest
             else
             {
                 await trigger.FocusAsync();
-                await Page.Keyboard.PressAsync("Enter");
+                await Driver.PressAsync("Enter");
             }
             await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
             await Expect(dialog).ToBeVisibleAsync();
             await Expect(Page.GetByRole(AriaRole.Dialog, new() { Name = "A camp", Exact = true }))
                 .ToBeVisibleAsync();
             var expanded = dialog.GetByAltText("A camp", new() { Exact = true });
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await expanded.ElementHandleAsync());
+            await WaitForElement(expanded, "image => image.complete && image.naturalWidth > 0");
             Assert.Equal(await illustration.EvaluateAsync<int>("image => image.naturalWidth"),
                 await expanded.EvaluateAsync<int>("image => image.naturalWidth"));
             Assert.Equal("rgba(0, 0, 0, 0)",
@@ -538,7 +528,7 @@ public sealed class ImageRenderingTests : PlayerTest
 
             if (theme == "light")
             {
-                await Page.Keyboard.PressAsync("Escape");
+                await Driver.PressAsync("Escape");
                 await Expect(dialog).ToBeHiddenAsync();
                 await Expect(trigger).ToBeFocusedAsync();
             }
