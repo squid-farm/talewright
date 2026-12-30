@@ -65,30 +65,20 @@ internal static class ChoiceReplayIdentity
             .OfType<SceneId>()
             .Distinct()
             .ToArray() ?? [];
-        var identityCapacity = allScenes.Sum(scene =>
-            (scene.Hub is null ? 0 : allScenes.Length - 1)
-            + triggerTargets.Length
-            + SceneSteps.Walk(scene.Steps).Sum(step => step switch
-            {
-                DivertStep { Target.IsEnd: false } => 1,
-                CheckStep check => (check.Check.Success.Divert is { IsEnd: false } ? 1 : 0)
-                    + (check.Check.Failure.Divert is { IsEnd: false } ? 1 : 0),
-                _ => 0,
-            }));
+        var triggerTargetSet = triggerTargets.ToHashSet();
         var buffer = new ArrayBufferWriter<byte>();
-        var replayIdentityData = new ArrayBufferWriter<byte>(Math.Max(1, identityCapacity * CompactLength));
-        var table = new ReplayIdentityTable(identityCapacity, allScenes.Length, attach);
+        var table = new ReplayIdentityTable(allScenes, triggerTargetSet, hash, attach);
         using var writer = new Utf8JsonWriter(buffer);
         var descriptions = new Dictionary<ulong, (int Start, int Length)>();
         var choices = new List<(ChoiceDefinition Choice, byte[] Identity)>();
-        var hubOffers = new List<((SceneId Hub, SceneId Storylet) Key, byte[] Identity)>();
+        var syntheticTargets = new HashSet<SceneId>();
         var compactCollisions = false;
         foreach (var scene in allScenes)
         {
             buffer.Clear();
             descriptions.Clear();
             choices.Clear();
-            hubOffers.Clear();
+            syntheticTargets.Clear();
             if (attach)
             {
                 scene.ReplayIdentityCache = table;
@@ -103,64 +93,33 @@ internal static class ChoiceReplayIdentity
             }
             foreach (var target in SyntheticTargets(scene, allScenes, triggerTargets))
             {
-                if (!table.Offsets.ContainsKey((scene.Id, target)))
-                {
-                    Add(scene, target, effects: [], check: null, choice: null);
-                }
+                if (!syntheticTargets.Add(target))
+                    continue;
+                Add(scene, target, effects: [], check: null, choice: null);
+                if (!triggerTargetSet.Contains(target) && (scene.Hub is null || target == scene.Id))
+                    table.AddExplicitTarget(scene.Id, target);
             }
             if (scene.Hub is not null)
             {
                 foreach (var storylet in allScenes)
                 {
                     if (storylet.Id != scene.Id && storylet.HubEffects.Count > 0)
-                    {
-                        Add(scene, storylet.Id, storylet.HubEffects, check: null, choice: null,
-                            hubOffer: (scene.Id, storylet.Id));
-                    }
+                        Add(scene, storylet.Id, storylet.HubEffects, check: null, choice: null);
                 }
             }
             if (compactCollisions)
             {
                 table.FullScenes.Add(scene.Id);
-                var targets = table.Offsets.Keys
-                    .Where(key => key.Source == scene.Id)
-                    .Select(key => key.Target)
-                    .ToArray();
-                if (targets.Length > 0)
-                {
-                    var digest = new byte[FullLength];
-                    foreach (var target in targets)
-                    {
-                        var description = Describe(scene.Id, target, effects: [], check: null);
-                        if (hash is null)
-                        {
-                            SHA256.HashData(description, digest);
-                        }
-                        else
-                        {
-                            hash(description).CopyTo(digest);
-                        }
-                        table.Offsets[(scene.Id, target)] = replayIdentityData.WrittenCount;
-                        digest.CopyTo(replayIdentityData.GetSpan(FullLength));
-                        replayIdentityData.Advance(FullLength);
-                    }
-                }
             }
             foreach (var (choice, identity) in choices)
             {
                 table.Set(choice, compactCollisions ? identity : identity[..CompactLength]);
             }
-            foreach (var (key, identity) in hubOffers)
-            {
-                table.SetHubOffer(key.Hub, key.Storylet,
-                    compactCollisions ? identity : identity[..CompactLength]);
-            }
         }
-        table.Data = replayIdentityData.WrittenMemory;
         return table;
 
         void Add(SceneDefinition scene, SceneId? divert, IReadOnlyList<Effect> effects, CheckBranch? check,
-            ChoiceDefinition? choice, (SceneId Hub, SceneId Storylet)? hubOffer = null)
+            ChoiceDefinition? choice)
         {
             var start = buffer.WrittenCount;
             writer.Reset(buffer);
@@ -191,17 +150,6 @@ internal static class ChoiceReplayIdentity
             if (choice is not null)
             {
                 choices.Add((choice, digest.ToArray()));
-            }
-            else if (hubOffer is { } offer)
-            {
-                hubOffers.Add((offer, digest.ToArray()));
-            }
-            else if (divert is { } target)
-            {
-                var key = (scene.Id, target);
-                table.Offsets.Add(key, replayIdentityData.WrittenCount);
-                digest[..CompactLength].CopyTo(replayIdentityData.GetSpan(CompactLength));
-                replayIdentityData.Advance(CompactLength);
             }
         }
     }
@@ -714,20 +662,30 @@ internal static class ChoiceReplayIdentity
 internal sealed class ReplayIdentityTable
 {
     private readonly Dictionary<ChoiceDefinition, byte[]>? _choices;
-    private readonly Dictionary<(SceneId Hub, SceneId Storylet), byte[]> _hubOffers = [];
+    private readonly HashSet<SceneId> _sceneIds;
+    private readonly HashSet<SceneId> _triggerTargets;
+    private readonly HashSet<SceneId> _hubs;
+    private readonly HashSet<(SceneId Source, SceneId Target)> _explicitTargets = [];
+    private readonly Func<byte[], byte[]>? _hash;
+    private readonly object _cacheGate = new();
+    private readonly Dictionary<SceneId, byte[]> _divertCache = [];
+    private readonly Dictionary<SceneId, byte[]> _hubOfferCache = [];
+    private SceneId? _cachedSource;
 
-    internal ReplayIdentityTable(int capacity, int sceneCount, bool attached)
+    internal ReplayIdentityTable(IReadOnlyList<SceneDefinition> scenes, HashSet<SceneId> triggerTargets,
+        Func<byte[], byte[]>? hash, bool attached)
     {
-        Offsets = new Dictionary<(SceneId Source, SceneId Target), int>(capacity);
-        SceneCount = sceneCount;
+        _sceneIds = scenes.Select(scene => scene.Id).ToHashSet();
+        _triggerTargets = triggerTargets;
+        _hubs = scenes.Where(scene => scene.Hub is not null).Select(scene => scene.Id).ToHashSet();
+        _hash = hash;
+        SceneCount = scenes.Count;
         _choices = attached ? null : [];
     }
 
     /// <summary>Number of scenes in the set the table was built from.</summary>
     internal int SceneCount { get; }
-    internal Dictionary<(SceneId Source, SceneId Target), int> Offsets { get; }
     internal HashSet<SceneId> FullScenes { get; } = [];
-    internal ReadOnlyMemory<byte> Data { get; set; }
 
     internal void Set(ChoiceDefinition choice, byte[] identity)
     {
@@ -742,8 +700,23 @@ internal sealed class ReplayIdentityTable
         }
     }
 
-    internal void SetHubOffer(SceneId hub, SceneId storylet, byte[] identity) =>
-        _hubOffers.Add((hub, storylet), identity);
+    internal void AddExplicitTarget(SceneId source, SceneId target) =>
+        _explicitTargets.Add((source, target));
+
+    internal bool HasDivert(SceneId source, SceneId target) =>
+        _sceneIds.Contains(source) &&
+        (_triggerTargets.Contains(target) ||
+         _hubs.Contains(source) && _sceneIds.Contains(target) && source != target ||
+         _explicitTargets.Contains((source, target)));
+
+    internal int CachedIdentityCount
+    {
+        get
+        {
+            lock (_cacheGate)
+                return _divertCache.Count + _hubOfferCache.Count;
+        }
+    }
 
     internal byte[] For(ChoiceDefinition choice)
     {
@@ -764,11 +737,18 @@ internal sealed class ReplayIdentityTable
 
     internal ReadOnlyMemory<byte> ForDivert(SceneId source, DivertTarget target)
     {
-        if (target.Scene is { } targetScene && Offsets.TryGetValue((source, targetScene), out var offset))
+        if (target.Scene is { } targetScene && HasDivert(source, targetScene))
         {
-            return Data.Slice(offset, FullScenes.Contains(source)
-                ? ChoiceReplayIdentity.FullLength
-                : ChoiceReplayIdentity.CompactLength);
+            lock (_cacheGate)
+            {
+                EnsureSourceCache(source);
+                if (!_divertCache.TryGetValue(targetScene, out var identity))
+                {
+                    identity = Identity(ChoiceReplayIdentity.Describe(source, targetScene, [], null), source);
+                    _divertCache.Add(targetScene, identity);
+                }
+                return identity;
+            }
         }
 
         throw ChoiceReplayIdentity.NotPrecomputed(source, target);
@@ -779,9 +759,36 @@ internal sealed class ReplayIdentityTable
     {
         if (storylet.HubEffects.Count == 0)
             return ForDivert(hub, new DivertTarget(storylet.Id));
-        return _hubOffers.TryGetValue((hub, storylet.Id), out var identity)
-            ? identity
-            : throw new InvalidOperationException(
+        if (!_hubs.Contains(hub) || !_sceneIds.Contains(storylet.Id) || hub == storylet.Id)
+            throw new InvalidOperationException(
                 $"Replay identity for hub offer from '{hub}' to '{storylet.Id}' was not precomputed.");
+
+        lock (_cacheGate)
+        {
+            EnsureSourceCache(hub);
+            if (!_hubOfferCache.TryGetValue(storylet.Id, out var identity))
+            {
+                identity = Identity(ChoiceReplayIdentity.Describe(hub, storylet.Id, storylet.HubEffects, null), hub);
+                _hubOfferCache.Add(storylet.Id, identity);
+            }
+            return identity;
+        }
+    }
+
+    private byte[] Identity(byte[] description, SceneId source)
+    {
+        var digest = _hash is null ? SHA256.HashData(description) : _hash(description);
+        var length = FullScenes.Contains(source)
+            ? ChoiceReplayIdentity.FullLength
+            : ChoiceReplayIdentity.CompactLength;
+        return digest[..length];
+    }
+
+    private void EnsureSourceCache(SceneId source)
+    {
+        if (_cachedSource == source) return;
+        _cachedSource = source;
+        _divertCache.Clear();
+        _hubOfferCache.Clear();
     }
 }
