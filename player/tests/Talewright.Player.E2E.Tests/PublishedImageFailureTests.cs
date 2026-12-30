@@ -51,8 +51,7 @@ public sealed class PublishedImageFailureTests(WebHostFixture host, ITestOutputH
             await Expect(Latest.GetByRole(AriaRole.Status)).ToContainTextAsync("This image could not be displayed.");
             var working = Page.GetByAltText("Working camp", new() { Exact = true });
             await working.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await working.ElementHandleAsync());
+            await WaitForElement(working, "image => image.complete && image.naturalWidth > 0");
         }
         await Choose("Continue");
         await AssertState(state => Assert.Contains("Next passage.", state.Passage));

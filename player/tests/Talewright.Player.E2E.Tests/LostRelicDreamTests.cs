@@ -39,8 +39,7 @@ public sealed class LostRelicDreamTests(WebHostFixture host, ITestOutputHelper o
         {
             var image = RevealedPassage.GetByAltText(alt, new() { Exact = true });
             await image.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await image.ElementHandleAsync());
+            await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
             Assert.StartsWith("blob:", await image.GetAttributeAsync("src"));
         }
     }
@@ -76,8 +75,7 @@ public sealed class LostRelicDreamTests(WebHostFixture host, ITestOutputHelper o
             var image = Page.GetByAltText(
                 "A riverside expedition camp with canvas tents and supplies at the edge of dense jungle.",
                 new() { Exact = true });
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await image.ElementHandleAsync());
+            await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         }
         await Choose("Ask Tomas about the temple");
         if (journal)

@@ -66,8 +66,7 @@ public sealed class DecorativeImageTests(WebHostFixture host, ITestOutputHelper 
         if (Driver is not NativePlayerDriver)
         {
             var photo = Page.Locator(".tw-media img").Last;
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await photo.ElementHandleAsync());
+            await WaitForElement(photo, "image => image.complete && image.naturalWidth > 0");
             Assert.StartsWith("blob:", await photo.GetAttributeAsync("src"));
         }
         await Driver.ClickAsync("History");

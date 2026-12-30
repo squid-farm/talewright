@@ -126,8 +126,7 @@ public sealed class StandaloneArtifactTests(WebHostFixture host, ITestOutputHelp
                 var image = Page.GetByAltText(alt, new() { Exact = true });
                 await Expect(image).ToHaveCountAsync(1);
                 await image.ScrollIntoViewIfNeededAsync();
-                await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                    await image.ElementHandleAsync());
+                await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
                 Assert.StartsWith("blob:", await image.GetAttributeAsync("src"));
             }
         }

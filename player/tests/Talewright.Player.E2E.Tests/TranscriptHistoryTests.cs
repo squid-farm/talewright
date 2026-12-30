@@ -113,7 +113,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         var trigger = Page.GetByRole(AriaRole.Button, new() { Name = "History", Exact = true });
         await trigger.FocusAsync();
         var anchorTop = (await anchor.BoundingBoxAsync())!.Y;
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(History.GetByRole(AriaRole.Heading, new() { Name = "History", Exact = true })).ToBeFocusedAsync();
         await Expect(Page.Locator(".tw-columns")).ToBeHiddenAsync();
         await Expect(History.Locator(".tw-history-frame")).ToHaveCountAsync(4);
@@ -141,7 +141,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         await History.GetByRole(AriaRole.Button, new() { Name = "Later passages" }).ClickAsync();
         await Expect(History.Locator(".tw-history-frame")).ToHaveCountAsync(21);
         await History.GetByRole(AriaRole.Button, new() { Name = "Return to play" }).FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(trigger).ToBeFocusedAsync();
         await Expect(History).ToHaveCountAsync(0);
         Assert.InRange(Math.Abs((await anchor.BoundingBoxAsync())!.Y - anchorTop), 0, 3);
@@ -188,7 +188,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         }
         var mainImage = Latest.GetByAltText("Camp 45", new() { Exact = true });
         await mainImage.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await mainImage.ElementHandleAsync());
+        await WaitForElement(mainImage, "image => image.complete && image.naturalWidth > 0");
         var shared = await mainImage.GetAttributeAsync("src");
         await Driver.ClickAsync("History");
         var created = await Page.EvaluateAsync<int>("() => window.historyUrls.created.length");
@@ -206,11 +206,11 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         Assert.Equal(0, await History.Locator("img").CountAsync());
         var reveal = History.GetByRole(AriaRole.Button, new() { Name = "Reveal image: Camp 0", Exact = true });
         await reveal.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(History.GetByRole(AriaRole.Button, new() { Name = "Hide image: Camp 0", Exact = true })).ToBeFocusedAsync();
         var old = History.GetByAltText("Camp 0", new() { Exact = true });
         await old.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await old.ElementHandleAsync());
+        await WaitForElement(old, "image => image.complete && image.naturalWidth > 0");
         var oldUrl = await old.GetAttributeAsync("src");
         Assert.Equal(beforeReveal + 1, await Page.EvaluateAsync<int>("() => window.historyUrls.created.length"));
         await History.GetByRole(AriaRole.Button, new() { Name = "Later passages" }).ClickAsync();
@@ -223,7 +223,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
             await History.GetByRole(AriaRole.Button, new() { Name = "Reveal image: Camp 0", Exact = true }).ClickAsync();
             var cycleImage = History.GetByAltText("Camp 0", new() { Exact = true });
             await cycleImage.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0", await cycleImage.ElementHandleAsync());
+            await WaitForElement(cycleImage, "image => image.complete && image.naturalWidth > 0");
             var cycleUrl = await cycleImage.GetAttributeAsync("src");
             await Driver.ClickAsync("Return to play");
             await Expect(History).ToHaveCountAsync(0);
@@ -301,8 +301,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
             await Expect(historicalSmall).ToBeVisibleAsync();
             await Expect(History.GetByRole(AriaRole.Button, new() { Name = "Reveal image: Tiny credit", Exact = true }))
                 .ToHaveCountAsync(0);
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await historicalSmall.ElementHandleAsync());
+            await WaitForElement(historicalSmall, "image => image.complete && image.naturalWidth > 0");
         }
         finally
         {
@@ -350,8 +349,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         {
             var image = Page.GetByAltText(alt, new() { Exact = true });
             await image.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await image.ElementHandleAsync());
+            await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
             return (await image.GetAttributeAsync("src"))!;
         }
 
@@ -450,8 +448,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
         await UploadBytes("reveal-layout.zip", files.Zip());
         var image = Page.GetByAltText("Original camp", new() { Exact = true });
         await image.ScrollIntoViewIfNeededAsync();
-        await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-            await image.ElementHandleAsync());
+        await WaitForElement(image, "image => image.complete && image.naturalWidth > 0");
         var original = (await image.BoundingBoxAsync())!;
         await Choices.First.ClickAsync();
         await Expect(image).ToHaveCountAsync(0);
@@ -462,8 +459,7 @@ public sealed class TranscriptHistoryTests(WebHostFixture host, ITestOutputHelpe
                 .ClickAsync();
             var revealed = container.GetByAltText("Original camp", new() { Exact = true });
             await revealed.ScrollIntoViewIfNeededAsync();
-            await Page.WaitForFunctionAsync("image => image.complete && image.naturalWidth > 0",
-                await revealed.ElementHandleAsync());
+            await WaitForElement(revealed, "image => image.complete && image.naturalWidth > 0");
             var bounds = (await revealed.BoundingBoxAsync())!;
             var expectedWidth = await revealed.EvaluateAsync<double>(
                 """

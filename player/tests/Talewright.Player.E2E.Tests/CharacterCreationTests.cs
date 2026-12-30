@@ -212,14 +212,14 @@ public sealed class CharacterCreationTests(WebHostFixture host, ITestOutputHelpe
         Assert.True(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth + 1"));
 
         await start.FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(library).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Talewright", Exact = true })).ToBeVisibleAsync();
         await Driver.ClickAsync("Back to Player Test Continue where you left off");
         await Expect(start).ToBeVisibleAsync();
         await start.FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        await Driver.PressAsync("Enter");
         await Observe(new(null, "Mara's"));
     }
 
