@@ -11,7 +11,7 @@ public sealed record LoadedStory(StorySource Source, StoryAssets? Images = null)
     public ValueTask DisposeAsync() => Images?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
-/// <summary>Lazy access to one accepted source's local images and stylesheets.</summary>
+/// <summary>Lazy access to one accepted source's local images, stylesheets and scripts.</summary>
 public sealed class StoryAssets : IDisposable, IAsyncDisposable
 {
     internal const int SmallImageMaxWidth = 48;
@@ -25,6 +25,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
     private readonly IStoryAssetSource _source;
     private readonly HashSet<string> _imagePaths;
     private readonly IReadOnlySet<string> _stylesheetPaths;
+    private readonly IReadOnlySet<string> _scriptPaths;
     private readonly HashSet<string> _paths;
     private Task<IJSObjectReference>? _module;
     private Task? _cleanup;
@@ -72,6 +73,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
 
     internal bool IsImagePath(string path) => _imagePaths.Contains(path);
     internal bool IsStylesheetPath(string path) => _stylesheetPaths.Contains(path);
+    internal bool IsScriptPath(string path) => _scriptPaths.Contains(path);
 
     internal Lease? TryAcquireExisting(string path)
     {
@@ -132,6 +134,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
         var mime = Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".css" => "text/css",
+            ".js" => "text/javascript",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
@@ -203,7 +206,8 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
         _imagePaths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
             .ToHashSet(StringComparer.Ordinal);
         _stylesheetPaths = source.StylesheetPaths;
-        _paths = _imagePaths.Concat(_stylesheetPaths).ToHashSet(StringComparer.Ordinal);
+        _scriptPaths = source.ScriptPaths;
+        _paths = _imagePaths.Concat(_stylesheetPaths).Concat(_scriptPaths).ToHashSet(StringComparer.Ordinal);
         _source = assetSource;
         Lifetime = _lifetime.Token;
     }

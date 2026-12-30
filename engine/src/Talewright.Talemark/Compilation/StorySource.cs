@@ -138,7 +138,7 @@ public sealed class StorySource
     internal static StorySource FromZip(Stream zip, ArchiveLimits limits)
     {
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
-        return FromZip(archive, out _, out _, out _, limits);
+        return FromZip(archive, out _, out _, out _, out _, limits);
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ public sealed class StorySource
     /// Unsafe member names and duplicate normalized asset paths are rejected, not silently remapped.
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries)
-        => FromZip(archive, out imageEntries, out _, out _, ArchiveLimits.Default);
+        => FromZip(archive, out imageEntries, out _, out _, out _, ArchiveLimits.Default);
 
     /// <summary>
     /// Loads a caller-owned archive and returns the retained image and stylesheet entries keyed by story-relative path.
@@ -157,7 +157,17 @@ public sealed class StorySource
     public static StorySource FromZipWithAssets(ZipArchive archive,
         out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
         out IReadOnlyDictionary<string, ZipArchiveEntry> stylesheetEntries) =>
-        FromZip(archive, out imageEntries, out stylesheetEntries, out _, ArchiveLimits.Default);
+        FromZip(archive, out imageEntries, out stylesheetEntries, out _, out _, ArchiveLimits.Default);
+
+    /// <summary>
+    /// Loads a caller-owned archive and also returns the retained script entries. Script contents are not read.
+    /// The caller owns the archive and must keep it open while using the returned mappings.
+    /// </summary>
+    public static StorySource FromZipWithAssets(ZipArchive archive,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> stylesheetEntries,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> scriptEntries) =>
+        FromZip(archive, out imageEntries, out stylesheetEntries, out scriptEntries, out _, ArchiveLimits.Default);
 
     /// <summary>
     /// Loads a caller-owned archive and reports actual expanded text bytes, including BOMs and configuration.
@@ -165,11 +175,12 @@ public sealed class StorySource
     /// </summary>
     public static StorySource FromZip(ZipArchive archive, out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
         out long expandedTextBytes) =>
-        FromZip(archive, out imageEntries, out _, out expandedTextBytes, ArchiveLimits.Default);
+        FromZip(archive, out imageEntries, out _, out _, out expandedTextBytes, ArchiveLimits.Default);
 
     private static StorySource FromZip(ZipArchive archive,
         out IReadOnlyDictionary<string, ZipArchiveEntry> imageEntries,
         out IReadOnlyDictionary<string, ZipArchiveEntry> stylesheetEntries,
+        out IReadOnlyDictionary<string, ZipArchiveEntry> scriptEntries,
         out long expandedTextBytes,
         ArchiveLimits limits)
     {
@@ -200,7 +211,7 @@ public sealed class StorySource
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var images = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         var stylesheets = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
-        var scripts = new HashSet<string>(StringComparer.Ordinal);
+        var scripts = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
         {
             var normalized = entry.FullName.Replace('\\', '/');
@@ -214,8 +225,8 @@ public sealed class StorySource
 
             if (IsScriptPath(path))
             {
-                ValidateArchiveAsset(path, entry, "script", scripts.Contains(path));
-                scripts.Add(path);
+                ValidateArchiveAsset(path, entry, "script", scripts.ContainsKey(path));
+                scripts.Add(path, entry);
             }
 
             if (!IsImagePath(path)) continue;
@@ -240,8 +251,9 @@ public sealed class StorySource
 
         imageEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(images);
         stylesheetEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(stylesheets);
+        scriptEntries = new ReadOnlyDictionary<string, ZipArchiveEntry>(scripts);
         expandedTextBytes = totalBytes;
-        return new StorySource(files, images.Keys, stylesheets.Keys, scripts);
+        return new StorySource(files, images.Keys, stylesheets.Keys, scripts.Keys);
     }
 
     private static void ValidateArchiveAsset(string path, ZipArchiveEntry entry, string kind, bool duplicate)

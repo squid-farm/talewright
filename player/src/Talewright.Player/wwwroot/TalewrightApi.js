@@ -115,3 +115,7 @@ export function uninstall() {
     activeInstallation = null;
     installation.uninstall();
 }
+
+export function activeApi() {
+    return activeInstallation?.api ?? null;
+}
