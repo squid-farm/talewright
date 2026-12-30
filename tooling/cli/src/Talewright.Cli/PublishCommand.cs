@@ -156,14 +156,14 @@ public sealed class PublishCommand : Command<PublishSettings>
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
-            error.WriteLine($"{CliDiagnosticCodes.IoFailure}: Publication failed: {ex.Message}");
+            CommandLine.WriteHumanDiagnostic(error, $"{CliDiagnosticCodes.IoFailure}: Publication failed: {ex.Message}");
             return 2;
         }
 
         var result = StoryCompiler.Compile(source);
         foreach (var diagnostic in result.Diagnostics)
         {
-            output.WriteLine(diagnostic);
+            CommandLine.WriteHumanDiagnostic(output, diagnostic.ToString());
         }
 
         if (!result.Success)
