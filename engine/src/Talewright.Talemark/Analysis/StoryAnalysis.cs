@@ -1150,7 +1150,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
                 foreach (var child in sequence.Children) Properties(child, path.Append("[]").ToArray(), ancestors);
             ancestors.Remove(node);
         }
-        Properties(root, [], []);
+        Properties(root, [], new(ReferenceEqualityComparer.Instance));
         void Walk(YamlNode node, string[] path)
         {
             if (node is YamlMappingNode map)

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Collections.ObjectModel;
 using System.Collections.Frozen;
+using Talewright.Talemark.Parsing;
 using Talewright.Talemark.Vocabulary;
 
 namespace Talewright.Talemark.Compilation;
@@ -319,31 +320,31 @@ public sealed class StorySource
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    /// <summary>
-    /// Reads just <c>game.title</c> from story.talewright.yaml, without compiling (for story pickers). Returns null if it can't.
-    /// </summary>
-    public string? ReadTitle()
+    /// <summary>Reads just <c>game.title</c> from story.talewright.yaml, without compiling (for story pickers).</summary>
+    public string? ReadTitle() => ReadTitle(out _);
+
+    /// <summary>Reads the title and reports a located YAML diagnostic when the manifest cannot be parsed safely.</summary>
+    /// <param name="diagnostic">The source-located YAML failure, or null if parsing succeeded.</param>
+    public string? ReadTitle(out string? diagnostic)
     {
+        diagnostic = null;
         if (!Files.TryGetValue(ManifestFileName, out var yaml))
         {
             return null;
         }
 
-        try
+        if (!StoryYamlLoader.TryLoad(yaml, out var stream, out var failure))
         {
-            var stream = new YamlDotNet.RepresentationModel.YamlStream();
-            stream.Load(new StringReader(yaml));
-            return stream.Documents.FirstOrDefault()?.RootNode is YamlDotNet.RepresentationModel.YamlMappingNode root
-                && root.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Game), out var gameNode)
-                && gameNode is YamlDotNet.RepresentationModel.YamlMappingNode game
-                && game.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Title), out var title)
-                ? (title as YamlDotNet.RepresentationModel.YamlScalarNode)?.Value
-                : null;
-        }
-        catch (YamlDotNet.Core.YamlException)
-        {
+            diagnostic = failure!.At(ManifestFileName);
             return null;
         }
+
+        return stream!.Documents.FirstOrDefault()?.RootNode is YamlDotNet.RepresentationModel.YamlMappingNode root
+            && root.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Game), out var gameNode)
+            && gameNode is YamlDotNet.RepresentationModel.YamlMappingNode game
+            && game.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Title), out var title)
+            ? (title as YamlDotNet.RepresentationModel.YamlScalarNode)?.Value
+            : null;
     }
 
     /// <summary>Reads <c>game.version</c> from story.talewright.yaml. Returns null when it is omitted or empty.</summary>
@@ -354,25 +355,17 @@ public sealed class StorySource
             return null;
         }
 
-        try
-        {
-            var stream = new YamlDotNet.RepresentationModel.YamlStream();
-            stream.Load(new StringReader(yaml));
-            if (stream.Documents.FirstOrDefault()?.RootNode is not YamlDotNet.RepresentationModel.YamlMappingNode root ||
-                !root.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Game), out var gameNode) ||
-                gameNode is not YamlDotNet.RepresentationModel.YamlMappingNode game ||
-                !game.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Version), out var version))
-            {
-                return null;
-            }
-
-            var value = (version as YamlDotNet.RepresentationModel.YamlScalarNode)?.Value?.Trim();
-            return string.IsNullOrWhiteSpace(value) ? null : value;
-        }
-        catch (YamlDotNet.Core.YamlException)
+        if (!StoryYamlLoader.TryLoad(yaml, out var stream, out _) ||
+            stream!.Documents.FirstOrDefault()?.RootNode is not YamlDotNet.RepresentationModel.YamlMappingNode root ||
+            !root.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Game), out var gameNode) ||
+            gameNode is not YamlDotNet.RepresentationModel.YamlMappingNode game ||
+            !game.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode(ManifestVocabulary.Version), out var version))
         {
             return null;
         }
+
+        var value = (version as YamlDotNet.RepresentationModel.YamlScalarNode)?.Value?.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     /// <summary>Recognizes reserved story configuration inputs, including supporting files.</summary>

@@ -2,6 +2,7 @@ using Talewright.Core.Identity;
 using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
+using Talewright.Talemark.Parsing;
 using Talewright.Talemark.Vocabulary;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -446,17 +447,10 @@ internal static class ManifestListEditor
         if (offset < 0 || length < 0 || offset + length > text.Length)
             return new(null, reason);
         var editedText = text.Remove(offset, length).Insert(offset, insertion);
-        var stream = new YamlStream();
-        try
-        {
-            stream.Load(new StringReader(editedText));
-        }
-        catch (YamlException)
-        {
+        if (!StoryYamlLoader.TryLoad(editedText, out var stream, out _))
             return new(null, reason);
-        }
 
-        if (stream.Documents.Count != 1 ||
+        if (stream!.Documents.Count != 1 ||
             stream.Documents[0].RootNode is not YamlMappingNode editedRoot ||
             !preservesData(editedRoot))
             return new(null, reason);
@@ -589,18 +583,13 @@ internal static class ManifestListEditor
     {
         root = null!;
         reason = null;
-        var stream = new YamlStream();
-        try
+        if (!StoryYamlLoader.TryLoad(text, out var stream, out var failure))
         {
-            stream.Load(new StringReader(text));
-        }
-        catch (YamlException)
-        {
-            reason = $"Cannot safely edit '{file}' because it contains invalid YAML.";
+            reason = $"Cannot safely edit '{file}' because it contains invalid YAML at {failure!.At(file)}.";
             return false;
         }
 
-        if (stream.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode mapping)
+        if (stream!.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode mapping)
         {
             reason = $"Cannot safely edit '{file}' because it must contain one YAML mapping.";
             return false;
@@ -643,17 +632,10 @@ internal static class ManifestListEditor
     {
         key = null!;
         value = null!;
-        var stream = new YamlStream();
-        try
-        {
-            stream.Load(new StringReader(text));
-        }
-        catch (YamlException)
-        {
+        if (!StoryYamlLoader.TryLoad(text, out var stream, out _))
             return false;
-        }
 
-        if (stream.Documents.Count != 1 ||
+        if (stream!.Documents.Count != 1 ||
             stream.Documents[0].RootNode is not YamlMappingNode { Children.Count: 1 } mapping)
             return false;
 
