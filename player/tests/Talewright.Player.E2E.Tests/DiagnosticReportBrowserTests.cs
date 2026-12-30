@@ -106,6 +106,37 @@ public sealed class DiagnosticReportBrowserTests(WebHostFixture host, ITestOutpu
     }
 
     [Fact]
+    public async Task Diagnostics_opened_before_its_module_loads_opens_once_ready()
+    {
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.RouteAsync("**/DiagnosticReport.razor.js", async route =>
+        {
+            requested.TrySetResult();
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        try
+        {
+            await ReloadAsync();
+            await requested.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var opener = Page.GetByRole(AriaRole.Button, new() { Name = "Diagnostics", Exact = true });
+            await opener.ClickAsync();
+            await Expect(Page.Locator("dialog.tw-diagnostic-report")).ToBeHiddenAsync();
+
+            release.SetResult();
+            await Expect(Page.Locator("dialog.tw-diagnostic-report")).ToBeVisibleAsync();
+            await Expect(Page.GetByLabel("Diagnostic report")).ToBeFocusedAsync();
+            await Page.GetByRole(AriaRole.Button, new() { Name = "Close diagnostics" }).ClickAsync();
+            await Expect(opener).ToBeFocusedAsync();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task Diagnostics_focus_cycle_works_when_download_is_unavailable()
     {
         await Page.GetByRole(AriaRole.Button, new() { Name = "Diagnostics", Exact = true }).ClickAsync();
@@ -174,7 +205,7 @@ public sealed class DiagnosticReportBrowserTests(WebHostFixture host, ITestOutpu
         await Expect(preview).ToContainTextAsync("Scene ID: second");
         await Driver.ClickAsync("Saves");
         // Setting files does not wait for the save form to leave its busy state.
-        await Expect(Page.Locator(".tw-saves")).ToHaveAttributeAsync("data-busy", "false");
+        await Expect(Page.Locator(".tw-saves")).ToHaveAttributeAsync("aria-busy", "false");
         await Page.GetByLabel("Import save file", new() { Exact = true }).SetInputFilesAsync(new FilePayload
         {
             Name = "PRIVATE_SAVE.twsave",

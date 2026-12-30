@@ -80,6 +80,100 @@ public sealed class BrowserObservationTests(WebHostFixture host, ITestOutputHelp
     }
 
     [Fact]
+    public async Task Choosing_uses_the_visible_transcript_for_readiness_and_passage_changes()
+    {
+        await SetSyntheticPageContentAsync("""
+            <!DOCTYPE html>
+            <div hidden>
+                <main aria-label="Story transcript">
+                    <section aria-label="Current passage">Previous story</section>
+                    <ol aria-label="Story choices"><li><button>1. Continue</button></li></ol>
+                </main>
+            </div>
+            <main id="active" aria-label="Story transcript">
+                <section aria-label="Current passage">Current story</section>
+                <span class="tw-media"><img alt="Delayed image"></span>
+                <ol aria-label="Story choices"><li><button>1. Continue</button></li></ol>
+            </main>
+            """);
+        await Page.EvaluateAsync("""
+            () => {
+                document.querySelector('#active button').onclick = event => {
+                    event.currentTarget.dataset.clicked = 'true';
+                    const previous = document.querySelector('#active [aria-label="Current passage"]');
+                    const current = document.createElement('section');
+                    current.setAttribute('aria-label', 'Current passage');
+                    current.textContent = 'Next passage';
+                    previous.removeAttribute('aria-label');
+                    previous.after(current);
+                };
+            }
+            """);
+        var driver = Assert.IsType<BrowserPlayerDriver>(Driver);
+
+        var error = await Assert.ThrowsAsync<TimeoutException>(
+            () => driver.ChooseAsync("Continue", passageTimeout: 500, mediaTimeout: 500));
+        Assert.Contains("media above the choice has not settled: Delayed image", error.Message);
+        Assert.Null(await Page.Locator("#active button").GetAttributeAsync("data-clicked"));
+
+        await Page.EvaluateAsync("""
+            () => {
+                const image = document.querySelector('#active .tw-media img');
+                image.hidden = true;
+                const failure = document.createElement('span');
+                failure.className = 'tw-media-error';
+                failure.innerHTML = '<span role="status">This image could not be displayed.</span>';
+                image.after(failure);
+            }
+            """);
+        await driver.ChooseAsync("Continue", passageTimeout: 2_000, mediaTimeout: 2_000);
+        Assert.Equal("Next passage", await Page.Locator("#active [aria-label='Current passage']").InnerTextAsync());
+    }
+
+    [Theory]
+    [InlineData("Take\u00a0the trail")]
+    [InlineData("Failed image\nchoice")]
+    public async Task Observed_choice_labels_remain_selectable_without_whitespace_normalization(string label)
+    {
+        await SetSyntheticPageContentAsync($$"""
+            <!DOCTYPE html>
+            <main aria-label="Story transcript">
+                <section aria-label="Current passage">First</section>
+                <ol aria-label="Story choices"><li><button>1. {{label}}</button></li></ol>
+            </main>
+            """);
+        await Page.EvaluateAsync("""
+            () => document.querySelector('button').onclick = () => {
+                const previous = document.querySelector('[aria-label="Current passage"]');
+                const current = document.createElement('section');
+                current.setAttribute('aria-label', 'Current passage');
+                current.textContent = 'Second';
+                previous.removeAttribute('aria-label');
+                previous.after(current);
+            }
+            """);
+
+        var observedLabel = Assert.Single((await Driver.ObserveAsync()).Choices);
+        Assert.Equal(label, observedLabel);
+        var driver = Assert.IsType<BrowserPlayerDriver>(Driver);
+        await driver.ChooseAsync(observedLabel, passageTimeout: 2_000, mediaTimeout: 2_000);
+        Assert.Equal("Second", await Page.GetByLabel("Current passage").InnerTextAsync());
+    }
+
+    [Fact]
+    public async Task Busy_regions_hidden_by_css_visibility_do_not_block_observations()
+    {
+        await SetSyntheticPageContentAsync("""
+            <!DOCTYPE html>
+            <section aria-label="Hidden busy region" aria-busy="true" style="visibility: hidden">Loading</section>
+            <div class="tw-library">Library ready</div>
+            """);
+        Page.SetDefaultTimeout(500);
+
+        Assert.Equal("Library ready", (await Driver.ObserveAsync()).Library);
+    }
+
+    [Fact]
     public async Task Choosing_fails_if_the_click_does_not_advance_the_passage()
     {
         await SetSyntheticPageContentAsync("""

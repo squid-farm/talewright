@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Playwright;
 using Talewright.Runtime.Saves;
 using Talewright.Testing;
@@ -13,6 +14,43 @@ public sealed class QuickSaveTests(WebHostFixture host, ITestOutputHelper output
     {
         Yaml = TestStories.DefaultManifest($"quick-{Guid.NewGuid():N}").Build(),
     };
+
+    [Fact]
+    [Trait("Host", "Browser")]
+    public async Task Saves_dialog_defers_busy_focus_and_escape_until_controls_are_enabled()
+    {
+        var state = await Page.EvaluateAsync<string>("""
+            async () => {
+                const module = await import('./_content/Talewright.Player/Components/SavedGamesPanel.razor.js');
+                const dialog = document.createElement('dialog');
+                dialog.setAttribute('aria-label', 'Saves');
+                dialog.setAttribute('aria-busy', 'true');
+                dialog.innerHTML = '<button class="tw-saves-close">Close saves</button><section aria-label="Confirm load"><button disabled>Keep playing</button></section>';
+                document.body.append(dialog);
+                let closeClicks = 0;
+                dialog.querySelector('button').addEventListener('click', () => closeClicks++);
+                module.initialize(dialog, { invokeMethodAsync: () => Promise.resolve() });
+                try {
+                    module.synchronize(dialog, true, 'load', false);
+                    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+                    const busyCancelClicks = closeClicks;
+                    dialog.querySelector('[aria-label="Confirm load"] button').disabled = false;
+                    dialog.setAttribute('aria-busy', 'false');
+                    module.synchronize(dialog, true, 'load', false);
+                    const focused = document.activeElement.textContent.trim();
+                    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+                    return JSON.stringify({ focused, busyCancelClicks, readyCancelClicks: closeClicks });
+                } finally {
+                    module.dispose(dialog);
+                    dialog.remove();
+                }
+            }
+            """);
+        using var result = JsonDocument.Parse(state);
+        Assert.Equal("Keep playing", result.RootElement.GetProperty("focused").GetString());
+        Assert.Equal(0, result.RootElement.GetProperty("busyCancelClicks").GetInt32());
+        Assert.Equal(1, result.RootElement.GetProperty("readyCancelClicks").GetInt32());
+    }
 
     [Theory]
     [InlineData(390)]
