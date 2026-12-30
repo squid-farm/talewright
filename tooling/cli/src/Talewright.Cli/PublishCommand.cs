@@ -109,6 +109,7 @@ public sealed class PublishCommand : Command<PublishSettings>
             (working, target, runtime, _, _, _) => PublishCommand.BuildHost(working, target, runtime, templates),
             PublishCommand.CreateZip, DestinationState.Capture, File.Move);
         internal Action<string, string> MoveDirectory { get; init; } = Directory.Move;
+        internal Action<string, string> CopyFile { get; init; } = File.Copy;
     }
 
     private static int Run(PublishSettings settings, CommandWriters writers)
@@ -170,14 +171,17 @@ public sealed class PublishCommand : Command<PublishSettings>
             return 1;
         }
 
+        var stylesheets = result.Story!.Theme.Stylesheets ?? [];
         if (target == "all")
         {
-            return PublishAll(final, result.Story!.Id, result.Story.Title, source.ReadVersion(), source, writers, settings, publication);
+            return PublishAll(final, result.Story!.Id, result.Story.Title, source.ReadVersion(), source,
+                stylesheets, writers, settings, publication);
         }
 
         if (split)
         {
-            return PublishSplit(final, result.Story!.Id, result.Story.Title, source.ReadVersion(), source, writers, settings, publication);
+            return PublishSplit(final, result.Story!.Id, result.Story.Title, source.ReadVersion(), source,
+                stylesheets, writers, settings, publication);
         }
 
         string? working = null;
@@ -186,7 +190,7 @@ public sealed class PublishCommand : Command<PublishSettings>
         {
             working = Path.Combine(Path.GetTempPath(), $"talewright-publish-{Guid.NewGuid():N}");
             Directory.CreateDirectory(working);
-            var story = StageStory(source, root, working);
+            var story = StageStory(source, root, working, stylesheets, publication);
             var content = story;
             if (allInOne)
             {
@@ -277,8 +281,9 @@ public sealed class PublishCommand : Command<PublishSettings>
         return false;
     }
 
-    private static int PublishAll(string destination, string storyId, string storyTitle, string? storyVersion, StorySource source, CommandWriters writers,
-        PublishSettings settings, Operations publication)
+    private static int PublishAll(string destination, string storyId, string storyTitle, string? storyVersion,
+        StorySource source, IReadOnlyList<string> stylesheets, CommandWriters writers, PublishSettings settings,
+        Operations publication)
     {
         var (output, error, _, _) = writers;
         var targets = new[] { Path.Combine(destination, "web"), Path.Combine(destination, "desktop") };
@@ -313,7 +318,7 @@ public sealed class PublishCommand : Command<PublishSettings>
             Directory.CreateDirectory(destination);
             working = Path.Combine(destination, $".talewright-publish-{Guid.NewGuid():N}");
             Directory.CreateDirectory(working);
-            var story = StageStory(source, settings.Root, working);
+            var story = StageStory(source, settings.Root, working, stylesheets, publication);
 
             var webWorking = Path.Combine(working, "web-output");
             Directory.CreateDirectory(webWorking);
@@ -371,8 +376,9 @@ public sealed class PublishCommand : Command<PublishSettings>
         }
     }
 
-    private static int PublishSplit(string destination, string storyId, string storyTitle, string? storyVersion, StorySource source, CommandWriters writers,
-        PublishSettings settings, Operations publication)
+    private static int PublishSplit(string destination, string storyId, string storyTitle, string? storyVersion,
+        StorySource source, IReadOnlyList<string> stylesheets, CommandWriters writers, PublishSettings settings,
+        Operations publication)
     {
         var (output, error, _, _) = writers;
         string? working = null;
@@ -406,7 +412,7 @@ public sealed class PublishCommand : Command<PublishSettings>
 
             working = Path.Combine(Path.GetTempPath(), $"talewright-publish-{Guid.NewGuid():N}");
             Directory.CreateDirectory(working);
-            var story = StageStory(source, settings.Root, working);
+            var story = StageStory(source, settings.Root, working, stylesheets, publication);
 
             foreach (var runtime in DesktopRuntimes)
             {
@@ -678,10 +684,11 @@ public sealed class PublishCommand : Command<PublishSettings>
         return launch + " The .NET runtime is included. Platform webview prerequisite: WebKitGTK 4.1 on Linux, WebView2 on Windows, built-in WKWebView on macOS. Linux x64 is automated here; other OS/CPU combinations require runtime verification. This ZIP is not a signed installer or macOS .app bundle.";
     }
 
-    private static string StageStory(StorySource source, string root, string working)
+    private static string StageStory(StorySource source, string root, string working,
+        IReadOnlyList<string> stylesheets, Operations publication)
     {
         var story = Path.Combine(working, "story");
-        WriteStory(source, root, story);
+        WriteStory(source, root, story, stylesheets, publication.CopyFile);
         _ = StorySource.FromDirectory(story);
         return story;
     }
@@ -694,7 +701,8 @@ public sealed class PublishCommand : Command<PublishSettings>
         return archiveRoot;
     }
 
-    private static void WriteStory(StorySource source, string root, string directory)
+    private static void WriteStory(StorySource source, string root, string directory,
+        IReadOnlyList<string> stylesheets, Action<string, string> copyFile)
     {
         foreach (var (path, text) in source.Files)
         {
@@ -709,6 +717,13 @@ public sealed class PublishCommand : Command<PublishSettings>
             var destination = Destination(relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(Path.Combine(root, relative), destination);
+        }
+
+        foreach (var path in stylesheets)
+        {
+            var destination = Destination(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            copyFile(Path.Combine(root, path), destination);
         }
 
         string Destination(string path)
@@ -738,6 +753,12 @@ public sealed class PublishCommand : Command<PublishSettings>
             var destination = Path.Combine(imageDirectory, "images", path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(Path.Combine(sourceDirectory, relative), destination);
+        }
+        foreach (var path in source.StylesheetPaths)
+        {
+            var destination = Path.Combine(imageDirectory, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(Path.Combine(sourceDirectory, path), destination);
         }
     }
 

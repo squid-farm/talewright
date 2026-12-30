@@ -3,7 +3,7 @@ using Talewright.Talemark.Compilation;
 
 namespace Talewright.Player.Library;
 
-/// <summary>Loads a published static story index and text; images are requested only when displayed.</summary>
+/// <summary>Loads a published static story index and text; assets are requested only when used.</summary>
 /// <param name="client">Host-owned client whose base address is the published story directory.</param>
 public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
 {
@@ -24,7 +24,7 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
         CheckId(id);
         var catalog = await GetCatalogAsync();
         return new(catalog.Source, StoryAssets.FromSource(catalog.Source,
-            new HttpImages(client, catalog.Versions)));
+            new HttpAssets(client, catalog.Versions)));
     }
 
     private static void CheckId(string id)
@@ -68,8 +68,12 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var path in index.Keys.Where(StorySource.IsStoryFile).Order(StringComparer.Ordinal))
                 files.Add(path, await client.GetStringAsync(ContentUrl(path, index[path])));
-            var source = new StorySource(files, index.Keys.Where(path => path.StartsWith("images/", StringComparison.Ordinal)));
-            return new(new StorySource(files, StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)), index);
+            var stylesheets = index.Keys.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
+            var source = new StorySource(files,
+                index.Keys.Where(path => path.StartsWith("images/", StringComparison.Ordinal)),
+                stylesheets);
+            return new(new StorySource(files, StoryImageResolver.CompletionPaths(source)
+                .Select(path => "images/" + path), source.StylesheetPaths), index);
         }
         catch (HttpRequestException ex)
         {
@@ -88,18 +92,18 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
     private static string ContentUrl(string path, string hash) =>
         string.Join("/", path.Split('/').Select(Uri.EscapeDataString)) + "?v=" + hash;
 
-    private sealed class HttpImages(HttpClient client, IReadOnlyDictionary<string, string> versions) : IStoryAssetSource
+    private sealed class HttpAssets(HttpClient client, IReadOnlyDictionary<string, string> versions) : IStoryAssetSource
     {
         public async ValueTask<Stream> OpenAsync(string path, CancellationToken cancellationToken)
         {
             try { return await client.GetStreamAsync(ContentUrl(path, versions[path]), cancellationToken); }
             catch (HttpRequestException ex)
             {
-                throw new IOException($"Couldn't load published image '{path}': {ex.Message}", ex);
+                throw new IOException($"Couldn't load published asset '{path}': {ex.Message}", ex);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new IOException($"Loading published image '{path}' timed out: {ex.Message}", ex);
+                throw new IOException($"Loading published asset '{path}' timed out: {ex.Message}", ex);
             }
         }
 

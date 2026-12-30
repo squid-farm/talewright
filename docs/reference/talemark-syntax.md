@@ -127,7 +127,8 @@ Folder, ZIP, embedded, and published stories use the same inputs.
 
 Only one file may declare `theme:`. Its `stylesheets:` list contains existing, story-relative `.css`
 paths in the order to use; URLs, absolute paths and traversal are invalid. The compiler records and
-validates the list, but loading story CSS in the player and Debugger is a separate feature.
+validates the list. Folder, ZIP, embedded and published stories load these stylesheets in order;
+Author Debugger support is separate.
 
 Only one file may declare `scripts:`. Its list contains existing, story-relative `.js` ES module paths
 in the order to mount; `.mjs`, URLs, absolute paths and traversal are invalid. The compiler records
@@ -1236,9 +1237,10 @@ ZIP stories and browser uploads retain their compressed archive for lazy image a
 the same renderer. Untrusted archives enforce defensive expansion accounting, distinct from
 folder authoring and the browser upload convenience cap. A later image failure preserves the
 story and shows effective alt plus an accessible error.
-Published web and desktop hosts also use the shared renderer and include the actual image assets
-and catalogue. Web publications keep images as external files under `story/images/`, resolved
-relative to the application's base path, including deployment in a subfolder.
+Published web and desktop hosts also use the shared renderer and include declared stylesheets,
+image assets and their catalogues. Web publications keep these assets as external files under the
+story directory, resolved relative to the application's base path, including deployment in a
+subfolder.
 Serve a published web game through a web server rather than opening its HTML as a local file.
 Desktop publications use the adjacent story folder. Keep the complete published output together.
 See [sharing and artwork guidance](../guide/sharing-your-story.md#artwork-and-hosting-size) for
