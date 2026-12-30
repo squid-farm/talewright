@@ -1,6 +1,6 @@
 /* Talewright player styles. Story themes may override --tw-* properties and use stable .tw-* classes.
-   Reader preferences use data-tw-* attributes and normally take precedence. Story CSS is not sandboxed:
-   selectors using !important can override accessibility styles. */
+   Reader preferences set defaults; normal CSS specificity and source order still apply. Story CSS is not
+   sandboxed: sufficiently specific rules and !important can override preferences and accessibility styles. */
 
 :root {
     --tw-base-font-size: 18px;
