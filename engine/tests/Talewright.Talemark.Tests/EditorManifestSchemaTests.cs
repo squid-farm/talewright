@@ -179,7 +179,7 @@ public class EditorManifestSchemaTests
         var guide = File.ReadAllText(Path.Combine(root.FullName, "docs", "guide", "organizing-your-story.md"));
         var yaml = Regex.Matches(guide, @"```yaml\r?\n([\s\S]*?)\r?\n```")
             .Select(match => match.Groups[1].Value).ToArray();
-        Assert.Equal(6, yaml.Length);
+        Assert.Equal(7, yaml.Length);
         var tale = Assert.Single(Regex.Matches(guide, @"```tale\r?\n([\s\S]*?)\r?\n```")).Groups[1].Value;
         var triggers = withTriggers ? "\n" + yaml[4] : "";
         var small = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
@@ -295,13 +295,16 @@ public class EditorManifestSchemaTests
             var stylesheetPaths = fixture.TryGetProperty("stylesheetPaths", out var paths)
                 ? paths.EnumerateArray().Select(path => path.GetString()!).ToArray()
                 : [];
+            var scriptPaths = fixture.TryGetProperty("scriptPaths", out var scriptPathValues)
+                ? scriptPathValues.EnumerateArray().Select(path => path.GetString()!).ToArray()
+                : [];
             var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
             {
                 ["story.talewright.yaml"] = manifestText,
                 ["main.tale"] = "=== beginning\nHello.\n-> END\n",
-            }, stylesheetPaths: stylesheetPaths));
+            }, stylesheetPaths: stylesheetPaths, scriptPaths: scriptPaths));
             Assert.Equal(expectedCodes, result.Diagnostics.Select(diagnostic => diagnostic.Code).Order().ToArray());
-            Assert.Equal(!expectedCodes.Any(code => code is "TW4003" or "TW4006" or "TW4008"), result.Success);
+            Assert.Equal(!expectedCodes.Any(code => code is "TW4003" or "TW4006" or "TW4008" or "TW4010"), result.Success);
             if (file == "character-sheet-yes.yaml")
             {
                 Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TW4003" && diagnostic.Message ==

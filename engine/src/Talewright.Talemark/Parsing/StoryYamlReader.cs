@@ -105,8 +105,67 @@ internal sealed class StoryYamlReader(StorySource source, StoryYamlContext yaml,
 
         ReadTriggers(Get(root, ManifestVocabulary.Triggers), manifest.Triggers);
         manifest.Theme = ReadTheme(Get(root, ManifestVocabulary.Theme));
+        manifest.Scripts = ReadScripts(Get(root, ManifestVocabulary.Scripts));
         manifest.Creation = world.ReadCreation(Get(game, ManifestVocabulary.Creation), ruleset);
         return manifest;
+    }
+
+    private IReadOnlyList<string>? ReadScripts(YamlNode? scriptsNode)
+    {
+        if (scriptsNode is null)
+            return null;
+
+        if (scriptsNode is not YamlSequenceNode scripts)
+        {
+            _yaml.Sequence(scriptsNode, ManifestVocabulary.Scripts);
+            return null;
+        }
+
+        var result = new List<string>(scripts.Children.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in scripts.Children)
+        {
+            var path = Scalar(entry);
+            if (entry is not YamlScalarNode || string.IsNullOrWhiteSpace(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
+                    "scripts entries must be non-empty scalar .js paths.", 0);
+                continue;
+            }
+
+            if (!path.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
+                    $"Script '{path}' must use the .js extension; .mjs is not supported.", 0);
+                continue;
+            }
+
+            if (!StoryImageResolver.IsSafePath(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
+                    $"Unsafe script path '{path}'. Use a relative path with / separators, no parent traversal, query or fragment, and no web address.",
+                    0);
+                continue;
+            }
+
+            if (!seen.Add(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
+                    $"Script '{path}' is declared more than once.", 0);
+                continue;
+            }
+
+            if (!_source.ScriptPaths.Contains(path))
+            {
+                _yaml.Error(entry, CompilerDiagnosticCodes.InvalidStoryScript,
+                    $"Script '{path}' was not found in the story. Paths are case-sensitive.", 0);
+                continue;
+            }
+
+            result.Add(path);
+        }
+
+        return result.AsReadOnly();
     }
 
     private StoryTheme ReadTheme(YamlNode? node)

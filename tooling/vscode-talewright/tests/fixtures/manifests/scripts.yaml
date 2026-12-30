@@ -1,0 +1,5 @@
+game: {id: scripts, title: Story scripts, start: beginning}
+characters: {player: {first-name: Ada}}
+scripts:
+  - scripts/ambient-audio.js
+  - effects/passage-effects.JS
