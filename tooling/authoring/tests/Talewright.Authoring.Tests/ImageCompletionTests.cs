@@ -225,6 +225,8 @@ public sealed class ImageCompletionTests
         var renamed = await workspace.AnalyzeAsync(TimeSpan.Zero);
         Assert.Contains(renamed.Analysis.Diagnostics, diagnostic => diagnostic.Code == "TW2012");
         Assert.Equal(new[] { "images/new.jpeg" }, renamed.Analysis.Source.ImagePaths);
+        Assert.Equal(new[] { "images/camp.jpeg" }, added.Analysis.Source.ImagePaths);
+        Assert.Empty(missing.Analysis.Source.ImagePaths);
     }
 
     [Theory]
