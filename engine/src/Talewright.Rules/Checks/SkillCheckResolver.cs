@@ -29,7 +29,7 @@ public static class SkillCheckResolver
 {
     public static SkillCheckResult Resolve(SkillCheck check, SkillCheckIdentity identity, EventLog log,
         RandomnessMode randomness, NamedPredicateRegistry predicates, Action<RuleDecision>? observer = null,
-        string? loopPass = null, IReadOnlyDictionary<string, string>? loopItems = null, int? loopPassNumber = null)
+        string? loopPass = null, IReadOnlyDictionary<string, Value>? loopBindings = null)
     {
         var state = log.State;
         if (identity.Actor != check.Actor || identity.Skill != check.Skill)
@@ -67,7 +67,7 @@ public static class SkillCheckResolver
         if (check.Difficulty is { } expression)
         {
             difficulty = RuleObservation.Evaluate(expression, new EvaluationContext(log.State, predicates)
-                { LoopItems = loopItems, LoopPassNumber = loopPassNumber },
+                { LoopBindings = loopBindings },
                 observer is not null, out trace).Number;
             success = rule.IsSuccess(log.State, total, difficulty.Value);
         }

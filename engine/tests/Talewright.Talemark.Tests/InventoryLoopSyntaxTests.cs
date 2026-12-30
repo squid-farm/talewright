@@ -287,6 +287,17 @@ public sealed class InventoryLoopSyntaxTests
     }
 
     [Fact]
+    public void Loop_item_name_is_read_only_like_every_loop_binding()
+    {
+        var result = Compile("=== camp\n{for gear in player:inventory}\n~ gear = 9\n{/for}\n-> END");
+        var diagnostic = Assert.Single(result.Errors);
+        Assert.Equal(CompilerDiagnosticCodes.InvalidLoop, diagnostic.Code);
+        Assert.Equal("Loop item 'gear' is read-only.", diagnostic.Message);
+        Assert.Equal(new SourceLocation("main.tale", 3, 3), diagnostic.Location);
+        Assert.Equal(diagnostic.Location.Offset(4), diagnostic.EndLocation);
+    }
+
+    [Fact]
     public void Pass_number_is_not_visible_in_its_count_inserted_content_or_after_the_loop()
     {
         var result = Compile("""
@@ -315,7 +326,7 @@ public sealed class InventoryLoopSyntaxTests
     [Fact]
     public void Loop_item_reads_bind_and_round_trip()
     {
-        var item = new ResolvedItemOperand(new LoopItemRef("gear"));
+        var item = new ResolvedItemOperand(new LoopBindingRef("gear", ExprType.Text));
         AssertRead("gear", new ItemNameRef(item));
         AssertRead("gear:name", new ItemNameRef(item));
         AssertRead("gear:wet", new ItemReferencePropertyRef(item, "wet", ItemPropertyValueKind.Boolean));
@@ -363,7 +374,7 @@ public sealed class InventoryLoopSyntaxTests
         var quotedSubstitution = Assert.Single(reparsedLabel.Template.Parts.OfType<PlainTextSubstitutionPart>());
         Assert.Equal(prose, quotedSubstitution.Value);
 
-        (InterpolatedTextExpr Label, LoopItemRef Chosen, Expr Prose) CompileBody(
+        (InterpolatedTextExpr Label, LoopBindingRef Chosen, Expr Prose) CompileBody(
             string label, string operand, string substitution)
         {
             var result = Compile($$"""
@@ -381,7 +392,7 @@ public sealed class InventoryLoopSyntaxTests
             var paragraph = Assert.IsType<ParagraphTemplate>(proseStep.Block);
             return (
                 Assert.IsType<InterpolatedTextExpr>(Assert.IsType<SetTextVariable>(effects[0]).Value),
-                Assert.IsType<LoopItemRef>(Assert.IsType<SetTextVariable>(effects[1]).Value),
+                Assert.IsType<LoopBindingRef>(Assert.IsType<SetTextVariable>(effects[1]).Value),
                 Assert.IsType<SubstitutionTemplate>(Assert.Single(paragraph.Inlines)).Value);
         }
     }
@@ -413,7 +424,7 @@ public sealed class InventoryLoopSyntaxTests
         Assert.False(analysis.StaticallyKnownItemVariables.ContainsKey("chosen"));
         var loop = Assert.IsType<LoopStep>(analysis.Story!.GetScene(analysis.Story.Start).Steps[0]);
         var branch = Assert.IsType<ConditionalStep>(Assert.Single(loop.Body));
-        var item = new LoopItemRef(loopName);
+        var item = new LoopBindingRef(loopName, ExprType.Text);
         Assert.Equal(new ItemReferencePropertyRef(item, "uses", ItemPropertyValueKind.Number),
             Assert.IsType<BinaryExpr>(branch.Condition).Left);
         var effects = Assert.IsType<EffectStep>(Assert.Single(branch.Then)).Effects;

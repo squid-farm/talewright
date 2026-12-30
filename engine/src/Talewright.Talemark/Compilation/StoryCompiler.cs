@@ -84,7 +84,7 @@ public static class StoryCompiler
         var textVariables = manifest.World.TextVariables.ToDictionary();
         var declarations = new List<VariableDeclaration>();
         var discoveredNumbers = new Dictionary<VarId, Talewright.Core.ExactNumber>();
-        void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<LoopNameInfo> loopNames)
+        void DiscoverEffects(string text, SourceLocation location, IReadOnlyList<LoopBinding> loopNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ExpressionParser.CollectDeclarations(text, flags, discoveredNumbers,

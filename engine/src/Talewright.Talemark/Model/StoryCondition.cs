@@ -125,7 +125,7 @@ public sealed class StoryCondition
         {
             switch (current)
             {
-                case NumberLiteral or BoolLiteral or TextLiteral or TierLiteral or LoopItemRef or LoopNumberRef:
+                case NumberLiteral or BoolLiteral or TextLiteral or TierLiteral or LoopBindingRef:
                     continue;
                 case InterpolatedTextExpr interpolated:
                     PushPlainTextExpressions(interpolated.Template, pending);

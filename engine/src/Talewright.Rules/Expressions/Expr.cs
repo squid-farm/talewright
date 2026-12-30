@@ -158,15 +158,14 @@ public sealed record TextVarRef(VarId Variable) : Expr
     public override ExprType Type => ExprType.Text;
 }
 
-/// <summary>The current pass's item in the enclosing <c>{for}</c> loop, as <c>ItemReference</c> text.</summary>
-public sealed record LoopItemRef(string Name) : Expr
+/// <summary>
+/// The value a named <c>{for}</c> loop binds for the current pass, such as an item's <c>ItemReference</c> text or
+/// a 1-based pass number. The loop source decides the value; evaluation reads it from
+/// <see cref="EvaluationContext.LoopBindings"/>.
+/// </summary>
+public sealed record LoopBindingRef(string Name, ExprType ValueType) : Expr
 {
-    public override ExprType Type => ExprType.Text;
-}
-
-public sealed record LoopNumberRef(string Name) : Expr
-{
-    public override ExprType Type => ExprType.Number;
+    public override ExprType Type => ValueType;
 }
 
 public enum NamePart

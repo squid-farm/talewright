@@ -40,11 +40,7 @@ public static class StoryHover
         foreach (var site in sites.Where(site => site.Text.Length > 0 && Contains(site.Range, position)))
         {
             if (site.LoopNames.FirstOrDefault(loopName => loopName.Name == site.Text) is { } loopName)
-                return Help(loopName.Name,
-                    loopName.IsNumber
-                        ? $"Loop number: the current pass, starting at 1 (line {loopName.Declaration.Start.Line}). Read-only."
-                        : $"Loop item: one held group from `{loopName.SourceDescription}` (line {loopName.Declaration.Start.Line})",
-                    site.Range);
+                return Help(loopName.Name, loopName.Help, site.Range);
             var symbol = (site.Candidates ?? analysis.Symbols).FirstOrDefault(candidate =>
                 site.Kinds.Contains(candidate.Kind) && candidate.Name == site.Text);
             if (symbol is not null) return Describe(analysis, symbol, site.Range);

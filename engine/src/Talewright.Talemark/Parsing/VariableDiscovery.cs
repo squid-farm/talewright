@@ -11,7 +11,7 @@ namespace Talewright.Talemark.Parsing;
 
 internal sealed record VariableDeclaration(VarId Id, string Expression, bool Numeric, SourceLocation Location)
 {
-    public IReadOnlyList<LoopNameInfo> LoopNames { get; init; } = [];
+    public IReadOnlyList<LoopBinding> LoopNames { get; init; } = [];
 }
 
 internal static class VariableDiscovery
@@ -89,7 +89,7 @@ internal static class VariableDiscovery
         bool TryResolve(VariableDeclaration declaration)
         {
             var id = declaration.Id;
-            symbols.LoopNameInfos = declaration.LoopNames;
+            symbols.LoopBindings = declaration.LoopNames;
             // Arithmetic and compound assignment constrain a variable to numbers, including self-increments.
             var expression = declaration.Numeric ? null :
                 ExpressionBinder.Bind(syntax[id], symbols, new DiagnosticBag(), declaration.Location.Offset,

@@ -13,7 +13,7 @@ public sealed class ExpressionVisitorContractTests
 {
     private sealed record Case(Type Type, string Source, string? Preview, string? RoundedPreview, bool? Visibility,
         StoryStateReadKind? ReadKind, string? ReadReference = null, bool ConditionOnly = false,
-        string? SelectedPreview = null, bool LoopOnly = false);
+        string? SelectedPreview = null, string? LoopHeader = null);
 
     private static readonly Case[] Cases =
     [
@@ -30,8 +30,8 @@ public sealed class ExpressionVisitorContractTests
         new(typeof(FlagRef), "flag:ready", null, null, true, StoryStateReadKind.Flag),
         new(typeof(VarRef), "var:coins", "3", "3", true, StoryStateReadKind.NumberVariable, SelectedPreview: "many"),
         new(typeof(TextVarRef), "var:weather", "sunny", null, true, StoryStateReadKind.TextVariable),
-        new(typeof(LoopItemRef), "gear", null, null, null, null, LoopOnly: true),
-        new(typeof(LoopNumberRef), "round", null, null, null, null, LoopOnly: true),
+        new(typeof(LoopBindingRef), "gear", null, null, null, null, LoopHeader: "gear in player:inventory"),
+        new(typeof(LoopBindingRef), "round", null, null, null, null, LoopHeader: "round in 3"),
         new(typeof(NameRef), "player:first-name", "Mara", null, true, StoryStateReadKind.CharacterName),
         new(typeof(PronounRef), "player:pronoun", "she", null, true, StoryStateReadKind.CharacterPronoun),
         new(typeof(FactionNameRef), "faction:guild", "Guild", null, true, StoryStateReadKind.FactionName),
@@ -86,7 +86,7 @@ public sealed class ExpressionVisitorContractTests
         var types = typeof(Expr).Assembly.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract)
             .OrderBy(type => type.Name);
-        Assert.Equal(types, Cases.Select(item => item.Type).OrderBy(type => type.Name));
+        Assert.Equal(types, Cases.Select(item => item.Type).Distinct().OrderBy(type => type.Name));
     }
 
     public static IEnumerable<object[]> ExpressionSources() => Cases.Select(item => new object[] { item.Source });
@@ -104,9 +104,8 @@ public sealed class ExpressionVisitorContractTests
         var condition = $"({item.Source}) == ({item.Source})";
         var manifest = Manifest.Replace("CONDITION", condition, StringComparison.Ordinal);
         var tale = $"=== start\n{{{item.Source}}}\n-> END";
-        if (item.LoopOnly)
+        if (item.LoopHeader is { } header)
         {
-            var header = item.Type == typeof(LoopNumberRef) ? "round in 3" : "gear in player:inventory";
             var loop = Analyze(Manifest.Replace("CONDITION", "true", StringComparison.Ordinal),
                 $"=== start\n{{for {header}}}\n{{{item.Source}}}\n{{/for}}\n-> END", options);
             var value = Assert.Single(loop.Substitutions).Template.Value;

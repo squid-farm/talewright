@@ -602,7 +602,8 @@ internal sealed partial class TaleBinder
         var sourceOffset = hasIn ? tokens[2].Offset : 0;
         var source = header[sourceOffset..];
         var sourceLocation = At(part.ValueStart + sourceOffset);
-        var inventory = hasIn && TaleDeclarations.IsInventoryLoopSource(tokens);
+        var bound = hasIn ? TaleDeclarations.BoundValue(tokens) : LoopValueKind.Number;
+        var inventory = bound == LoopValueKind.Item;
         LoopSource loopSource = inventory ? new InventoryLoopSource(EntityId.Player) : new CountLoopSource(new NumberLiteral(0));
         if (namespacedNameEnd > 0 || hasIn && name is null)
             _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, "A loop name is a bare name, like `gear`.",
@@ -644,15 +645,15 @@ internal sealed partial class TaleBinder
             loopSource = new CountLoopSource(count ?? new NumberLiteral(0));
         }
 
-        var priorLoopNameInfos = _symbols.LoopNameInfos;
+        var priorLoopBindings = _symbols.LoopBindings;
         if (name is not null)
         {
-            var declaration = TaleDeclarations.NamedLoop(name, nameLocation, inventory);
+            var declaration = TaleDeclarations.NamedLoop(name, nameLocation, bound);
             _symbols.Analysis?.LoopDeclaration(declaration);
-            _symbols.LoopNameInfos = [.. priorLoopNameInfos, declaration];
+            _symbols.LoopBindings = [.. priorLoopBindings, declaration];
         }
         scene.Frames.Push(new Frame(FrameKind.Loop, At(syntax.Indent), null,
-            name, priorLoopNameInfos, loopSource));
+            name, priorLoopBindings, loopSource));
     }
 
     private bool IsReservedLoopName(string name) =>
@@ -673,7 +674,7 @@ internal sealed partial class TaleBinder
         var frame = scene.Frames.Pop();
         if (frame.Kind == FrameKind.Loop)
         {
-            _symbols.LoopNameInfos = frame.PreviousLoopNameInfos!;
+            _symbols.LoopBindings = frame.PreviousLoopBindings!;
             scene.CurrentSteps.Add(new LoopStep(StepId(frame.Location), SpanFrom(frame.Location),
                 frame.LoopSource!, frame.LoopName, frame.Then));
             return;
@@ -959,13 +960,13 @@ internal sealed partial class TaleBinder
                         ? value[..parsed.ExpressionLength]
                         : value;
                     var tokens = _symbols.Analysis?.Expression(context, expression, location,
-                        loopNames: _symbols.LoopNameInfos)
+                        loopNames: _symbols.LoopBindings)
                         ?? Lexer.Tokenize(expression, _symbols.World.TalemarkVersion);
                     ExpressionParser.ReportStringErrors(tokens, offset => At(clause.ValueStart + offset), _diagnostics);
                     break;
                 case TaleClauseKind.InvalidCondition when _symbols.Analysis is not null:
                     _symbols.Analysis.Expression(ExpressionContextKind.Condition, value, location,
-                        loopNames: _symbols.LoopNameInfos);
+                        loopNames: _symbols.LoopBindings);
                     break;
                 case TaleClauseKind.Effects:
                     if (label is null)
@@ -1370,7 +1371,7 @@ internal sealed partial class TaleBinder
                     break;
                 case TaleClauseKind.UnclosedEffects:
                     _symbols.Analysis?.Expression(ExpressionContextKind.Effects, Value(syntax, clause),
-                        At(clause.ValueStart), loopNames: _symbols.LoopNameInfos);
+                        At(clause.ValueStart), loopNames: _symbols.LoopBindings);
                     break;
                 case TaleClauseKind.Divert:
                     divert = BindDivert(syntax, clause);
@@ -1450,13 +1451,13 @@ internal sealed partial class TaleBinder
 
     private sealed class Frame(FrameKind kind, SourceLocation location, Expr? condition,
         string? loopName = null,
-        IReadOnlyList<LoopNameInfo>? previousLoopNameInfos = null, LoopSource? loopSource = null)
+        IReadOnlyList<LoopBinding>? previousLoopBindings = null, LoopSource? loopSource = null)
     {
         public FrameKind Kind { get; } = kind;
         public Expr? Condition { get; } = condition;
         public SourceLocation Location { get; } = location;
         public string? LoopName { get; } = loopName;
-        public IReadOnlyList<LoopNameInfo>? PreviousLoopNameInfos { get; } = previousLoopNameInfos;
+        public IReadOnlyList<LoopBinding>? PreviousLoopBindings { get; } = previousLoopBindings;
         public LoopSource? LoopSource { get; } = loopSource;
         public List<SceneStep> Then { get; } = [];
         public List<SceneStep> Else { get; } = [];

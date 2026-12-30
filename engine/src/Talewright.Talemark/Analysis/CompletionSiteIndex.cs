@@ -51,7 +51,7 @@ internal sealed class ExpressionSourceMap(ExpressionSiteSource source)
 /// </summary>
 internal sealed class ExpressionSiteSource(TokenBuffer tokens, int expressionLength, ExpressionContextKind kind,
     SourceRange range, SourceLocation location, YamlScalarSource? scalar, Func<int, SourceLocation>? locate,
-    IReadOnlyList<LoopNameInfo> loopNames)
+    IReadOnlyList<LoopBinding> loopNames)
 {
     internal TokenBuffer Tokens { get; } = tokens;
     internal string Text => Tokens.Source;
@@ -61,7 +61,7 @@ internal sealed class ExpressionSiteSource(TokenBuffer tokens, int expressionLen
     internal SourceLocation Location { get; } = location;
     internal YamlScalarSource? Scalar { get; } = scalar;
     internal Func<int, SourceLocation>? Locate { get; } = locate;
-    internal IReadOnlyList<LoopNameInfo> LoopNames { get; } = loopNames.ToArray();
+    internal IReadOnlyList<LoopBinding> LoopNames { get; } = loopNames.ToArray();
     private Lazy<CompletionSite[]>? _sites;
 
     internal IReadOnlyList<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,

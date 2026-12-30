@@ -31,7 +31,7 @@ internal static class TaleDeclarations
             effects is null ? null : (text, location, _) => effects(text, location), cancellationToken);
 
     internal static void CollectScoped(string file, TaleFileSyntax syntax, Action<TaleDeclaration> declaration,
-        Action<string, SourceLocation, IReadOnlyList<LoopNameInfo>>? effects, CancellationToken cancellationToken)
+        Action<string, SourceLocation, IReadOnlyList<LoopBinding>>? effects, CancellationToken cancellationToken)
     {
         var lines = 0;
         foreach (var sceneSyntax in syntax.Scenes)
@@ -41,8 +41,8 @@ internal static class TaleDeclarations
             if (effects is null || sceneSyntax.DeclarationKind == TaleDeclarationKind.Fragment)
                 continue;
 
-            Stack<IReadOnlyList<LoopNameInfo>>? outerScopes = null;
-            IReadOnlyList<LoopNameInfo> loopNames = [];
+            Stack<IReadOnlyList<LoopBinding>>? outerScopes = null;
+            IReadOnlyList<LoopBinding> loopNames = [];
             foreach (var line in sceneSyntax.Lines)
             {
                 if ((lines++ & 63) == 0)
@@ -60,7 +60,7 @@ internal static class TaleDeclarations
                         LoopName(tokens[0]) is { } name)
                         loopNames = [.. loopNames, NamedLoop(name,
                             At(file, sceneSyntax, line, sceneSyntax.Part(line).ValueStart + tokens[0].Offset),
-                            IsInventoryLoopSource(tokens))];
+                            BoundValue(tokens))];
                     continue;
                 }
 
@@ -109,10 +109,14 @@ internal static class TaleDeclarations
         tokens[3].Kind == TokenKind.Colon &&
         tokens[4].Is(ExpressionVocabulary.Inventory);
 
-    internal static LoopNameInfo NamedLoop(string name, SourceLocation location, bool inventory) =>
-        new(name, AnalysisCollector.Range(location, name), inventory
+    /// <summary>The value a named loop header binds: an inventory source binds items, any other source counts.</summary>
+    internal static LoopValueKind BoundValue(TokenBuffer tokens) =>
+        IsInventoryLoopSource(tokens) ? LoopValueKind.Item : LoopValueKind.Number;
+
+    internal static LoopBinding NamedLoop(string name, SourceLocation location, LoopValueKind kind) =>
+        new(name, AnalysisCollector.Range(location, name), kind == LoopValueKind.Item
             ? $"{ExpressionVocabulary.Player}:{ExpressionVocabulary.Inventory}"
-            : "pass number") { IsNumber = !inventory };
+            : "pass number", kind);
 
     private static SourceLocation At(string file, TaleSceneSyntax scene, TaleLineSyntax line, int column) =>
         new(file, scene.FileLine(line.Line) + 1, column + 1);

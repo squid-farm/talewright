@@ -16,7 +16,7 @@ internal sealed record ChoiceCandidate(
     ChoiceExecution? Execution = null);
 
 internal abstract record ChoiceExecution;
-internal sealed record LoopChoicePass(string Pass, IReadOnlyDictionary<string, string> LoopItems, string Key,
+internal sealed record LoopChoicePass(string Pass, IReadOnlyDictionary<string, Value> LoopBindings, string Key,
     byte[] ReplayIdentity);
 internal sealed record ChoiceStepExecution(SceneDefinition Scene, ChoiceStep Step, LoopChoicePass? Pass = null)
     : ChoiceExecution;
