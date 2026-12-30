@@ -648,10 +648,16 @@ internal sealed partial class TaleBinder
             _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error!, At(part.ValueStart));
 
         var priorLoopNames = _symbols.LoopNames;
+        var priorLoopNameInfos = _symbols.LoopNameInfos;
         if (hasIn && name is not null)
+        {
             _symbols.LoopNames = [.. priorLoopNames, name];
+            _symbols.LoopNameInfos = [.. priorLoopNameInfos,
+                new(name, AnalysisCollector.Range(nameLocation, name),
+                    $"{ExpressionVocabulary.Player}:{ExpressionVocabulary.Inventory}")];
+        }
         scene.Frames.Push(new Frame(FrameKind.Loop, At(syntax.Indent), null,
-            hasIn ? name : null, priorLoopNames, loopSource));
+            hasIn ? name : null, priorLoopNames, priorLoopNameInfos, loopSource));
     }
 
     private static bool IsInventoryLoopSource(TokenBuffer tokens) =>
@@ -680,6 +686,7 @@ internal sealed partial class TaleBinder
         if (frame.Kind == FrameKind.Loop)
         {
             _symbols.LoopNames = frame.PreviousLoopNames!;
+            _symbols.LoopNameInfos = frame.PreviousLoopNameInfos!;
             scene.CurrentSteps.Add(new LoopStep(StepId(frame.Location), SpanFrom(frame.Location),
                 frame.LoopSource!, frame.LoopName, frame.Then));
             return;
@@ -964,12 +971,14 @@ internal sealed partial class TaleBinder
                     var expression = clause.Kind == TaleClauseKind.UnclosedRequires
                         ? value[..parsed.ExpressionLength]
                         : value;
-                    var tokens = _symbols.Analysis?.Expression(context, expression, location)
+                    var tokens = _symbols.Analysis?.Expression(context, expression, location,
+                        loopNames: _symbols.LoopNameInfos)
                         ?? Lexer.Tokenize(expression, _symbols.World.TalemarkVersion);
                     ExpressionParser.ReportStringErrors(tokens, offset => At(clause.ValueStart + offset), _diagnostics);
                     break;
                 case TaleClauseKind.InvalidCondition when _symbols.Analysis is not null:
-                    _symbols.Analysis.Expression(ExpressionContextKind.Condition, value, location);
+                    _symbols.Analysis.Expression(ExpressionContextKind.Condition, value, location,
+                        loopNames: _symbols.LoopNameInfos);
                     break;
                 case TaleClauseKind.Effects:
                     if (label is null)
@@ -1374,7 +1383,7 @@ internal sealed partial class TaleBinder
                     break;
                 case TaleClauseKind.UnclosedEffects:
                     _symbols.Analysis?.Expression(ExpressionContextKind.Effects, Value(syntax, clause),
-                        At(clause.ValueStart));
+                        At(clause.ValueStart), loopNames: _symbols.LoopNameInfos);
                     break;
                 case TaleClauseKind.Divert:
                     divert = BindDivert(syntax, clause);
@@ -1453,13 +1462,15 @@ internal sealed partial class TaleBinder
     }
 
     private sealed class Frame(FrameKind kind, SourceLocation location, Expr? condition,
-        string? loopName = null, IReadOnlyList<string>? previousLoopNames = null, LoopSource? loopSource = null)
+        string? loopName = null, IReadOnlyList<string>? previousLoopNames = null,
+        IReadOnlyList<LoopNameInfo>? previousLoopNameInfos = null, LoopSource? loopSource = null)
     {
         public FrameKind Kind { get; } = kind;
         public Expr? Condition { get; } = condition;
         public SourceLocation Location { get; } = location;
         public string? LoopName { get; } = loopName;
         public IReadOnlyList<string>? PreviousLoopNames { get; } = previousLoopNames;
+        public IReadOnlyList<LoopNameInfo>? PreviousLoopNameInfos { get; } = previousLoopNameInfos;
         public LoopSource? LoopSource { get; } = loopSource;
         public List<SceneStep> Then { get; } = [];
         public List<SceneStep> Else { get; } = [];

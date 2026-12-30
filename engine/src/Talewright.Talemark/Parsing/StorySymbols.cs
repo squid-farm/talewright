@@ -37,6 +37,7 @@ internal sealed class StorySymbols
     public bool UsesCustomInterpolatedModifiers { get; set; }
     public FragmentSyntaxIndex Fragments { get; init; } = new();
     public IReadOnlyList<string> LoopNames { get; set; } = [];
+    public IReadOnlyList<LoopNameInfo> LoopNameInfos { get; set; } = [];
 
     private StorySymbols? _withoutAnalysis;
 
@@ -65,6 +66,7 @@ internal sealed class StorySymbols
             Fragments = Fragments,
         };
         symbols.LoopNames = LoopNames;
+        symbols.LoopNameInfos = LoopNameInfos;
         return symbols;
     }
 
