@@ -83,3 +83,26 @@ to emit resource changes. The integer APIs remain appropriate for whole stats.
 - [Extension points](architecture.md#6-extension-points): what can be replaced and where.
 - [Writing your own ruleset](../../engine/src/Talewright.Rulesets.Generic/README.md#writing-your-own-ruleset).
 - [Authoring metadata](authoring-analysis.md#c-project-registrations): export the same registrations for editor analysis without automatically loading project code.
+
+## Building a story model directly
+
+When constructing `StoryDefinition` and its scene steps directly instead of compiling Talemark, supply a
+deterministic, non-empty `ContentFingerprint` before saving. The compiler builds its fingerprint from its replay
+version, the compatibility ID, and source file paths and contents sorted by path; without a compatibility ID it
+leaves the fingerprint unset. A direct producer must define its own stable fingerprint policy rather than rely on
+the compiler's source-based value or an unspecified model hash.
+
+Choice keys are recorded in save history. Keep each key associated with the same intended choice; compiler-style
+declaration-index keys such as `c0` can refer to a different choice after insertion or reordering. Give directly
+constructed choices stable keys. Likewise, step IDs must be unique within their scene and stable across live
+reloads when author-session continuity is expected.
+
+Loop identity includes pass-specific behavior: step IDs in a loop body are scoped per pass, counted-loop checks use
+[per-pass roll keys (#975)](https://github.com/squid-farm/talewright/issues/975), and an
+[inventory-loop choice (#876)](https://github.com/squid-farm/talewright/issues/876) replays by its choice key,
+replay identity, and the pass's item binding. A producer building loop steps directly must preserve those identities
+and bindings when rebuilding the story.
+
+These identities do not make arbitrary story updates compatible. See the [save format and update behavior](save-format.md#compatibility)
+and the decisions in [#171](https://github.com/squid-farm/talewright/issues/171) and
+[#478](https://github.com/squid-farm/talewright/issues/478).

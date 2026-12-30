@@ -6,7 +6,10 @@ using Talewright.Talemark.Analysis;
 
 namespace Talewright.Talemark.Model;
 
-/// <summary>An executable scene line or block. Id is stable for the same source position within its scene.</summary>
+/// <summary>
+/// An executable scene line or block. IDs must be unique within their scene and stable across live reloads when
+/// author-session continuity is expected. A step inside a loop is scoped per pass.
+/// </summary>
 public abstract record SceneStep(string Id, SourceRange Source);
 
 public sealed record ProseStep(string Id, SourceRange Source, TemplateBlock Block) : SceneStep(Id, Source);
@@ -18,6 +21,10 @@ public abstract record LoopSource;
 public sealed record InventoryLoopSource(EntityId Character) : LoopSource;
 public sealed record CountLoopSource(Expr Count) : LoopSource;
 /// <summary>A block that runs once per pass. Name is the loop variable, or null when it has none.</summary>
+/// <remarks>
+/// Step IDs in the body are scoped per pass. Counted-loop checks use per-pass roll keys; an inventory-loop choice
+/// replays using its key, replay identity, and the item binding captured for that pass.
+/// </remarks>
 public sealed record LoopStep(string Id, SourceRange Source, LoopSource Collection, string? Name,
     IReadOnlyList<SceneStep> Body) : SceneStep(Id, Source);
 public sealed record ChoiceStep(string Id, SourceRange Source, ChoiceDefinition Choice) : SceneStep(Id, Source);

@@ -5,7 +5,9 @@ using Talewright.Core.Events;
 using Talewright.Core.Identity;
 using Talewright.Narrative.Rendering;
 using Talewright.Runtime.Saves;
+using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
+using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Model;
 using Talewright.Testing;
 
@@ -1202,6 +1204,52 @@ public class StoryHistoryTests
 
         Assert.True(history.Transcript[^2].ChosenAutomatically);
         AssertEquivalent(history, StoryHistory.Restore(story, history.Save()));
+    }
+
+    [Fact]
+    public void Programmatic_story_with_fingerprint_and_stable_choice_key_round_trips()
+    {
+        var compiled = Compile();
+        var source = new SourceRange(SourceLocation.None, SourceLocation.None);
+        const string choiceKey = "finish";
+        var story = new StoryDefinition
+        {
+            Id = "programmatic-story",
+            Title = "Programmatic story",
+            Version = "1",
+            ContentFingerprint = "programmatic-story-v1",
+            Start = new SceneId("start"),
+            Randomness = compiled.Randomness,
+            World = compiled.World,
+            Triggers = [],
+            Predicates = compiled.Predicates,
+            Scenes =
+            [
+                new SceneDefinition
+                {
+                    Id = new SceneId("start"),
+                    Steps =
+                    [
+                        new ChoiceStep("finish-step", source, new ChoiceDefinition
+                        {
+                            Key = choiceKey,
+                            Label = null,
+                            Divert = DivertTarget.End,
+                        }),
+                    ],
+                },
+            ],
+        };
+        var history = new StoryHistory(story, 42);
+        history.Choose(choiceKey);
+
+        var bytes = history.Save();
+        var save = SaveFormat.Read(bytes);
+        var restored = StoryHistory.Restore(story, bytes);
+
+        Assert.Equal(story.ContentFingerprint, save.ContentFingerprint);
+        Assert.Equal([choiceKey], save.Choices);
+        AssertEquivalent(history, restored);
     }
 
     [Fact]

@@ -27,6 +27,13 @@ public sealed class StoryDefinition
     public required string Version { get; init; }
     /// <summary>The Talemark version used to compile the story.</summary>
     public int TalemarkVersion { get; init; } = 2;
+    /// <summary>A deterministic, non-empty fingerprint required for saving this story.</summary>
+    /// <remarks>
+    /// The Talemark compiler hashes its replay version, compatibility ID, and source paths and contents sorted by
+    /// path; it leaves this null when no compatibility ID is supplied. Producers constructing this model directly
+    /// must provide their own stable value. This is not a canonical hash of the model or a guarantee of update
+    /// compatibility.
+    /// </remarks>
     public string? ContentFingerprint { get; init; }
     /// <summary>Identity of the replay semantics and registered extensions, independent of story content.</summary>
     public string? ReplayCompatibilityId { get; init; }
@@ -240,7 +247,11 @@ public sealed class ChoiceDefinition
     /// <summary>Default text for an omitted choice label and for an automatic scene continuation.</summary>
     public const string ContinueLabelText = "Continue";
 
-    /// <summary>Stable key within the scene (declaration index), recorded in <c>ChoiceMade</c> events.</summary>
+    /// <summary>Stable key within the scene, recorded in <c>ChoiceMade</c> events and saved choice history.</summary>
+    /// <remarks>
+    /// Keep a key bound to the same intended choice across story revisions. Declaration-index keys such as
+    /// <c>c0</c> can change meaning when choices are inserted or reordered.
+    /// </remarks>
     public required string Key { get; init; }
 
     /// <summary>Compiled identity of this choice's gameplay outcome, independent of presentation and position.</summary>
