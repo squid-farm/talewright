@@ -62,14 +62,15 @@ public sealed class StorySourceTests : IDisposable
         using var payload = new MemoryStream();
         gzip.CopyTo(payload);
         var reader = new MessagePackReader(new ReadOnlySequence<byte>(payload.ToArray()));
-        Assert.Equal(3, reader.ReadArrayHeader());
-        Assert.Equal(3, reader.ReadInt32());
+        Assert.Equal(4, reader.ReadArrayHeader());
+        Assert.Equal(4, reader.ReadInt32());
         Assert.Equal(1, reader.ReadArrayHeader());
         Assert.Equal(2, reader.ReadArrayHeader());
         Assert.Equal(1, reader.ReadArrayHeader());
         Assert.Equal(StorySource.ManifestFileName, reader.ReadString());
         Assert.Equal(1, reader.ReadArrayHeader());
         Assert.Equal("hello 😀", reader.ReadString());
+        Assert.Equal(0, reader.ReadArrayHeader());
         Assert.Equal(0, reader.ReadArrayHeader());
         Assert.True(reader.End);
     }

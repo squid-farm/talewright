@@ -444,6 +444,73 @@ def run_published_web(browser, results):
     return 0
 
 
+def run_published_theme(browser, results, prepared):
+    theme_story = PROJECT / "PublishedThemeStory"
+    archive = ROOT / "artifacts/standalone-theme.zip"
+    web_root = ROOT / "artifacts/standalone-theme"
+    archive.unlink(missing_ok=True)
+    if web_root.exists():
+        shutil.rmtree(web_root)
+
+    if prepared:
+        if not PREPARED_INPUTS.exists():
+            extract_prepared_archive()
+        test_assembly, _ = validate_prepared_inputs()
+        publish_environment = dict(
+            os.environ, TALEWRIGHT_PUBLISH_TEMPLATE_DIRECTORY=str(PREPARED_INPUTS / TEMPLATE_OUTPUT),
+        )
+        run([
+            "dotnet", PREPARED_INPUTS / CLI_OUTPUT / "Talewright.Cli.dll", "publish",
+            theme_story, "-a", "--target", "web", "--output", archive,
+        ], env=publish_environment)
+    else:
+        test_assembly = BIN / TEST_ASSEMBLY
+        with tempfile.TemporaryDirectory(prefix="published-theme-templates-", dir=ROOT / "artifacts") as temporary:
+            template_output = Path(temporary) / "templates"
+            version_result = run(
+                ["dotnet", "run", "--project", ROOT / "tooling/cli/src/Talewright.Cli",
+                 "-c", "Release", "--", "--version"],
+                capture_output=True, text=True,
+            )
+            version = version_result.stdout.strip().split("+", 1)[0]
+            if not version:
+                raise RuntimeError("The local CLI did not report its release version.")
+            template_environment = dict(
+                os.environ, TALEWRIGHT_PUBLISH_TEMPLATE_OUTPUT=str(template_output),
+            )
+            run([
+                "bash", ROOT / ".github/scripts/package_publish_template.sh", version, "web",
+            ], env=template_environment)
+            publish_environment = dict(
+                os.environ, TALEWRIGHT_PUBLISH_TEMPLATE_DIRECTORY=str(template_output),
+            )
+            run([
+                "dotnet", "run", "--project", ROOT / "tooling/cli/src/Talewright.Cli",
+                "-c", "Release", "--", "publish", theme_story, "-a", "--target", "web",
+                "--output", archive,
+            ], env=publish_environment)
+    web_root.mkdir(parents=True)
+    run(["unzip", "-oq", archive, "-d", web_root])
+
+    name = f"published-theme-{browser}"
+    report = results / f"{name}.trx"
+    remove_reports(results, name)
+    environment = dict(
+        os.environ, TALEWRIGHT_STANDALONE="1", TALEWRIGHT_PUBLISHED_TITLE="Published theme fixture",
+        TALEWRIGHT_WEB_ROOT=str(web_root), TALEWRIGHT_WEB_BASE_PATH="/games/published-theme",
+        TALEWRIGHT_TEST_RESULTS=str(results), BROWSER=browser,
+    )
+    job = Job(name, web_test_command(
+        "FullyQualifiedName~PublishedThemeTests", name, results, None, test_assembly, prepared,
+    ), environment, report)
+    if run_jobs([job], 1, results):
+        return 1
+    counters = ET.parse(report).find(".//{*}Counters")
+    if counters is None or int(counters.attrib["executed"]) == 0 or int(counters.attrib["failed"]) != 0:
+        raise RuntimeError(f"Published theme browser report has no executed tests or contains failures: {report}")
+    return 0
+
+
 def stop(process):
     try:
         os.killpg(process.pid, signal.SIGTERM)
@@ -537,7 +604,9 @@ def native_environment(temporary, results):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=["prepare-web", "install-browsers", "web", "published-web", "linux"])
+    parser.add_argument("suite", choices=[
+        "prepare-web", "install-browsers", "web", "published-web", "published-theme", "linux",
+    ])
     parser.add_argument("--browser", choices=["all", "chromium", "firefox", "webkit"], default="all")
     parser.add_argument("--prepared", action="store_true",
                         default=os.environ.get("TALEWRIGHT_E2E_PREPARED") == "1",
@@ -555,7 +624,7 @@ def main():
     args = parser.parse_args()
     if args.probe and (args.suite != "linux" or args.filter):
         parser.error("--probe is Linux-only and cannot be combined with --filter")
-    if args.prepared and args.suite not in ("web", "published-web"):
+    if args.prepared and args.suite not in ("web", "published-web", "published-theme"):
         parser.error("--prepared is only available for web suites")
     jobs = 1 if args.probe else args.jobs
     results = ROOT / "artifacts/test-results"
@@ -567,6 +636,10 @@ def main():
         if not args.prepared or args.browser == "all":
             parser.error("published-web requires --prepared and one browser")
         return run_published_web(args.browser, results)
+    if args.suite == "published-theme":
+        if args.browser == "all":
+            parser.error("published-theme requires one browser")
+        return run_published_theme(args.browser, results, args.prepared)
     if args.suite in ("web", "install-browsers"):
         browsers = ["chromium", "firefox", "webkit"] if args.browser == "all" else [args.browser]
         if args.suite == "install-browsers":

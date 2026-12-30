@@ -6,12 +6,12 @@ using MessagePack;
 
 namespace Talewright.Talemark.Compilation;
 
-/// <summary>A compressed binary publication format for desktop story text; images remain external.</summary>
+/// <summary>A compressed binary publication format for desktop story text; images and stylesheets remain external.</summary>
 public static class DesktopStoryPack
 {
     public const string FileExtension = ".storypack";
     private static readonly byte[] Magic = "TWRPACK1"u8.ToArray();
-    private const int PayloadVersion = 3;
+    private const int PayloadVersion = 4;
     private const int ChunkChars = 16384;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -25,7 +25,7 @@ public static class DesktopStoryPack
         {
             using (var payload = File.Create(payloadPath, 4096, FileOptions.SequentialScan))
             {
-                WriteArrayHeader(payload, 3);
+                WriteArrayHeader(payload, 4);
                 MessagePackSerializer.Serialize(payload, PayloadVersion);
                 WriteArrayHeader(payload, source.Files.Count);
                 foreach (var (path, text) in source.Files.OrderBy(entry => entry.Key, StringComparer.Ordinal))
@@ -41,6 +41,11 @@ public static class DesktopStoryPack
                 foreach (var path in imagePaths)
                 {
                     WriteString(payload, ValidateImagePath(path));
+                }
+                WriteArrayHeader(payload, source.StylesheetPaths.Count);
+                foreach (var path in source.StylesheetPaths.Order(StringComparer.Ordinal))
+                {
+                    WriteString(payload, path);
                 }
             }
 
@@ -91,10 +96,11 @@ public static class DesktopStoryPack
             using var gzip = new GZipStream(compressedInput, CompressionMode.Decompress, leaveOpen: true);
             using var counting = new CountingReadStream(gzip);
             using var reader = new MessagePackStreamReader(counting, leaveOpen: true);
-            if (ReadArrayHeader(reader) != 3)
+            var payloadShape = ReadArrayHeader(reader);
+            if (payloadShape is not (3 or 4))
                 throw new InvalidDataException("The story pack has an invalid payload shape.");
             var version = ReadInteger(reader);
-            if (version != PayloadVersion)
+            if (version is not (3 or PayloadVersion) || payloadShape != version)
                 throw new InvalidDataException($"Unsupported story pack version '{version}'.");
 
             var fileCount = ReadArrayHeader(reader);
@@ -120,6 +126,18 @@ public static class DesktopStoryPack
                     throw new InvalidDataException($"The story pack contains duplicate image path '{path}'.");
             }
 
+            var stylesheets = new HashSet<string>(StringComparer.Ordinal);
+            if (version >= 4)
+            {
+                var stylesheetCount = ReadArrayHeader(reader);
+                for (var index = 0; index < stylesheetCount; index++)
+                {
+                    var path = ReadString(reader);
+                    if (!stylesheets.Add(path))
+                        throw new InvalidDataException($"The story pack contains duplicate stylesheet path '{path}'.");
+                }
+            }
+
             if (!reader.RemainingBytes.IsEmpty || counting.ReadByte() != -1)
                 throw new InvalidDataException("The story pack has trailing payload data.");
             if (counting.BytesRead != payloadLength)
@@ -129,7 +147,7 @@ public static class DesktopStoryPack
             if (!files.ContainsKey(StorySource.ManifestFileName))
                 throw new InvalidDataException("The story pack has no root manifest.");
 
-            return new StorySource(files, images);
+            return new StorySource(files, images, stylesheets);
         }
         catch (Exception ex) when (ex is MessagePackSerializationException or EndOfStreamException
             or DecoderFallbackException or OverflowException)

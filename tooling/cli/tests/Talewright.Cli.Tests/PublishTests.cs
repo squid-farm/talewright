@@ -342,6 +342,8 @@ public sealed class PublishTests : IDisposable
     public void Universal_desktop_has_one_shared_story_and_each_split_runtime_is_self_contained()
     {
         var image = AddImages();
+        const string css = ":root { --desktop-publish-test: loaded; }";
+        AddStylesheet("themes/desktop.css", css);
         var publication = SplitBuilds();
         Assert.Equal(0, RunControlled(new UnreadableInput(), inputRedirected: true,
             publication: publication, args: ["-a", "--target", "desktop"]).Code);
@@ -354,6 +356,11 @@ public sealed class PublishTests : IDisposable
                 entry.FullName.EndsWith(".talewright.yaml", StringComparison.Ordinal));
             Assert.DoesNotContain(zip.Entries, entry => PublishCommand.DesktopRuntimes.Any(runtime =>
                 entry.FullName.StartsWith("Publish/internal/" + runtime + "/story/", StringComparison.Ordinal)));
+            using (var pack = zip.GetEntry("Publish/story.storypack")!.Open())
+                Assert.Contains("themes/desktop.css", DesktopStoryPack.Read(pack).StylesheetPaths);
+            using (var stylesheet = zip.GetEntry("Publish/story/themes/desktop.css")!.Open())
+            using (var reader = new StreamReader(stylesheet))
+                Assert.Equal(css, reader.ReadToEnd());
             using var stream = zip.GetEntry("Publish/story/images/maps/camp.PNG")!.Open();
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
@@ -365,6 +372,7 @@ public sealed class PublishTests : IDisposable
             using var zip = ZipFile.OpenRead(Path.Combine(SplitDirectory, $"publish-{runtime}.zip"));
             AssertDesktopRoot(zip, "Publish");
             Assert.NotNull(zip.GetEntry("Publish/internal/story.storypack"));
+            Assert.NotNull(zip.GetEntry("Publish/internal/story/themes/desktop.css"));
             Assert.NotNull(zip.GetEntry("Publish/internal/story/images/maps/camp.PNG"));
             Assert.DoesNotContain(zip.Entries, entry =>
                 entry.FullName.EndsWith(".tale", StringComparison.Ordinal) ||
@@ -469,6 +477,7 @@ public sealed class PublishTests : IDisposable
     public void Web_index_versions_each_staged_file_independently_of_text_only_edits()
     {
         var image = AddImages();
+        File.WriteAllText(Path.Combine(Story, "unused.css"), ":root { --unused: true; }");
         var publication = PublishCommand.Operations.Default with
         {
             BuildHost = (working, _, _, _, _, _) =>
@@ -489,6 +498,7 @@ public sealed class PublishTests : IDisposable
             Assert.Equal(index.Keys.Order(), zip.Entries.Where(entry => entry.FullName.StartsWith("story/", StringComparison.Ordinal) &&
                 entry.FullName != "story/index.json").Select(entry => entry.FullName["story/".Length..]).Order());
             Assert.Equal(Convert.ToHexString(SHA256.HashData(image)), index["images/maps/camp.PNG"]);
+            Assert.DoesNotContain("unused.css", index.Keys);
             return index;
         }
         var original = Publish();
@@ -498,6 +508,54 @@ public sealed class PublishTests : IDisposable
         Assert.NotEqual(original["chapters/main.tale"], changed["chapters/main.tale"]);
         Assert.DoesNotContain("images/notes.txt", changed.Keys);
         Assert.DoesNotContain("private-notes.txt", changed.Keys);
+    }
+
+    [Fact]
+    public void Declared_stylesheets_are_copied_and_indexed_for_story_and_web_archives()
+    {
+        const string css = ":root { --published-theme-test: loaded; }";
+        var stylesheet = AddStylesheet("themes/custom.css", css);
+
+        var storyResult = RunControlled(new UnreadableInput(), inputRedirected: true);
+        Assert.Equal(0, storyResult.Code);
+        using (var storyArchive = ZipFile.OpenRead(Zip))
+        using (var entry = storyArchive.GetEntry("themes/custom.css")!.Open())
+        using (var reader = new StreamReader(entry))
+            Assert.Equal(css, reader.ReadToEnd());
+
+        var webResult = RunControlled(new UnreadableInput(), inputRedirected: true,
+            args: ["-a", "--target", "web", "--force"]);
+        Assert.Equal(0, webResult.Code);
+        using var webArchive = ZipFile.OpenRead(Zip);
+        using var stylesheetStream = webArchive.GetEntry("story/themes/custom.css")!.Open();
+        using var stylesheetReader = new StreamReader(stylesheetStream);
+        Assert.Equal(css, stylesheetReader.ReadToEnd());
+        using var indexStream = webArchive.GetEntry("story/index.json")!.Open();
+        var index = JsonSerializer.Deserialize<Dictionary<string, string>>(indexStream)!;
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(stylesheet))),
+            index["themes/custom.css"]);
+    }
+
+    [Fact]
+    public void Stylesheet_copy_failure_reports_publication_error_without_creating_an_archive()
+    {
+        AddStylesheet("themes/custom.css", ":root {}");
+        var publication = TemplatePublication with
+        {
+            CopyFile = (source, destination) =>
+            {
+                if (source.EndsWith("custom.css", StringComparison.Ordinal))
+                    throw new IOException("injected stylesheet copy failure");
+                File.Copy(source, destination);
+            },
+        };
+
+        var result = RunControlled(new UnreadableInput(), inputRedirected: true, publication: publication);
+
+        Assert.Equal(2, result.Code);
+        Assert.Contains(CliDiagnosticCodes.IoFailure, result.Error);
+        Assert.Contains("Publication failed: injected stylesheet copy failure", result.Error);
+        Assert.False(File.Exists(Zip));
     }
 
     [Fact]
@@ -1319,6 +1377,16 @@ public sealed class PublishTests : IDisposable
         File.WriteAllText(Path.Combine(Story, "chapters", "main.tale"),
             "=== a\n{image(\"maps/camp.PNG\")}\n-> END");
         return bytes;
+    }
+
+    private string AddStylesheet(string path, string css)
+    {
+        var manifest = Path.Combine(Story, StorySource.ManifestFileName);
+        File.AppendAllText(manifest, $"\ntheme:\n  stylesheets:\n    - {path}\n");
+        var stylesheet = Path.Combine(Story, path.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(stylesheet)!);
+        File.WriteAllText(stylesheet, css);
+        return stylesheet;
     }
 
     [Fact]

@@ -168,8 +168,8 @@ theme:
 ```
 
 The compiler validates and preserves this ordered list. Folder play, ZIP uploads,
-and embedded stories apply these stylesheets in order. Published games and the
-Author Debugger are handled separately.
+embedded stories, and published games apply these stylesheets in order. The
+Author Debugger is handled separately.
 
 ## Declare story scripts
 
