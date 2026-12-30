@@ -27,7 +27,7 @@ jobs:
       reference: ${{ steps.plan.outputs.reference }}
       publish: ${{ steps.plan.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Decide whether the image changed
@@ -52,7 +52,7 @@ jobs:
       - name: Save validated candidate
         if: steps.plan.outputs.publish == 'true'
         run: docker save talewright-ui-tests:candidate | gzip > "${{ runner.temp }}/ui-test-image.tar.gz"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.plan.outputs.publish == 'true'
         with:
           name: ui-test-image-candidate
@@ -75,13 +75,13 @@ jobs:
     env:
       IMAGE_REFERENCE: ${{ needs.validate.outputs.reference }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ui-test-image-candidate
           path: ${{ runner.temp }}/ui-test-image
       - name: Load validated candidate
         run: docker load -i "${{ runner.temp }}/ui-test-image/ui-test-image.tar.gz"
-      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
