@@ -130,6 +130,30 @@ public sealed class StoryRenameTests
         analysis.Diagnostics.Select(diagnostic => $"{diagnostic.Severity} {diagnostic.Code} {diagnostic.Location}").Order().ToArray();
 
     [Fact]
+    public void Rename_keeps_the_declared_script_during_validation()
+    {
+        const string script = "scripts/hook.js";
+        var files = Story.Files.ToDictionary(StringComparer.Ordinal);
+        files[StorySource.ManifestFileName] += $"\nscripts: [{script}]";
+        var source = new StorySource(files, ["images/map.png"], ["styles/base.css"], [script]);
+        var workspace = new StoryWorkspace(source);
+        var analysis = StoryAnalyzer.Analyze(source);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Code == CompilerDiagnosticCodes.InvalidStoryScript);
+
+        var result = StoryRename.Rename(analysis, Find(source, "town.tale", "=== |town.gate"), "town.portal",
+            (edited, token) =>
+            {
+                Assert.Same(source.Assets, edited.Assets);
+                var renamed = workspace.AnalyzeEdited(edited, token);
+                Assert.Equal([script], renamed.Story!.Scripts);
+                return renamed;
+            });
+
+        Assert.Null(result.Refusal);
+        Assert.NotEmpty(result.Edits);
+    }
+
+    [Fact]
     public void Story_compiles_without_errors()
     {
         Assert.DoesNotContain(Analysis.Value.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);

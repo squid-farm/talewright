@@ -65,8 +65,7 @@ public sealed class StoryWorkspace
     private readonly object _gate = new();
     private readonly object _currentFileGate = new();
     private readonly Dictionary<string, string> _disk;
-    private readonly HashSet<string> _imagePaths;
-    private readonly HashSet<string> _stylesheetPaths;
+    private StoryAssetCatalogue _assets;
     private readonly Dictionary<string, (int Version, string Text)> _open = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TaleFileSyntax> _syntax = new(StringComparer.Ordinal);
     private readonly CompilerOptions _options;
@@ -96,8 +95,7 @@ public sealed class StoryWorkspace
         Func<string, CancellationToken, TaleFileSyntax>? parseSyntax = null)
     {
         _disk = source.Files.ToDictionary(StringComparer.Ordinal);
-        _imagePaths = source.ImagePaths.ToHashSet(StringComparer.Ordinal);
-        _stylesheetPaths = source.StylesheetPaths.ToHashSet(StringComparer.Ordinal);
+        _assets = source.Assets;
         _options = options ?? CompilerOptions.Default;
         _missingMetadata = requiresProjectMetadata && options is null;
         _analyze = analyze ?? ((snapshot, compilerOptions, token) =>
@@ -189,13 +187,9 @@ public sealed class StoryWorkspace
     /// <summary>Updates the image catalogue without reading image content. Hosts forward create/delete events.</summary>
     public void UpdateImage(string path, bool exists)
     {
-        if (!path.StartsWith("images/", StringComparison.Ordinal) || path.Contains('\\') ||
-            path.Split('/').Any(segment => segment is "" or "." or "..") || path.Contains(':'))
-            throw new ArgumentException("Expected a relative images/ path without traversal.", nameof(path));
         lock (_gate)
         {
-            if (exists) _imagePaths.Add(path);
-            else _imagePaths.Remove(path);
+            _assets = _assets.WithImage(path, exists);
             Invalidate();
         }
     }
@@ -265,8 +259,7 @@ public sealed class StoryWorkspace
             }
 
             Dictionary<string, string> files;
-            string[] images;
-            string[] stylesheets;
+            StoryAssetCatalogue assets;
             long tagRevision;
             lock (_gate)
             {
@@ -274,12 +267,11 @@ public sealed class StoryWorkspace
                 if (snapshot is null)
                     foreach (var (openPath, document) in _open)
                         files[openPath] = document.Text;
-                images = _imagePaths.ToArray();
-                stylesheets = _stylesheetPaths.ToArray();
+                assets = _assets;
                 tagRevision = _tagRevision;
             }
             files[path] = text;
-            var source = new StorySource(files, images, stylesheets);
+            var source = StorySource.FromFiles(files, assets);
             var syntax = path.EndsWith(StorySource.TaleExtension, StringComparison.OrdinalIgnoreCase)
                 ? GetSyntax(path, text, cancellationToken)
                 : null;
@@ -302,7 +294,7 @@ public sealed class StoryWorkspace
 
             lock (_gate)
             {
-                if (_tagRevision == tagRevision && TryGetText(path, out var current) &&
+                if (_tagRevision == tagRevision && ReferenceEquals(_assets, assets) && TryGetText(path, out var current) &&
                     string.Equals(current, text, StringComparison.Ordinal))
                     _currentFileAnalysis = new(path, text, snapshot, tagRevision, analysis);
             }
@@ -364,7 +356,7 @@ public sealed class StoryWorkspace
             }
             var files = new Dictionary<string, string>(_disk, StringComparer.Ordinal);
             foreach (var (path, document) in _open) files[path] = document.Text;
-            var snapshot = new StorySource(files, _imagePaths, _stylesheetPaths);
+            var snapshot = StorySource.FromFiles(files, _assets);
             var shared = new SharedAnalysis(_revision);
             shared.SetCompletion(_current is { } current
                 ? Task.FromResult(new AnalysisUpdate(_revision, current, true))
