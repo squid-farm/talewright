@@ -9,7 +9,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _transition = new(1, 1);
     private readonly string _ownerId = Guid.NewGuid().ToString("N");
-    private readonly List<StoryAssets.Lease> _leases = [];
+    private readonly List<StoryStylesheetResolver> _active = [];
     private Task<IJSObjectReference>? _module;
     private StoryAssets? _assets;
     private string[] _paths = [];
@@ -34,75 +34,59 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (ReferenceEquals(_assets, assets) && _paths.SequenceEqual(paths, StringComparer.Ordinal)) return;
 
-            var next = new List<(StoryAssets.Lease Lease, string Url)>();
-            foreach (var path in paths)
-            {
-                if (assets is null)
-                {
-                    diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad,
-                        PlayerDiagnosticCause.Unavailable, warning: true);
-                    continue;
-                }
-
-                StoryAssets.Lease? lease = null;
-                try
-                {
-                    lease = assets.Acquire(path, js);
-                    next.Add((lease, await lease.Url));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
-                    or ObjectDisposedException or JSException)
-                {
-                    diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad, ex, warning: true);
-                    if (lease is not null) await lease.DisposeAsync();
-                }
-            }
-
-            if (_module is null && next.Count == 0 && _leases.Count == 0)
-            {
-                _assets = assets;
-                _paths = paths;
-                return;
-            }
-
+            var next = new List<(StoryStylesheetResolver Resolver, string Url)>();
             try
             {
-                var module = await GetModuleAsync();
-                var urls = next.Select(item => item.Url).ToArray();
-                var failures = await module.InvokeAsync<int[]>("replace", new object?[] { _ownerId, urls });
-                var failedIndexes = failures.ToHashSet();
-                var active = new List<StoryAssets.Lease>();
-                for (var index = 0; index < next.Count; ++index)
+                foreach (var path in paths)
                 {
-                    var item = next[index];
-                    if (failedIndexes.Contains(index))
+                    if (assets is null)
                     {
                         diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad,
-                            PlayerDiagnosticCause.StorageOrNetwork, warning: true);
-                        await item.Lease.DisposeAsync();
+                            PlayerDiagnosticCause.Unavailable, warning: true);
+                        continue;
                     }
-                    else
-                    {
-                        active.Add(item.Lease);
-                    }
+
+                    var resolver = new StoryStylesheetResolver(assets, js, await GetModuleAsync(), diagnostics);
+                    if (await resolver.ResolveAsync(path) is { } url) next.Add((resolver, url));
+                    else await resolver.DisposeAsync();
                 }
 
-                await ReleaseAsync(_leases);
-                _leases.Clear();
-                _leases.AddRange(active);
-                _assets = assets;
-                _paths = paths;
+                if (next.Count > 0 || _active.Count > 0)
+                {
+                    var module = await GetModuleAsync();
+                    var urls = next.Select(item => item.Url).ToArray();
+                    var failures = (await module.InvokeAsync<int[]>("replace", new object?[] { _ownerId, urls })).ToHashSet();
+                    await ReleaseActiveAsync();
+                    for (var index = 0; index < next.Count; ++index)
+                    {
+                        var resolver = next[index].Resolver;
+                        if (failures.Contains(index))
+                        {
+                            diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad,
+                                PlayerDiagnosticCause.StorageOrNetwork, warning: true);
+                            await resolver.DisposeAsync();
+                        }
+                        else
+                        {
+                            _active.Add(resolver);
+                        }
+                    }
+                    next.Clear();
+                }
             }
             catch (JSException ex)
             {
                 diagnostics.Record(PlayerDiagnosticOperation.StylesheetLoad, ex, warning: true);
                 await ClearAfterFailureAsync(diagnostics);
-                await ReleaseAsync(_leases);
-                _leases.Clear();
-                await ReleaseAsync(next.Select(item => item.Lease));
-                _assets = assets;
-                _paths = paths;
+                await ReleaseActiveAsync();
             }
+            finally
+            {
+                foreach (var item in next) await item.Resolver.DisposeAsync();
+            }
+
+            _assets = assets;
+            _paths = paths;
         }
         finally
         {
@@ -120,7 +104,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
 
     private async Task ClearAfterFailureAsync(PlayerDiagnostics diagnostics)
     {
-        if (_module is null) return;
+        if (_module is not { IsCompletedSuccessfully: true }) return;
         try
         {
             await (await _module).InvokeVoidAsync("clear", _ownerId);
@@ -131,9 +115,10 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
         }
     }
 
-    private static async Task ReleaseAsync(IEnumerable<StoryAssets.Lease> leases)
+    private async Task ReleaseActiveAsync()
     {
-        foreach (var lease in leases) await lease.DisposeAsync();
+        foreach (var stylesheet in _active) await stylesheet.DisposeAsync();
+        _active.Clear();
     }
 
     public async ValueTask DisposeAsync()
@@ -145,7 +130,7 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
             _disposed = true;
             try
             {
-                if (_module is not null)
+                if (_module is { IsCompletedSuccessfully: true })
                     await (await _module).InvokeVoidAsync("clear", _ownerId);
             }
             catch (JSDisconnectedException)
@@ -153,22 +138,15 @@ public sealed class StoryStylesheetOwner(IJSRuntime js) : IAsyncDisposable
             }
             finally
             {
-                try
+                await ReleaseActiveAsync();
+                if (_module is { IsCompletedSuccessfully: true })
                 {
-                    await ReleaseAsync(_leases);
-                }
-                finally
-                {
-                    _leases.Clear();
-                    if (_module is not null)
+                    try
                     {
-                        try
-                        {
-                            await (await _module).DisposeAsync();
-                        }
-                        catch (JSDisconnectedException)
-                        {
-                        }
+                        await (await _module).DisposeAsync();
+                    }
+                    catch (JSDisconnectedException)
+                    {
                     }
                 }
             }

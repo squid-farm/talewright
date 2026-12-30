@@ -66,7 +66,7 @@ internal sealed class ImageStoryFiles : IDisposable
         using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create,
             leaveOpen: true))
         {
-            foreach (var path in source.Files.Keys.Concat(source.ImagePaths))
+            foreach (var path in source.Files.Keys.Concat(source.ImagePaths).Concat(source.StylesheetPaths))
             {
                 using var entry = archive.CreateEntry(prefix + path).Open();
                 using var input = File.OpenRead(Path.Combine(Root, path));
@@ -74,6 +74,16 @@ internal sealed class ImageStoryFiles : IDisposable
             }
         }
         return buffer.ToArray();
+    }
+
+    public void AddBackgroundTheme()
+    {
+        File.AppendAllText(Path.Combine(Root, StorySource.ManifestFileName), "\ntheme:\n  stylesheets: [theme.css]\n");
+        File.WriteAllText(TalePath, "=== start\nCSS background test.\n-> END");
+        File.WriteAllText(Path.Combine(Root, "theme.css"), "@import 'styles/background.css';");
+        Directory.CreateDirectory(Path.Combine(Root, "styles"));
+        File.WriteAllText(Path.Combine(Root, "styles", "background.css"),
+            ".tw-paragraph { background: magenta url(../images/pixel.png); padding: 20px; }");
     }
 
     public void AddSourceAboveFormerFolderLimits()
