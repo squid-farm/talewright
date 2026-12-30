@@ -98,9 +98,9 @@ public sealed class SceneImageRevealTests : PlayerTest
             await WaitForRequest(name);
             gates[name].TrySetResult();
             var image = Page.GetByAltText(alt, new() { Exact = true });
-            await Page.WaitForFunctionAsync("""
+            await WaitForElement(image, """
                 image => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0
-                """, await image.ElementHandleAsync(), new() { Timeout = 30_000 });
+                """, 30_000);
             await image.EvaluateAsync("image => image.decode()");
         }
 
@@ -176,7 +176,7 @@ public sealed class SceneImageRevealTests : PlayerTest
             {
                 Assert.True(await Choices.First.EvaluateAsync<bool>("el => el.getBoundingClientRect().top > innerHeight"));
                 var beforeScroll = await Page.EvaluateAsync<double>("scrollY");
-                if (input == "keyboard") await Page.Keyboard.PressAsync("PageDown");
+                if (input == "keyboard") await Driver.PressAsync("PageDown");
                 else if (input == "wheel") await Page.Mouse.WheelAsync(0, 300);
                 else if (input == "pointer")
                 {

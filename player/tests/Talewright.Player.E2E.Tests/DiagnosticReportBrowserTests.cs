@@ -71,18 +71,18 @@ public sealed class DiagnosticReportBrowserTests(WebHostFixture host, ITestOutpu
         await opener.ClickAsync();
         await Expect(report).ToBeFocusedAsync();
 
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Close diagnostics" })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(report).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Download diagnostic report" })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Close diagnostics" })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(report).ToBeFocusedAsync();
 
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(opener).ToBeFocusedAsync();
 
@@ -147,11 +147,11 @@ public sealed class DiagnosticReportBrowserTests(WebHostFixture host, ITestOutpu
         var report = Page.GetByLabel("Diagnostic report");
         var close = Page.GetByRole(AriaRole.Button, new() { Name = "Close diagnostics" });
         await Expect(report).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(close).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await Driver.PressAsync("Tab");
         await Expect(report).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Driver.PressAsync("Shift+Tab");
         await Expect(close).ToBeFocusedAsync();
     }
 
@@ -170,7 +170,7 @@ public sealed class DiagnosticReportBrowserTests(WebHostFixture host, ITestOutpu
         await Page.GetByRole(AriaRole.Button, new() { Name = "Diagnostics", Exact = true }).ClickAsync();
         var report = Page.GetByLabel("Diagnostic report");
         await Expect(report).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Driver.PressAsync("Escape");
         await Expect(Page.Locator("dialog.tw-diagnostic-report")).ToBeHiddenAsync();
         await Expect(more).ToBeFocusedAsync();
 
