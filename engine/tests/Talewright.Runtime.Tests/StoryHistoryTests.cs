@@ -901,6 +901,74 @@ public class StoryHistoryTests
     }
 
     [Fact]
+    public void Mixed_history_normalizes_legacy_redo_and_branches_like_live_history()
+    {
+        var story = Compile(yaml: BuildManifest(declareVariables: true).Build(), tale: """
+            === a
+            The road.
+            * [Go] -> first
+            === first
+            The gate.
+            -> second
+            === second
+            The path.
+            -> final
+            === final
+            The fork.
+            * [Finish] -> END
+            * [Start over] -> a
+            """);
+        var live = new StoryHistory(story, 42);
+        live.Choose("c0");
+        live.Choose("c0");
+        live.Back();
+        Assert.Equal(3, live.Cursor);
+
+        var bytes = live.Save();
+        var save = SaveFormat.Read(bytes);
+        var legacy = SaveFormat.Write(save with
+        {
+            Choices = [save.Choices[0], save.Choices[1], save.Choices[3]],
+            Cursor = 2,
+            ReplayEvidence = null,
+            ReplayChoiceIdentities = null,
+            Continuation = null,
+        });
+        var replayed = new List<ReplayTransitionKind>();
+        var restored = StoryHistory.Restore(story, legacy, replayed.Add);
+        Assert.Equal([
+            ReplayTransitionKind.SavedChoice,
+            ReplayTransitionKind.StoredAutomaticTransition,
+            ReplayTransitionKind.InsertedAutomaticTransition,
+            ReplayTransitionKind.SavedChoice,
+        ], replayed);
+        Assert.Equal(bytes, restored.Save());
+        Assert.Equal([false, true, true, false], restored.Transcript.Select(frame => frame.ChosenAutomatically));
+        Assert.Equal(["Go", "Continue", "Continue", null], ChosenLabels(restored).AsEnumerable());
+
+        var fork = restored.ForkAuthor();
+        Assert.Equal(restored.Cursor, fork.Cursor);
+        Assert.Equal(restored.Events, fork.Events);
+        fork.Forward();
+        restored.Forward();
+        Assert.True(restored.Current.IsEnded);
+        Assert.Equal(restored.Events, fork.Events);
+
+        restored.Back();
+        restored.Back();
+        Assert.Equal(0, restored.Cursor);
+        restored.Forward();
+        Assert.Equal(3, restored.Cursor);
+        Assert.Equal(bytes, restored.Save());
+
+        restored.Choose("c1");
+        live.Choose("c1");
+        Assert.False(restored.CanForward);
+        Assert.Equal(live.Save(), restored.Save());
+        AssertEquivalent(live, StoryHistory.Restore(story, restored.Save()));
+    }
+
+    [Fact]
     public void Cleared_scenes_keep_full_history_and_restore_the_clear_flag()
     {
         var story = Compile(yaml: BuildManifest(declareVariables: true).Build(), tale: """

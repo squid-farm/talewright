@@ -136,12 +136,13 @@ public sealed partial class StoryHistory
         {
             var character = ValidateCharacter(story, save, changed: false);
             var origin = ContinuationCheckpoint.Rebuild(story, save.Seed, character, saved.Base!, []);
-            var all = ReplayWithAutomaticContinuations(story, save.Seed, save.Choices, null, character,
-                origin: origin, baseTranscriptLength: saved.BaseTranscriptLength, requestedCursor: save.Cursor,
+            var all = ReplayWithAutomaticContinuations(story, save.Seed, save.Choices.Count,
+                index => new ChoiceInput(save.Choices[index], null), character,
+                origin: origin, requestedCursor: save.Cursor,
                 replayTransitionObserved: replayTransitionObserved);
             var cursor = all.CursorPositions[save.Cursor];
-            return new StoryHistory(story, character, all.CursorSession, all.CursorFrames, all.Choices,
-                new ReplayCursor(cursor, all.Choices.Count), null, null, all.AutomaticChoices, KeyOf(save),
+            return new StoryHistory(story, character, all.CursorSession, all.CursorFrames, all.Steps,
+                new ReplayCursor(cursor, all.Steps.Count), null, KeyOf(save),
                 all.CursorAutomaticContinuationError)
             {
                 _origin = origin,
@@ -162,7 +163,7 @@ public sealed partial class StoryHistory
         var current = ContinuationCheckpoint.Rebuild(story, save.Seed, character, saved.Current!, notes);
         var session = current.Resume(story, save.Seed, character);
         var history = new StoryHistory(story, character, session, [new HistoryFrame(session.Current!)], [],
-            new ReplayCursor(0, 0), null, null, [], KeyOf(save), null)
+            new ReplayCursor(0, 0), null, KeyOf(save), null)
         {
             _origin = current,
             _prefix = new SavedTranscriptFrames(saved.Transcript!),
