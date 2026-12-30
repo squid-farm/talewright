@@ -30,10 +30,12 @@ public sealed partial class StoryHistory
     public const int MaxSaveBytes = SaveFormat.MaxSaveBytes;
     private const string AutomaticContinuationErrorMessage =
         "Stopped after 1,000 automatic scene transitions to prevent a runaway chain. Check the story for a loop of bare or trigger diverts.";
-    private readonly List<string> _choices = [];
-    private readonly List<bool> _automaticChoices = [];
+    private enum StepOrigin { Player, Automatic }
+    private readonly record struct ChoiceInput(string Key, ReadOnlyMemory<byte>? Identity);
+    private readonly record struct HistoryStep(ChoiceInput Input, StepOrigin Origin);
+
+    private readonly List<HistoryStep> _steps = [];
     private List<byte[]>? _evidence;
-    private List<byte[]>? _replayChoiceIdentities;
     private StorySession _session;
     private List<HistoryFrame> _frames;
     private ReplayCursor _timeline;
@@ -50,24 +52,20 @@ public sealed partial class StoryHistory
         _frames = [new HistoryFrame(_session.Start())];
         TriggerSaveId = TriggerSaveFiredSince(eventStart);
         _evidence = CanRecordEvidence(story) ? [ReplayEvidence.Start(story, _session, Character, initialState)] : null;
-        _replayChoiceIdentities = _evidence is null ? null : [];
         ContinueAutomatically();
     }
 
     private StoryHistory(StoryDefinition story, CharacterSelection? character, StorySession session,
-        List<HistoryFrame> frames, IEnumerable<string> choices, ReplayCursor timeline, List<byte[]>? evidence,
-        List<byte[]>? replayChoiceIdentities,
-        IEnumerable<bool> automaticChoices, string? restoredProgressKey, string? automaticContinuationError)
+        List<HistoryFrame> frames, List<HistoryStep> steps, ReplayCursor timeline, List<byte[]>? evidence,
+        string? restoredProgressKey, string? automaticContinuationError)
     {
         Story = story;
         Character = character;
         _session = session;
         _frames = frames;
-        _choices.AddRange(choices);
-        _automaticChoices.AddRange(automaticChoices);
+        _steps = steps;
         _timeline = timeline;
         _evidence = evidence;
-        _replayChoiceIdentities = replayChoiceIdentities;
         RestoredProgressKey = restoredProgressKey;
         AutomaticContinuationError = automaticContinuationError;
     }
@@ -102,8 +100,8 @@ public sealed partial class StoryHistory
             throw new InvalidOperationException("This playthrough continued across a story update, so it can't be opened in the Author Debugger. Use a save made from the start with the current story version.");
         }
 
-        var keys = new List<string?>(_choices.Count);
-        ReplayWithAutomaticContinuations(Story, Seed, _choices, _replayChoiceIdentities,
+        var keys = new List<string?>(_steps.Count);
+        ReplayWithAutomaticContinuations(Story, Seed, _steps.Count, ReplayInputAt,
             Character, liveKeys: keys);
         var unavailable = keys.IndexOf(null);
         if (unavailable >= 0)
@@ -124,7 +122,7 @@ public sealed partial class StoryHistory
         var eventStart = _session.Events.Count;
         var frame = _session.Choose(key);
         TriggerSaveId = TriggerSaveFiredSince(eventStart);
-        AppendChoice(key, choice, previousFrame, frame, eventStart, automatically: false);
+        RecordLiveChoice(choice, previousFrame, frame, eventStart, StepOrigin.Player);
         RestoredProgressKey = null;
         ContinueAutomatically();
     }
@@ -158,12 +156,10 @@ public sealed partial class StoryHistory
     private void MoveTo(ReplayCursor timeline)
     {
         var replay = ReplayWithAutomaticContinuations(Story, Seed,
-            _choices.Take(timeline.Position).ToArray(),
-            _replayChoiceIdentities?.Take(timeline.Position).ToArray(), Character, origin: _origin,
-            baseTranscriptLength: _prefix.Count);
+            timeline.Position, ReplayInputAt, Character, origin: _origin);
         _session = replay.Session;
         _frames = replay.Frames;
-        _timeline = new ReplayCursor(replay.Choices.Count, timeline.Length);
+        _timeline = new ReplayCursor(replay.Steps.Count, timeline.Length);
         AutomaticContinuationError = replay.AutomaticContinuationError;
         TriggerSaveId = null;
         RestoredProgressKey = null;
@@ -177,32 +173,41 @@ public sealed partial class StoryHistory
             .LastOrDefault(trigger => savingTriggers.Contains(trigger.TriggerId))?.TriggerId;
     }
 
-    private void AppendChoice(string key, ChoiceView choice, StoryFrame previousFrame, StoryFrame frame,
-        int eventStart, bool automatically)
+    private void RecordLiveChoice(ChoiceView choice, StoryFrame previousFrame, StoryFrame frame,
+        int eventStart, StepOrigin origin)
     {
-        if (_evidence is not null && choice.ReplayIdentity is { } identity)
+        var step = new HistoryStep(new ChoiceInput(choice.Key, choice.ReplayIdentity), origin);
+        RecordStep(_steps, _timeline.Position, step, ref _evidence, previousFrame, _session, eventStart);
+        _timeline = _timeline.AfterAppend();
+        AppendChoiceFrame(_frames, choice, frame, origin);
+    }
+
+    private static void RecordStep(List<HistoryStep> steps, int cursor, HistoryStep step,
+        ref List<byte[]>? evidence, StoryFrame previousFrame, StorySession session, int eventStart,
+        ReplayEvidence.HashContext? hashContext = null)
+    {
+        if (evidence is not null && step.Input.Identity is { } identity)
         {
-            var next = ReplayEvidence.Next(_evidence[_timeline.Position], previousFrame, identity,
-                _session.Events, eventStart);
-            _evidence.RemoveRange(_timeline.Position + 1, _evidence.Count - _timeline.Position - 1);
-            _replayChoiceIdentities!.RemoveRange(_timeline.Position,
-                _replayChoiceIdentities.Count - _timeline.Position);
-            _evidence.Add(next);
-            _replayChoiceIdentities.Add(identity.ToArray());
+            var next = hashContext is null
+                ? ReplayEvidence.Next(evidence[cursor], previousFrame, identity, session.Events, eventStart)
+                : ReplayEvidence.Next(hashContext, evidence[cursor], previousFrame, identity, session.Events, eventStart);
+            evidence.RemoveRange(cursor + 1, evidence.Count - cursor - 1);
+            evidence.Add(next);
         }
         else
         {
-            _evidence = null;
-            _replayChoiceIdentities = null;
+            evidence = null;
         }
 
-        _frames[^1] = _frames[^1] with { Chosen = choice.Label, ChosenAutomatically = automatically };
-        _frames.Add(new HistoryFrame(frame));
-        _choices.RemoveRange(_timeline.Position, _timeline.Length - _timeline.Position);
-        _automaticChoices.RemoveRange(_timeline.Position, _timeline.Length - _timeline.Position);
-        _choices.Add(key);
-        _automaticChoices.Add(automatically);
-        _timeline = _timeline.AfterAppend();
+        steps.RemoveRange(cursor, steps.Count - cursor);
+        steps.Add(step);
+    }
+
+    private static void AppendChoiceFrame(List<HistoryFrame> frames, ChoiceView choice, StoryFrame frame,
+        StepOrigin origin)
+    {
+        frames[^1] = frames[^1] with { Chosen = choice.Label, ChosenAutomatically = origin == StepOrigin.Automatic };
+        frames.Add(new HistoryFrame(frame));
     }
 
     private void ContinueAutomatically()
@@ -223,7 +228,7 @@ public sealed partial class StoryHistory
             var eventStart = _session.Events.Count;
             var frame = _session.Choose(StorySession.ContinueKey);
             TriggerSaveId = TriggerSaveFiredSince(eventStart) ?? TriggerSaveId;
-            AppendChoice(StorySession.ContinueKey, choice, previousFrame, frame, eventStart, automatically: true);
+            RecordLiveChoice(choice, previousFrame, frame, eventStart, StepOrigin.Automatic);
             transitions++;
         }
     }
@@ -252,7 +257,13 @@ public sealed partial class StoryHistory
         return null;
     }
 
-    private bool IsAutomaticChoice(int index) => _automaticChoices[index];
+    private bool IsAutomaticChoice(int index) => _steps[index].Origin == StepOrigin.Automatic;
+
+    private ChoiceInput ReplayInputAt(int index)
+    {
+        var input = _steps[index].Input;
+        return _evidence is null ? input with { Identity = null } : input;
+    }
 
     public byte[] Save(SaveSummary? summary = null)
     {
@@ -275,7 +286,7 @@ public sealed partial class StoryHistory
             throw new InvalidOperationException("Saving is unavailable for this story. Ask the author to enable save compatibility for their custom extensions.");
         }
 
-        if (_choices.Any(c => c.Length > SaveFormat.MaxChoiceKeyLength))
+        if (_steps.Any(step => step.Input.Key.Length > SaveFormat.MaxChoiceKeyLength))
         {
             throw new InvalidOperationException("This story contains a choice identifier that is too long to save. Contact the story author.");
         }
@@ -286,12 +297,13 @@ public sealed partial class StoryHistory
             StoryVersion = Story.Version,
             ContentFingerprint = Story.ContentFingerprint,
             Seed = Seed,
-            Choices = _choices.ToArray(),
+            Choices = _steps.Select(step => step.Input.Key).ToArray(),
             Cursor = Cursor,
             Character = Character,
             Summary = summary,
             ReplayEvidence = _evidence is null ? null : ReplayEvidence.Encode(_evidence[^1], Cursor),
-            ReplayChoiceIdentities = _replayChoiceIdentities?.Select(identity => identity.ToArray()).ToArray(),
+            ReplayChoiceIdentities = _evidence is null ? null
+                : _steps.Select(step => step.Input.Identity!.Value.ToArray()).ToArray(),
             Continuation = progressKeyOnly ? ProgressContinuation() : CaptureContinuation(),
             TalemarkVersion = Story.TalemarkVersion,
         };
@@ -386,8 +398,11 @@ public sealed partial class StoryHistory
         AutomaticReplay replay;
         try
         {
-            replay = ReplayWithAutomaticContinuations(story, save.Seed, save.Choices,
-                save.ReplayChoiceIdentities, character, recordEvidence: true,
+            replay = ReplayWithAutomaticContinuations(story, save.Seed, save.Choices.Count,
+                index => save.ReplayChoiceIdentities is { } identities
+                    ? new ChoiceInput(save.Choices[index], identities[index])
+                    : new ChoiceInput(save.Choices[index], null),
+                character, recordEvidence: true,
                 requestedCursor: save.Cursor, replayTransitionObserved: replayTransitionObserved);
         }
         catch (InvalidDataException ex) when (changed)
@@ -403,9 +418,8 @@ public sealed partial class StoryHistory
         }
 
         var normalizedCursor = replay.CursorPositions[save.Cursor];
-        return new StoryHistory(story, character, replay.CursorSession, replay.CursorFrames, replay.Choices,
-            new ReplayCursor(normalizedCursor, replay.Choices.Count), replay.Evidence,
-            replay.ReplayChoiceIdentities, replay.AutomaticChoices, KeyOf(save),
+        return new StoryHistory(story, character, replay.CursorSession, replay.CursorFrames, replay.Steps,
+            new ReplayCursor(normalizedCursor, replay.Steps.Count), replay.Evidence, KeyOf(save),
             replay.CursorAutomaticContinuationError);
     }
 
@@ -432,10 +446,8 @@ public sealed partial class StoryHistory
     private sealed record AutomaticReplay(
         StorySession Session,
         List<HistoryFrame> Frames,
-        List<string> Choices,
-        List<bool> AutomaticChoices,
+        List<HistoryStep> Steps,
         List<byte[]>? Evidence,
-        List<byte[]>? ReplayChoiceIdentities,
         int[] CursorPositions,
         string? AutomaticContinuationError,
         StorySession CursorSession,
@@ -444,95 +456,53 @@ public sealed partial class StoryHistory
         byte[]? SavedEvidence);
 
     private static AutomaticReplay ReplayWithAutomaticContinuations(StoryDefinition story, ulong seed,
-        IReadOnlyList<string> choices, IReadOnlyList<byte[]>? replayChoiceIdentities,
+        int inputCount, Func<int, ChoiceInput> inputAt,
         CharacterSelection? character, bool recordEvidence = false, List<string?>? liveKeys = null,
-        ContinuationCheckpoint? origin = null, int baseTranscriptLength = 0, int? requestedCursor = null,
+        ContinuationCheckpoint? origin = null, int? requestedCursor = null,
         Action<ReplayTransitionKind>? replayTransitionObserved = null)
     {
         var session = origin is null ? new StorySession(story, seed, character: character)
             : origin.Resume(story, seed, character);
         var initialState = origin is null ? ReplayEvidence.InitialState(story, session.State) : [];
-        var frames = new List<HistoryFrame>(choices.Count + 1) { new(origin is null ? session.Start() : session.Current!) };
+        var frames = new List<HistoryFrame>(inputCount + 1) { new(origin is null ? session.Start() : session.Current!) };
         var evidence = recordEvidence && origin is null && CanRecordEvidence(story)
-            ? new List<byte[]>(choices.Count + 1) { ReplayEvidence.Start(story, session, character, initialState) } : null;
+            ? new List<byte[]>(inputCount + 1) { ReplayEvidence.Start(story, session, character, initialState) } : null;
         byte[]? savedEvidence = evidence is null ? null : evidence[0];
-        var replayedIdentities = evidence is null ? null : new List<byte[]>(choices.Count);
         using var evidenceHashContext = evidence is null ? null : ReplayEvidence.CreateHashContext();
-        var replayedChoices = new List<string>(choices.Count);
-        var automaticChoices = new List<bool>(choices.Count);
-        var cursorPositions = new int[choices.Count + 1];
+        var steps = new List<HistoryStep>(inputCount);
+        var cursorPositions = new int[inputCount + 1];
         var savedIndex = 0;
         string? automaticContinuationError = null;
         StorySession? cursorSession = null;
         List<HistoryFrame>? cursorFrames = null;
         string? cursorAutomaticContinuationError = null;
 
-        void AdvanceEvidence(StoryFrame previousFrame, ReadOnlyMemory<byte>? identity,
-            int eventStart, bool fromSavedTimeline)
+        void RecordReplayChoice(HistoryStep step, ChoiceView choice, StoryFrame previousFrame, StoryFrame nextFrame,
+            int eventStart, ReplayTransitionKind transitionKind)
         {
-            var previousEvidence = evidence is { Count: > 0 } ? evidence[^1] : null;
-            var evidenceMatchesSaved = previousEvidence is not null
-                && ReferenceEquals(previousEvidence, savedEvidence);
-            byte[]? nextEvidence = null;
-            if (identity is { } replayIdentity && evidence is not null && replayedIdentities is not null)
+            var previousEvidence = evidence?[^1];
+            RecordStep(steps, steps.Count, step, ref evidence, previousFrame, session, eventStart, evidenceHashContext);
+            // Inserted transitions count only in the normalized timeline's evidence.
+            if (transitionKind != ReplayTransitionKind.InsertedAutomaticTransition && savedEvidence is not null)
             {
-                nextEvidence = ReplayEvidence.Next(evidenceHashContext!, previousEvidence!, previousFrame,
-                    replayIdentity, session.Events, eventStart);
-                evidence.Add(nextEvidence);
-                replayedIdentities.Add(replayIdentity.ToArray());
-            }
-            else
-            {
-                evidence = null;
-                replayedIdentities = null;
+                savedEvidence = step.Input.Identity is not { } identity ? null
+                    : ReferenceEquals(previousEvidence, savedEvidence) && evidence is not null ? evidence[^1]
+                    : ReplayEvidence.Next(savedEvidence, previousFrame, identity, session.Events, eventStart);
             }
 
-            if (fromSavedTimeline && savedEvidence is not null && identity is { } savedIdentity)
-            {
-                savedEvidence = evidenceMatchesSaved && nextEvidence is not null
-                    ? nextEvidence
-                    : ReplayEvidence.Next(savedEvidence, previousFrame, savedIdentity, session.Events, eventStart);
-            }
-            else if (fromSavedTimeline)
-            {
-                savedEvidence = null;
-            }
-        }
-
-        void Record(string key, ChoiceView choice, StoryFrame previousFrame, StoryFrame nextFrame,
-            int eventStart, ReadOnlyMemory<byte>? identity, bool automatically,
-            bool fromSavedTimeline, ReplayTransitionKind transitionKind)
-        {
-            AdvanceEvidence(previousFrame, identity, eventStart, fromSavedTimeline);
-
-            frames[^1] = frames[^1] with { Chosen = choice.Label, ChosenAutomatically = automatically };
-            frames.Add(new HistoryFrame(nextFrame));
-            replayedChoices.Add(key);
-            automaticChoices.Add(automatically);
-            liveKeys?.Add(key);
+            AppendChoiceFrame(frames, choice, nextFrame, step.Origin);
             replayTransitionObserved?.Invoke(transitionKind);
         }
 
         void CaptureRequestedCursor()
         {
-            if (requestedCursor is { } cursor && cursor < choices.Count && cursor <= savedIndex
-                && cursorPositions[cursor] == replayedChoices.Count && cursorSession is null)
+            if (requestedCursor is { } cursor && cursor < inputCount && cursor <= savedIndex
+                && cursorPositions[cursor] == steps.Count && cursorSession is null)
             {
                 cursorSession = session.ForkForReplayCursor();
                 cursorFrames = [.. frames];
                 cursorAutomaticContinuationError = automaticContinuationError;
             }
-        }
-
-        bool IsMatchingStoredAutomaticChoice(int index, ReadOnlyMemory<byte>? identity)
-        {
-            if (choices[index] != StorySession.ContinueKey)
-            {
-                return false;
-            }
-            return replayChoiceIdentities is null
-                || (identity is { } replayIdentity
-                    && replayChoiceIdentities[index].AsSpan().SequenceEqual(replayIdentity.Span));
         }
 
         void ContinueAutomatically()
@@ -543,7 +513,7 @@ public sealed partial class StoryHistory
             {
                 if (transitions == MaxAutomaticTransitions)
                 {
-                    if (savedIndex < choices.Count)
+                    if (savedIndex < inputCount)
                     {
                         throw ReplayFailure();
                     }
@@ -555,12 +525,13 @@ public sealed partial class StoryHistory
 
                 var previousFrame = session.Current!;
                 var choice = previousFrame.Choices.Single(choice => choice.Key == StorySession.ContinueKey);
-                var storedAutomaticChoice = savedIndex < choices.Count
-                    && IsMatchingStoredAutomaticChoice(savedIndex, choice.ReplayIdentity);
+                var storedAutomaticChoice = savedIndex < inputCount
+                    && MatchesAutomaticChoice(inputAt(savedIndex), choice.ReplayIdentity);
                 var eventStart = session.Events.Count;
                 var nextFrame = session.Choose(StorySession.ContinueKey);
-                Record(StorySession.ContinueKey, choice, previousFrame, nextFrame, eventStart,
-                    choice.ReplayIdentity, automatically: true, fromSavedTimeline: storedAutomaticChoice,
+                liveKeys?.Add(StorySession.ContinueKey);
+                RecordReplayChoice(new(new ChoiceInput(choice.Key, choice.ReplayIdentity), StepOrigin.Automatic),
+                    choice, previousFrame, nextFrame, eventStart,
                     storedAutomaticChoice
                         ? ReplayTransitionKind.StoredAutomaticTransition
                         : ReplayTransitionKind.InsertedAutomaticTransition);
@@ -572,77 +543,73 @@ public sealed partial class StoryHistory
                 }
                 for (var index = boundaryStart; index <= savedIndex; index++)
                 {
-                    cursorPositions[index] = replayedChoices.Count;
+                    cursorPositions[index] = steps.Count;
                 }
             }
         }
 
         ContinueAutomatically();
-        cursorPositions[savedIndex] = replayedChoices.Count;
+        cursorPositions[savedIndex] = steps.Count;
         CaptureRequestedCursor();
-        while (savedIndex < choices.Count && automaticContinuationError is null)
+        while (savedIndex < inputCount && automaticContinuationError is null)
         {
             ContinueAutomatically();
-            cursorPositions[savedIndex] = replayedChoices.Count;
+            cursorPositions[savedIndex] = steps.Count;
             CaptureRequestedCursor();
-            if (automaticContinuationError is not null || savedIndex >= choices.Count)
+            if (automaticContinuationError is not null || savedIndex >= inputCount)
             {
                 break;
             }
-            var key = choices[savedIndex];
+            var input = inputAt(savedIndex);
             var previousFrame = session.Current!;
             var eventStart = session.Events.Count;
             ChoiceView? choice;
-            ReadOnlyMemory<byte>? identity;
-            if (replayChoiceIdentities is not null)
+            if (input.Identity is { } identity)
             {
-                if (!session.ChooseReplay(replayChoiceIdentities[savedIndex], out choice) || choice is null)
+                if (!session.ChooseReplay(identity.Span, out choice) || choice is null)
                 {
                     throw ReplayFailure();
                 }
-                identity = replayChoiceIdentities[savedIndex];
                 var selectedKey = choice.Key;
                 liveKeys?.Add(previousFrame.Choices.Any(offered => offered.Key == selectedKey) ? selectedKey : null);
             }
             else
             {
-                choice = previousFrame.Choices.FirstOrDefault(candidate => candidate.Key == key);
+                choice = previousFrame.Choices.FirstOrDefault(candidate => candidate.Key == input.Key);
                 if (choice is null)
                 {
                     throw ReplayFailure();
                 }
-                identity = choice.ReplayIdentity;
-                session.Choose(key);
-                liveKeys?.Add(key);
+                input = input with { Identity = choice.ReplayIdentity };
+                session.Choose(input.Key);
+                liveKeys?.Add(input.Key);
             }
 
-            var next = session.Current!;
-            AdvanceEvidence(previousFrame, identity, eventStart, fromSavedTimeline: true);
-
-            frames[^1] = frames[^1] with { Chosen = choice.Label };
-            frames.Add(new HistoryFrame(next));
-            replayedChoices.Add(key);
-            automaticChoices.Add(false);
-            replayTransitionObserved?.Invoke(ReplayTransitionKind.SavedChoice);
+            RecordReplayChoice(new HistoryStep(input, StepOrigin.Player), choice, previousFrame, session.Current!,
+                eventStart, ReplayTransitionKind.SavedChoice);
             savedIndex++;
-            cursorPositions[savedIndex] = replayedChoices.Count;
+            cursorPositions[savedIndex] = steps.Count;
         }
 
         if (automaticContinuationError is null)
         {
             ContinueAutomatically();
-            cursorPositions[savedIndex] = replayedChoices.Count;
+            cursorPositions[savedIndex] = steps.Count;
         }
 
-        cursorPositions[savedIndex] = replayedChoices.Count;
+        cursorPositions[savedIndex] = steps.Count;
         CaptureRequestedCursor();
         cursorSession ??= session;
         cursorFrames ??= frames;
 
-        return new AutomaticReplay(session, frames, replayedChoices, automaticChoices,
-            evidence, replayedIdentities, cursorPositions, automaticContinuationError,
+        return new AutomaticReplay(session, frames, steps, evidence, cursorPositions, automaticContinuationError,
             cursorSession, cursorFrames,
-            requestedCursor == choices.Count ? automaticContinuationError : cursorAutomaticContinuationError,
+            requestedCursor == inputCount ? automaticContinuationError : cursorAutomaticContinuationError,
             savedEvidence);
     }
+
+    private static bool MatchesAutomaticChoice(ChoiceInput input, ReadOnlyMemory<byte>? identity) =>
+        input.Key == StorySession.ContinueKey
+        && (input.Identity is not { } stored
+            || (identity is { } current && stored.Span.SequenceEqual(current.Span)));
 }
