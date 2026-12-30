@@ -177,6 +177,36 @@ public sealed class ItemVariableTests
         Assert.Contains(new VarId("copy"), text.Keys);
     }
 
+    [Fact]
+    public void Discovery_resolves_a_large_reverse_declared_alias_chain()
+    {
+        const int declarationCount = 2_000;
+        var world = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = Manifest,
+            ["main.tale"] = "=== start\n-> END",
+        })).Story!.World;
+        var declarations = Enumerable.Range(0, declarationCount)
+            .Select(index => new VariableDeclaration(new VarId($"value-{index}"),
+                index == 0 ? "1" : $"var:value-{index - 1}", false,
+                new SourceLocation("main.tale", index + 1, 1)))
+            .Reverse()
+            .Append(new VariableDeclaration(new VarId("label"),
+                "\"value: {var:value-1999}\"", false, new SourceLocation("main.tale", declarationCount + 1, 1)))
+            .ToArray();
+        var numbers = world.ExactVariables.ToDictionary();
+        var text = world.TextVariables.ToDictionary();
+        var diagnostics = new DiagnosticBag();
+
+        var unresolved = VariableDiscovery.Resolve(world, world.Flags.ToHashSet(), [new("start")],
+            declarations, numbers, text, CompilerOptions.Default, diagnostics, []);
+
+        Assert.Empty(unresolved);
+        Assert.Empty(diagnostics.Items);
+        Assert.Equal(declarationCount, numbers.Count);
+        Assert.Contains(new VarId("label"), text.Keys);
+    }
+
     [Theory]
     [InlineData(null, "iron-ore")]
     [InlineData("item:iron-ore", "iron-ore")]
