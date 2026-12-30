@@ -59,6 +59,37 @@ public sealed class ArchiveImageTests
     }
 
     [Fact]
+    public async Task Stylesheets_share_the_archive_asset_source_and_bounded_read_chunks()
+    {
+        const int stylesheetBytes = 100_000;
+        using var input = new MemoryStream();
+        using (var archive = new ZipArchive(input, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var writer = new StreamWriter(archive.CreateEntry(StorySource.ManifestFileName).Open()))
+                writer.Write(TestStories.DefaultYaml + "\ntheme:\n  stylesheets:\n    - theme.css\n");
+            using (var writer = new StreamWriter(archive.CreateEntry("main.tale").Open()))
+                writer.Write("=== start\nArchive theme.\n-> END");
+            using (var stylesheet = archive.CreateEntry("theme.css").Open())
+            {
+                var block = new byte[10_000];
+                Array.Fill(block, (byte)'x');
+                for (var remaining = stylesheetBytes; remaining > 0; remaining -= Math.Min(block.Length, remaining))
+                    stylesheet.Write(block.AsSpan(0, Math.Min(block.Length, remaining)));
+            }
+        }
+
+        input.Position = 0;
+        await using var loaded = ArchiveStoryImages.Open(input);
+        Assert.True(StoryCompiler.Compile(loaded.Source).Success);
+        Assert.Contains("theme.css", loaded.Source.StylesheetPaths);
+        await using var stream = await loaded.Images!.OpenAsync("theme.css");
+        var chunk = new byte[stylesheetBytes];
+        Assert.Equal(64 * 1024, await stream.ReadAsync(chunk));
+        Assert.Equal(64 * 1024, stream.Position);
+        Assert.Equal(stylesheetBytes - 64 * 1024, await stream.ReadAsync(chunk));
+    }
+
+    [Fact]
     public void Malformed_archive_releases_input()
     {
         var malformed = new MemoryStream([1, 2, 3]);

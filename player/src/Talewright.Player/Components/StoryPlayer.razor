@@ -85,7 +85,7 @@
     public PlayerDiagnostics? Report { get; set; }
 
     [CascadingParameter]
-    public StoryImages? Images { get; set; }
+    public StoryAssets? Images { get; set; }
 
     [CascadingParameter]
     public StoryImageWarmer? SharedImageWarmer { get; set; }
@@ -184,7 +184,7 @@
     private Task _autosaveTail = Task.CompletedTask;
     private int _autosaveCheckStartedGeneration = -1;
     private StoryImageWarmer? _ownedImageWarmer;
-    private StoryImages? _warmingImages;
+    private StoryAssets? _warmingImages;
     private readonly object _warmOwner = new();
     private bool _imageHandoffPending;
     private readonly PlayerApiSnapshotBuilder _apiSnapshotBuilder = new();

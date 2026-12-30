@@ -118,8 +118,8 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
     private string? _requestedScene = requestedScene;
     private readonly ulong _randomSeed = DeterministicDice.NewSeed();
     private string _seed = "";
-    public StoryImages? Images { get; private set; }
-    private readonly List<StoryImages> _retiredImages = [];
+    public StoryAssets? Images { get; private set; }
+    private readonly List<StoryAssets> _retiredImages = [];
     public string Root { get; } = root;
     public StoryDefinition? Story { get; private set; }
     public IReadOnlyList<Diagnostic> Diagnostics { get; private set; } = [];
@@ -524,7 +524,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
     private void AdoptImages(StorySource source)
     {
         var previous = Images;
-        Images = StoryImages.FromDirectory(source, Root);
+        Images = StoryAssets.FromDirectory(source, Root);
         previous?.Dispose();
         if (previous is not null) _retiredImages.Add(previous);
     }

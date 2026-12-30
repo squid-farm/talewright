@@ -167,8 +167,35 @@ theme:
     - styles/dark-parchment.css
 ```
 
-The compiler validates and preserves this ordered list. Loading story stylesheets
-in the player and Debugger is handled separately and is not included yet.
+The compiler validates and preserves this ordered list. Folder play, ZIP uploads,
+and embedded stories apply these stylesheets in order. Published games and the
+Author Debugger are handled separately.
+
+### Styling the player
+
+Themes can set the player's `--tw-*` custom properties: colors
+(`--tw-bg`, `--tw-fg`, `--tw-muted`, `--tw-accent`, `--tw-panel`,
+`--tw-border`, `--tw-error`, `--tw-warning`), fonts (`--tw-font`,
+`--tw-ui-font`), and layout (`--tw-base-font-size`,
+`--tw-transcript-max-width`, `--tw-transcript-line-height`,
+`--tw-toolbar-offset`, `--tw-choices-margin`,
+`--tw-scene-title-margin-top`). The stable `.tw-*` classes are styling hooks;
+for example, `.tw-transcript`, `.tw-paragraph`, `.tw-choice`, `.tw-sheet`,
+`.tw-media`, and `.tw-settings`.
+
+Reader settings are applied on the document root as `data-tw-theme`,
+`data-tw-text-size`, `data-tw-hide-mechanical-notes`,
+`data-tw-reading-width`, `data-tw-line-spacing`, and `data-tw-reduced-motion`.
+These settings provide reader-selected defaults, but they are not guaranteed
+to override story CSS. Story stylesheets load after the player's stylesheet,
+so normal CSS specificity and source-order rules decide which style wins. This
+lets you theme freely, but a theme can conflict with a reader's chosen settings.
+Story CSS is not sandboxed: selectors using `!important` can also override
+accessibility styles. Check your theme with reader settings enabled and consider
+how each choice affects accessibility.
+
+In this slice, keep stylesheets self-contained; relative `url()` and `@import`
+references and custom font files are not supported yet.
 
 ## After moving files
 

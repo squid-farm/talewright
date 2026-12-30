@@ -3,22 +3,22 @@ using Talewright.Talemark.Compilation;
 
 namespace Talewright.Player.Library;
 
-/// <summary>A retained, compressed story archive. Expanded image bytes are read only on demand.</summary>
-public sealed class ArchiveStoryImages : IStoryImageSource
+/// <summary>A retained, compressed story archive. Image and stylesheet bytes are read only on demand.</summary>
+public sealed class ArchiveStoryImages : IStoryAssetSource
 {
     private readonly object _sync = new();
     private readonly Stream _input;
     private readonly ZipArchive _archive;
-    private readonly IReadOnlyDictionary<string, ZipArchiveEntry> _images;
+    private readonly IReadOnlyDictionary<string, ZipArchiveEntry> _assets;
     private readonly HashSet<ImageStream> _streams = [];
     private bool _disposed;
 
     internal ArchiveStoryImages(Stream input, ZipArchive archive,
-        IReadOnlyDictionary<string, ZipArchiveEntry> images)
+        IReadOnlyDictionary<string, ZipArchiveEntry> assets)
     {
         _input = input;
         _archive = archive;
-        _images = images;
+        _assets = assets;
     }
 
     /// <summary>Takes ownership of a readable, seekable ZIP stream, including on failure.</summary>
@@ -28,9 +28,12 @@ public sealed class ArchiveStoryImages : IStoryImageSource
         try
         {
             archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-            var source = StorySource.FromZip(archive, out var images);
-            var owner = new ArchiveStoryImages(input, archive, images);
-            return new(source, StoryImages.FromSource(source, owner));
+            IReadOnlyDictionary<string, ZipArchiveEntry> stylesheets;
+            var source = StorySource.FromZipWithAssets(archive, out var images, out stylesheets);
+            var assets = images.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            foreach (var (path, entry) in stylesheets) assets[path] = entry;
+            var owner = new ArchiveStoryImages(input, archive, assets);
+            return new(source, StoryAssets.FromSource(source, owner));
         }
         catch
         {
@@ -46,8 +49,8 @@ public sealed class ArchiveStoryImages : IStoryImageSource
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_images.TryGetValue(path, out var entry))
-                throw new FileNotFoundException($"Image '{path}' is unavailable in the story archive.", path);
+            if (!_assets.TryGetValue(path, out var entry))
+                throw new FileNotFoundException($"Asset '{path}' is unavailable in the story archive.", path);
             var stream = new ImageStream(this, entry.Open(), cancellationToken);
             _streams.Add(stream);
             return ValueTask.FromResult<Stream>(stream);
