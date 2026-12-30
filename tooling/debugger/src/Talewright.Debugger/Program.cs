@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Photino.Blazor;
 using Photino.NET;
+using Talewright.Player;
 using Talewright.Player.Diagnostics;
 using Talewright.Player.Library;
 using Talewright.Player.Preferences;
@@ -73,13 +74,17 @@ internal static class Program
             window = app.MainWindow;
             if (player is not null)
             {
-                player.SetTitle = title => app.MainWindow.SetTitle(title);
-                app.MainWindow.SetTitle("Talewright").SetSize(1200, 850).SetUseOsDefaultSize(false).Center();
+                player.SetTitle = title => app.MainWindow.SetTitle(PhotinoTitle.Clamp(title));
+                app.MainWindow
+                    .SetTitle(PhotinoTitle.Clamp("Talewright"))
+                    .SetSize(1200, 850)
+                    .SetUseOsDefaultSize(false)
+                    .Center();
             }
             else
             {
                 mapExportDialog!.Attach(app.MainWindow);
-                app.MainWindow.SetTitle("Talewright Author Debugger").SetSize(1400, 950)
+                app.MainWindow.SetTitle(PhotinoTitle.Clamp("Talewright Author Debugger")).SetSize(1400, 950)
                     .SetUseOsDefaultSize(false).Center();
             }
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
