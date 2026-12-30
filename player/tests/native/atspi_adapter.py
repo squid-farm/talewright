@@ -148,6 +148,7 @@ class Desktop:
 
     def click_at(self, x, y):
         self.activate_window()
+        self.when_ready(lambda: True, f"click at ({x}, {y})")
         pyatspi.Registry.generateMouseEvent(x, y, "b1c")
 
     def drag(self, from_x, from_y, to_x, to_y):
