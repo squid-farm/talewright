@@ -101,6 +101,9 @@ events. Hosts register the store as a scoped service; use `ReaderPresentation` a
 initialize it before rendering and cascade diagnostics. Web hosts should load
 `PlayerPreferencesBootstrap.js` before the player stylesheet to apply saved preferences before
 first paint; `ReaderPresentation` initializes the store for both web and desktop reader surfaces.
+Keep the bootstrap script alongside `PlayerPreferences.js`: the live module imports it for the
+shared reading-layout rule. The bootstrap's marked JSON block defines the v1 width and spacing
+values, defaults and CSS hooks; the player assembly embeds it for the store and Settings dialog.
 
 Settings dropdowns open an in-page accessible listbox so option text and row padding scale with
 the text-size preference, including on desktop hosts whose operating-system popup menus do

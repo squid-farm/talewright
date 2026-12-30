@@ -44,15 +44,13 @@ public sealed record PlayerPreferences(
     public const int CurrentVersion = 1;
     public const int DefaultTextSizePercent = 100;
     public static IReadOnlyList<int> SupportedTextSizes { get; } = Array.AsReadOnly([100, 125, 150, 175, 200]);
-    public static IReadOnlyList<PlayerReadingWidth> SupportedReadingWidths { get; } =
-        Array.AsReadOnly([PlayerReadingWidth.Narrow, PlayerReadingWidth.Normal, PlayerReadingWidth.Wide]);
-    public static IReadOnlyList<PlayerLineSpacing> SupportedLineSpacings { get; } =
-        Array.AsReadOnly([PlayerLineSpacing.Compact, PlayerLineSpacing.Normal, PlayerLineSpacing.Relaxed]);
+    public static IReadOnlyList<PlayerReadingWidth> SupportedReadingWidths => ReadingLayoutOptions.Width.Values;
+    public static IReadOnlyList<PlayerLineSpacing> SupportedLineSpacings => ReadingLayoutOptions.Spacing.Values;
     public static IReadOnlyList<PlayerReducedMotion> SupportedReducedMotions { get; } =
         Array.AsReadOnly([PlayerReducedMotion.System, PlayerReducedMotion.Reduce]);
     public static PlayerPreferences Default { get; } =
         new(CurrentVersion, PlayerTheme.System, DefaultTextSizePercent, false,
-            PlayerReadingWidth.Normal, PlayerLineSpacing.Normal, PlayerReducedMotion.System);
+            ReadingLayoutOptions.Width.Default, ReadingLayoutOptions.Spacing.Default, PlayerReducedMotion.System);
 
     public static bool IsSupportedTextSize(int percent) => SupportedTextSizes.Contains(percent);
 }
@@ -98,8 +96,8 @@ public sealed class PlayerPreferencesStore(
         await _module.InvokeVoidAsync("applyTheme", ThemeValue(Current.Theme));
         await _module.InvokeVoidAsync("applyTextSize", Current.TextSizePercent);
         await _module.InvokeVoidAsync("applyHideMechanicalNotes", Current.HideMechanicalNotes);
-        await _module.InvokeVoidAsync("applyReadingWidth", ReadingWidthValue(Current.ReadingWidth));
-        await _module.InvokeVoidAsync("applyLineSpacing", LineSpacingValue(Current.LineSpacing));
+        await _module.InvokeVoidAsync("applyReadingWidth", ReadingLayoutOptions.Width.ToWire(Current.ReadingWidth));
+        await _module.InvokeVoidAsync("applyLineSpacing", ReadingLayoutOptions.Spacing.ToWire(Current.LineSpacing));
         await _module.InvokeVoidAsync("applyReducedMotion", ReducedMotionValue(Current.ReducedMotion));
         _initialized = true;
     }
@@ -152,37 +150,24 @@ public sealed class PlayerPreferencesStore(
         await PersistAsync(module);
     }
 
-    public async Task SetReadingWidthAsync(PlayerReadingWidth readingWidth)
+    public Task SetReadingWidthAsync(PlayerReadingWidth readingWidth) =>
+        UpdateReadingLayoutAsync("applyReadingWidth", ReadingLayoutOptions.Width.ToWire(readingWidth),
+            current => current with { ReadingWidth = readingWidth });
+
+    public Task SetLineSpacingAsync(PlayerLineSpacing lineSpacing) =>
+        UpdateReadingLayoutAsync("applyLineSpacing", ReadingLayoutOptions.Spacing.ToWire(lineSpacing),
+            current => current with { LineSpacing = lineSpacing });
+
+    private async Task UpdateReadingLayoutAsync(string apply, string wireValue, Func<PlayerPreferences, PlayerPreferences> update)
     {
-        if (!Enum.IsDefined(readingWidth))
-        {
-            throw new ArgumentOutOfRangeException(nameof(readingWidth), readingWidth, "Unknown player reading width.");
-        }
         var module = _module;
         if (!_initialized || module is null)
         {
             throw new InvalidOperationException("Player preferences must be initialized before they can be changed.");
         }
 
-        Current = Current with { Version = PlayerPreferences.CurrentVersion, ReadingWidth = readingWidth };
-        await module.InvokeVoidAsync("applyReadingWidth", ReadingWidthValue(readingWidth));
-        await PersistAsync(module);
-    }
-
-    public async Task SetLineSpacingAsync(PlayerLineSpacing lineSpacing)
-    {
-        if (!Enum.IsDefined(lineSpacing))
-        {
-            throw new ArgumentOutOfRangeException(nameof(lineSpacing), lineSpacing, "Unknown player line spacing.");
-        }
-        var module = _module;
-        if (!_initialized || module is null)
-        {
-            throw new InvalidOperationException("Player preferences must be initialized before they can be changed.");
-        }
-
-        Current = Current with { Version = PlayerPreferences.CurrentVersion, LineSpacing = lineSpacing };
-        await module.InvokeVoidAsync("applyLineSpacing", LineSpacingValue(lineSpacing));
+        Current = update(Current) with { Version = PlayerPreferences.CurrentVersion };
+        await module.InvokeVoidAsync(apply, wireValue);
         await PersistAsync(module);
     }
 
@@ -211,7 +196,8 @@ public sealed class PlayerPreferencesStore(
             var value = JsonSerializer.Serialize(
                 new StoredPreferences(PlayerPreferences.CurrentVersion, ThemeValue(Current.Theme),
                     Current.TextSizePercent, Current.HideMechanicalNotes,
-                    ReadingWidthValue(Current.ReadingWidth), LineSpacingValue(Current.LineSpacing),
+                    ReadingLayoutOptions.Width.ToWire(Current.ReadingWidth),
+                    ReadingLayoutOptions.Spacing.ToWire(Current.LineSpacing),
                     ReducedMotionValue(Current.ReducedMotion)),
                 JsonOptions);
             await module.InvokeVoidAsync("write", value);
@@ -266,8 +252,8 @@ public sealed class PlayerPreferencesStore(
             textSizePercent = PlayerPreferences.DefaultTextSizePercent;
         }
 
-        var readingWidth = ParseReadingWidth(stored.ReadingWidth);
-        var lineSpacing = ParseLineSpacing(stored.LineSpacing);
+        var readingWidth = ParseLayout(stored.ReadingWidth, ReadingLayoutOptions.Width, "reading width", "width");
+        var lineSpacing = ParseLayout(stored.LineSpacing, ReadingLayoutOptions.Spacing, "line spacing", "spacing");
         var reducedMotion = ParseReducedMotion(stored.ReducedMotion);
         return new(PlayerPreferences.CurrentVersion, theme, textSizePercent,
             stored.HideMechanicalNotes ?? false, readingWidth, lineSpacing, reducedMotion);
@@ -281,51 +267,20 @@ public sealed class PlayerPreferencesStore(
         _ => throw new ArgumentOutOfRangeException(nameof(theme), theme, "Unknown player theme."),
     };
 
-    private PlayerReadingWidth ParseReadingWidth(string? value) => value switch
+    private T ParseLayout<T>(string? wire, ReadingLayoutOption<T> option, string name, string fallback)
+        where T : struct, Enum
     {
-        null or "normal" => PlayerReadingWidth.Normal,
-        "narrow" => PlayerReadingWidth.Narrow,
-        "wide" => PlayerReadingWidth.Wide,
-        _ => InvalidReadingWidth(value),
-    };
-
-    private PlayerReadingWidth InvalidReadingWidth(string value)
-    {
-        logger.LogWarning("Stored player reading width '{ReadingWidth}' is unsupported; using the default width.", value);
-        diagnostics?.Record(PlayerDiagnosticOperation.PreferencesRead, PlayerDiagnosticCause.Unsupported, warning: true);
-        return PlayerReadingWidth.Normal;
+        if (wire is null)
+        {
+            return option.Default;
+        }
+        if (!option.TryParse(wire, out var value))
+        {
+            logger.LogWarning("Stored player {Preference} '{Value}' is unsupported; using the default {Fallback}.", name, wire, fallback);
+            diagnostics?.Record(PlayerDiagnosticOperation.PreferencesRead, PlayerDiagnosticCause.Unsupported, warning: true);
+        }
+        return value;
     }
-
-    private PlayerLineSpacing ParseLineSpacing(string? value) => value switch
-    {
-        null or "normal" => PlayerLineSpacing.Normal,
-        "compact" => PlayerLineSpacing.Compact,
-        "relaxed" => PlayerLineSpacing.Relaxed,
-        _ => InvalidLineSpacing(value),
-    };
-
-    private PlayerLineSpacing InvalidLineSpacing(string value)
-    {
-        logger.LogWarning("Stored player line spacing '{LineSpacing}' is unsupported; using the default spacing.", value);
-        diagnostics?.Record(PlayerDiagnosticOperation.PreferencesRead, PlayerDiagnosticCause.Unsupported, warning: true);
-        return PlayerLineSpacing.Normal;
-    }
-
-    private static string ReadingWidthValue(PlayerReadingWidth readingWidth) => readingWidth switch
-    {
-        PlayerReadingWidth.Narrow => "narrow",
-        PlayerReadingWidth.Normal => "normal",
-        PlayerReadingWidth.Wide => "wide",
-        _ => throw new ArgumentOutOfRangeException(nameof(readingWidth), readingWidth, "Unknown player reading width."),
-    };
-
-    private static string LineSpacingValue(PlayerLineSpacing lineSpacing) => lineSpacing switch
-    {
-        PlayerLineSpacing.Compact => "compact",
-        PlayerLineSpacing.Normal => "normal",
-        PlayerLineSpacing.Relaxed => "relaxed",
-        _ => throw new ArgumentOutOfRangeException(nameof(lineSpacing), lineSpacing, "Unknown player line spacing."),
-    };
 
     private PlayerReducedMotion ParseReducedMotion(string? value) => value switch
     {

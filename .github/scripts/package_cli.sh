@@ -99,6 +99,7 @@ for file in "Talewright.Cli$extension" "debug-host/Talewright.Debugger$extension
   publish-assets/player/talewright.css \
   debug-host/publish-assets/player/talewright.css \
   debug-host/publish-assets/player/Preferences/PlayerPreferences.js \
+  debug-host/publish-assets/player/Preferences/PlayerPreferencesBootstrap.js \
   debug-host/publish-assets/player/Components/ReaderSettingsDialog.razor.js \
   debug-host/publish-assets/player/Components/MediaView.razor.js; do
   test -s "$output/$file" || { echo "Missing CLI archive asset: $file" >&2; exit 1; }

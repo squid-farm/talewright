@@ -1,9 +1,10 @@
+import "./PlayerPreferencesBootstrap.js";
+
 const storageKey = "talewright.player.preferences";
 const themes = ["system", "light", "dark"];
 const textSizes = [100, 125, 150, 175, 200];
-const readingWidths = ["narrow", "normal", "wide"];
-const lineSpacings = ["compact", "normal", "relaxed"];
 const reducedMotions = ["system", "reduce"];
+const applyReadingLayout = globalThis[Symbol.for("Talewright.Player.applyReadingLayout")];
 
 export function read() {
     return localStorage.getItem(storageKey);
@@ -36,17 +37,11 @@ export function applyHideMechanicalNotes(hide) {
 }
 
 export function applyReadingWidth(readingWidth) {
-    if (!readingWidths.includes(readingWidth)) {
-        throw new TypeError(`Unknown player reading width '${readingWidth}'.`);
-    }
-    document.documentElement.dataset.twReadingWidth = readingWidth;
+    applyReadingLayout("readingWidth", readingWidth, true);
 }
 
 export function applyLineSpacing(lineSpacing) {
-    if (!lineSpacings.includes(lineSpacing)) {
-        throw new TypeError(`Unknown player line spacing '${lineSpacing}'.`);
-    }
-    document.documentElement.dataset.twLineSpacing = lineSpacing;
+    applyReadingLayout("lineSpacing", lineSpacing, true);
 }
 
 export function applyReducedMotion(reducedMotion) {

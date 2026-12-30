@@ -22,17 +22,17 @@
         Hide mechanical notes
     </label>
     <label for="tw-reading-width">Reading width</label>
-    <select id="tw-reading-width" value="@ReadingWidthValue(_readingWidth)" @onchange="ChangeReadingWidth">
+    <select id="tw-reading-width" value="@ReadingLayoutOptions.Width.ToWire(Preferences.Current.ReadingWidth)" @onchange="ChangeReadingWidth">
         @foreach (var readingWidth in PlayerPreferences.SupportedReadingWidths)
         {
-            <option value="@ReadingWidthValue(readingWidth)">@readingWidth</option>
+            <option value="@ReadingLayoutOptions.Width.ToWire(readingWidth)">@readingWidth</option>
         }
     </select>
     <label for="tw-line-spacing">Line spacing</label>
-    <select id="tw-line-spacing" value="@LineSpacingValue(_lineSpacing)" @onchange="ChangeLineSpacing">
+    <select id="tw-line-spacing" value="@ReadingLayoutOptions.Spacing.ToWire(Preferences.Current.LineSpacing)" @onchange="ChangeLineSpacing">
         @foreach (var lineSpacing in PlayerPreferences.SupportedLineSpacings)
         {
-            <option value="@LineSpacingValue(lineSpacing)">@lineSpacing</option>
+            <option value="@ReadingLayoutOptions.Spacing.ToWire(lineSpacing)">@lineSpacing</option>
         }
     </select>
     <label for="tw-reduced-motion">Reduced motion</label>
@@ -63,8 +63,6 @@
     private ElementReference? _returnFocus;
     private PlayerTheme _theme = PlayerTheme.System;
     private int _textSizePercent = PlayerPreferences.DefaultTextSizePercent;
-    private PlayerReadingWidth _readingWidth = PlayerReadingWidth.Normal;
-    private PlayerLineSpacing _lineSpacing = PlayerLineSpacing.Normal;
     private PlayerReducedMotion _reducedMotion = PlayerReducedMotion.System;
     private bool _hideMechanicalNotes;
 
@@ -72,8 +70,6 @@
     {
         _theme = Preferences.Current.Theme;
         _textSizePercent = Preferences.Current.TextSizePercent;
-        _readingWidth = Preferences.Current.ReadingWidth;
-        _lineSpacing = Preferences.Current.LineSpacing;
         _reducedMotion = Preferences.Current.ReducedMotion;
         _hideMechanicalNotes = Preferences.Current.HideMechanicalNotes;
     }
@@ -132,33 +128,11 @@
         _hideMechanicalNotes = hide;
     }
 
-    private async Task ChangeReadingWidth(ChangeEventArgs args)
-    {
-        var readingWidth = args.Value?.ToString() switch
-        {
-            "narrow" => PlayerReadingWidth.Narrow,
-            "normal" => PlayerReadingWidth.Normal,
-            "wide" => PlayerReadingWidth.Wide,
-            _ => throw new InvalidOperationException($"Unknown reading width selection '{args.Value}'."),
-        };
+    private Task ChangeReadingWidth(ChangeEventArgs args) =>
+        Preferences.SetReadingWidthAsync(ReadingLayoutOptions.Width.ParseSelection(args.Value?.ToString()));
 
-        await Preferences.SetReadingWidthAsync(readingWidth);
-        _readingWidth = readingWidth;
-    }
-
-    private async Task ChangeLineSpacing(ChangeEventArgs args)
-    {
-        var lineSpacing = args.Value?.ToString() switch
-        {
-            "compact" => PlayerLineSpacing.Compact,
-            "normal" => PlayerLineSpacing.Normal,
-            "relaxed" => PlayerLineSpacing.Relaxed,
-            _ => throw new InvalidOperationException($"Unknown line spacing selection '{args.Value}'."),
-        };
-
-        await Preferences.SetLineSpacingAsync(lineSpacing);
-        _lineSpacing = lineSpacing;
-    }
+    private Task ChangeLineSpacing(ChangeEventArgs args) =>
+        Preferences.SetLineSpacingAsync(ReadingLayoutOptions.Spacing.ParseSelection(args.Value?.ToString()));
 
     private async Task ChangeReducedMotion(ChangeEventArgs args)
     {
@@ -172,22 +146,6 @@
         await Preferences.SetReducedMotionAsync(reducedMotion);
         _reducedMotion = reducedMotion;
     }
-
-    private static string ReadingWidthValue(PlayerReadingWidth readingWidth) => readingWidth switch
-    {
-        PlayerReadingWidth.Narrow => "narrow",
-        PlayerReadingWidth.Normal => "normal",
-        PlayerReadingWidth.Wide => "wide",
-        _ => throw new ArgumentOutOfRangeException(nameof(readingWidth), readingWidth, "Unknown player reading width."),
-    };
-
-    private static string LineSpacingValue(PlayerLineSpacing lineSpacing) => lineSpacing switch
-    {
-        PlayerLineSpacing.Compact => "compact",
-        PlayerLineSpacing.Normal => "normal",
-        PlayerLineSpacing.Relaxed => "relaxed",
-        _ => throw new ArgumentOutOfRangeException(nameof(lineSpacing), lineSpacing, "Unknown player line spacing."),
-    };
 
     private static string ReducedMotionValue(PlayerReducedMotion reducedMotion) => reducedMotion switch
     {

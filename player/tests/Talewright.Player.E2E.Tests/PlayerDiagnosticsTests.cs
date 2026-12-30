@@ -253,6 +253,27 @@ public sealed class PreferenceDiagnosticsTests
         Assert.DoesNotContain("private_value", unsupportedReport.CreateReport());
     }
 
+    [Theory]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"private_value","lineSpacing":"relaxed"}""",
+        PlayerReadingWidth.Normal, PlayerLineSpacing.Relaxed)]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide","lineSpacing":"private_value"}""",
+        PlayerReadingWidth.Wide, PlayerLineSpacing.Normal)]
+    public async Task Unsupported_reading_layout_keeps_the_other_option_and_records_a_warning(
+        string stored, PlayerReadingWidth width, PlayerLineSpacing spacing)
+    {
+        var diagnostics = new PlayerDiagnostics();
+        await using var preferences = new PlayerPreferencesStore(
+            new PreferencesJs { Stored = stored }, NullLogger<PlayerPreferencesStore>.Instance, diagnostics);
+
+        await preferences.InitializeAsync();
+
+        Assert.Equal(width, preferences.Current.ReadingWidth);
+        Assert.Equal(spacing, preferences.Current.LineSpacing);
+        var report = diagnostics.CreateReport();
+        Assert.Contains("Warning  Read player settings: unsupported", report);
+        Assert.DoesNotContain("private_value", report);
+    }
+
     private sealed class PreferencesJs : IJSRuntime, IJSObjectReference
     {
         public const string Secret = "PRIVATE_PREFERENCE_CONTENT";

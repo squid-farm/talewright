@@ -29,6 +29,8 @@
           DestinationFiles="$(OutputPath)publish-assets/player/talewright.css" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/wwwroot/Preferences/PlayerPreferences.js"
           DestinationFiles="$(OutputPath)publish-assets/player/Preferences/PlayerPreferences.js" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="../../../../player/src/Talewright.Player/wwwroot/Preferences/PlayerPreferencesBootstrap.js"
+          DestinationFolder="$(OutputPath)publish-assets/player/Preferences" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/Components/ReaderSettingsDialog.razor.js"
           DestinationFiles="$(OutputPath)publish-assets/player/Components/ReaderSettingsDialog.razor.js" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/Components/MediaView.razor.js"
@@ -40,6 +42,8 @@
           DestinationFiles="$(PublishDir)publish-assets/player/talewright.css" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/wwwroot/Preferences/PlayerPreferences.js"
           DestinationFiles="$(PublishDir)publish-assets/player/Preferences/PlayerPreferences.js" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="../../../../player/src/Talewright.Player/wwwroot/Preferences/PlayerPreferencesBootstrap.js"
+          DestinationFolder="$(PublishDir)publish-assets/player/Preferences" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/Components/ReaderSettingsDialog.razor.js"
           DestinationFiles="$(PublishDir)publish-assets/player/Components/ReaderSettingsDialog.razor.js" SkipUnchangedFiles="true" />
     <Copy SourceFiles="../../../../player/src/Talewright.Player/Components/MediaView.razor.js"

@@ -119,6 +119,40 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
     }
 
     [Theory]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"narrow","lineSpacing":"compact"}""", "narrow", "compact")]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"normal","lineSpacing":"normal"}""", "normal", "normal")]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide","lineSpacing":"relaxed"}""", "wide", "relaxed")]
+    [InlineData("""{"version":1,"theme":"dark","lineSpacing":"compact"}""", "normal", "compact")]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide"}""", "wide", "normal")]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"invalid","lineSpacing":"relaxed"}""", "normal", "relaxed")]
+    [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide","lineSpacing":false}""", "normal", "normal")]
+    [InlineData("not-json", "normal", "normal")]
+    [Trait("Host", "Browser")]
+    public async Task Reading_layout_agrees_before_player_startup_and_in_settings(string stored, string width, string spacing)
+    {
+        await Page.EvaluateAsync("stored => localStorage.setItem('talewright.player.preferences', stored)", stored);
+
+        const string frameworkScript = "**/_framework/blazor.webassembly*.js";
+        await Page.RouteAsync(frameworkScript, route => route.FulfillAsync(new() { ContentType = "text/javascript", Body = "" }));
+        await Page.ReloadAsync();
+        await Expect(Page.Locator("#app .loading-progress")).ToBeAttachedAsync();
+        var root = Page.Locator("html");
+        await Expect(root).ToHaveAttributeAsync("data-tw-reading-width", width);
+        await Expect(root).ToHaveAttributeAsync("data-tw-line-spacing", spacing);
+
+        await Page.UnrouteAsync(frameworkScript);
+        await ReloadAsync();
+        await Upload(TestStories.Linear);
+        await Observe(new(null, "First passage"));
+        await Driver.ClickAsync("More actions");
+        await Driver.ClickAsync("Settings");
+        await Expect(Page.GetByLabel("Reading width", new() { Exact = true })).ToHaveValueAsync(width);
+        await Expect(Page.GetByLabel("Line spacing", new() { Exact = true })).ToHaveValueAsync(spacing);
+        await Expect(root).ToHaveAttributeAsync("data-tw-reading-width", width);
+        await Expect(root).ToHaveAttributeAsync("data-tw-line-spacing", spacing);
+    }
+
+    [Theory]
     [InlineData("{\"version\":1,\"theme\":\"dark\"}")]
     [InlineData("{\"version\":1,\"theme\":\"dark\",\"reducedMotion\":\"invalid\"}")]
     [Trait("Host", "Browser")]
