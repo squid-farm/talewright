@@ -226,7 +226,8 @@ leaf checks or the nested `tests / verification` check. Keep that top-level name
 
 Pushes to `main`, release tags, Build manual dispatches, and the weekly Build schedule always use
 `run-many`, bypassing affected selection. Standalone Tests manual dispatches also generate a full
-verification plan. Releases add the publication approvals and package versioning described in
+verification plan. Release tags add package versioning and publish automatically after the
+applicable verification and validation checks pass, without manual deployment approval. See
 [Releasing and CI](releasing.md).
 
 ### Run the full pipeline on a branch without deploying

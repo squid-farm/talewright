@@ -38,17 +38,17 @@ public GHCR UI image (`ghcr.io/squid-farm/talewright-ui-tests:*`). See
 
 ## Repository settings
 
-1. **Settings > Pages > Source:** GitHub Actions, and allow `v*` tags in the `github-pages`
-   environment's deployment rules. The custom domain is `play.trytalewright.com`; the workflow
-   publishes at the site root (`/`). Invalid public tags fail validation before deployment.
-2. Keep the **release** environment's reviewer approval and `v*` tag deployment restriction.
+1. **Settings > Pages > Source:** GitHub Actions. The `github-pages` environment allows the `main`
+   branch and `v*` tags, but the workflow deploys only from a valid version-tag push. The custom
+   domain is `play.trytalewright.com`; the workflow publishes at the site root (`/`).
+2. The **release** environment allows only `v*` tags. Neither `release` nor `github-pages` has
+   required reviewers.
    Store `VSCE_PAT` (Marketplace publisher `squid-farm`, **Marketplace > Manage** scope) and
    `NUGET_USER` (nuget.org username) as **environment secrets**, not repository secrets.
    The caller explicitly forwards only `NUGET_USER`, declared as a required secret in the reusable
-   workflow. The called job's `environment: release` supplies its environment-secret value after
-   approval. Without that explicit forwarding, the secret resolves to an empty string in the
+   workflow. The called job's `environment: release` supplies its environment-secret value.
+   Without that explicit forwarding, the secret resolves to an empty string in the
    reusable workflow. Do not use blanket secret inheritance or add a long-lived NuGet API key.
-   Approve the publishing deployments only after reviewing the validated tag/run.
 3. Keep the UI test image package public on GHCR so fork PRs can pull it without credentials.
    A newly created package may default to private.
 4. Make **CI verification** the required status check, not the conditional leaf jobs. The Nx-aware aggregate rejects failures, cancellations, and unexpected skips while
@@ -144,7 +144,8 @@ gh run list --workflow build.yml --event push --limit 5
 gh run watch RUN_ID --exit-status
 ```
 
-Approve the pending **release** deployments in GitHub; `gh run watch` waits while approval is pending.
+Publishing proceeds automatically after the applicable verification and validation checks pass;
+there is no manual deployment approval step.
 Tag/manual reruns do not bypass the prerequisite or validation gates. A manual workflow dispatch
 never publishes, even when run against a tag.
 
@@ -176,7 +177,7 @@ never publishes, even when run against a tag.
   cancelled by newer CI runs. If artifacts expire before a retry, rerun full validation on the
   unchanged tag; never substitute locally built artifacts.
 - Version tags also build self-contained CLI/debugger archives for six RIDs. The release gate requires their build/asset checks and six SHA-256 files; the GitHub job
-  attaches those archives/checksums alongside the VSIXs without rebuilding them after approval.
+  attaches those archives/checksums alongside the VSIXs without rebuilding them.
   See the [author setup guide](../guide/cli-installation.md) for download instructions and
   [technical CLI setup](cli-setup.md) for per-command prerequisites and verification limits.
   Cross-building Windows/macOS/ARM does not verify execution on those platforms.
