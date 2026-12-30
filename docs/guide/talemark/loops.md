@@ -90,9 +90,13 @@ The loop name refers to the current held group, and works like an item variable 
 runs. Use `{gear}` or `{gear#a}` for its name, `{gear:uses}` to read a property, or `gear` in
 conditions and effects. You can remember the group for later with `~ var:chosen = gear`; an item
 variable can then refer to that particular held group outside the loop. The group belongs to the
-character the loop goes through, so take it from that character: inside
-`{for gear in guide:inventory}`, write `~ take guide gear`. To hand it to the player, give it before
-taking it: `~ give player gear; take guide gear`.
+character the loop goes through, so take from that character: inside
+`{for gear in guide:inventory}`, write `~ take guide gear`.
+
+`~ give player gear; take guide gear` gives the player one copy (or one unit of a divisible item)
+and removes up to one from the guide's group. Giving uses the item's definition, not the group's
+changed name or properties. If the player already holds a divisible item, its existing name and
+properties stay unchanged. This does not hand over the whole group.
 
 An inventory loop can offer one choice per held group. When it contains choices, the loop body may
 contain only choices and conditions whose branches contain only choices. Put a fallback choice
