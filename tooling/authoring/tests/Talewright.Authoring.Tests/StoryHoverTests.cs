@@ -109,6 +109,25 @@ public sealed class StoryHoverTests
     }
 
     [Fact]
+    public void Npc_inventory_loop_hovers_name_the_character_and_its_inventory()
+    {
+        const string manifest = """
+            game: {id: loops, title: Loops, start: first, talemark: 2}
+            characters: {player: {first-name: Ada}, guide: {first-name: Bea}}
+            items: {rope: {name: Rope}}
+            """;
+        var (loopAnalysis, loopPosition) = Analyze(
+            "=== first\n{for gear in guide:inventory}\n{ge|ar}\n{/for}", manifest);
+        var (characterAnalysis, characterPosition) = Analyze(
+            "=== first\n{for gear in gu|ide:inventory}\n{gear}\n{/for}", manifest);
+
+        Assert.Contains("Loop item: one held group from `guide:inventory` (line 2)",
+            Assert.IsType<AuthoringHover>(StoryHover.Get(loopAnalysis, loopPosition)).PlainText);
+        Assert.Contains("Character",
+            Assert.IsType<AuthoringHover>(StoryHover.Get(characterAnalysis, characterPosition)).PlainText);
+    }
+
+    [Fact]
     public void Loop_name_hover_is_not_available_outside_its_body()
     {
         var (analysis, position) = Analyze(

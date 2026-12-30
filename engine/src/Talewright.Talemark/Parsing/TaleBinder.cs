@@ -604,7 +604,10 @@ internal sealed partial class TaleBinder
         var sourceLocation = At(part.ValueStart + sourceOffset);
         var bound = hasIn ? TaleDeclarations.BoundValue(tokens) : LoopValueKind.Number;
         var inventory = bound == LoopValueKind.Item;
-        LoopSource loopSource = inventory ? new InventoryLoopSource(EntityId.Player) : new CountLoopSource(new NumberLiteral(0));
+        var character = inventory ? new EntityId(tokens[2].Text.ToString()) : EntityId.Player;
+        if (inventory)
+            _symbols.Analysis?.Reference(character.Value, sourceLocation, AuthoringSymbolKind.Character);
+        LoopSource loopSource = inventory ? new InventoryLoopSource(character) : new CountLoopSource(new NumberLiteral(0));
         if (namespacedNameEnd > 0 || hasIn && name is null)
             _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, "A loop name is a bare name, like `gear`.",
                 nameLocation, At(part.ValueStart + Math.Max(namespacedNameEnd, first.Offset + first.Length)));
@@ -618,10 +621,10 @@ internal sealed partial class TaleBinder
             _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop,
                 "A loop needs a number expression or an inventory source.", sourceLocation);
         }
-        else if (inventory && !tokens[2].Is(ExpressionVocabulary.Player))
+        else if (inventory && !_symbols.World.Characters.ContainsKey(character))
         {
-            _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop,
-                "Loops can only go through `player:inventory` for now.", sourceLocation, sourceLocation.Offset(source.Length));
+            _diagnostics.Error(CompilerDiagnosticCodes.UnknownNameOrProperty,
+                $"Unknown character '{character.Value}'.", sourceLocation, sourceLocation.Offset(tokens[2].Length));
         }
         else if (!inventory)
         {
@@ -648,7 +651,7 @@ internal sealed partial class TaleBinder
         var priorLoopBindings = _symbols.LoopBindings;
         if (name is not null)
         {
-            var declaration = TaleDeclarations.NamedLoop(name, nameLocation, bound);
+            var declaration = TaleDeclarations.NamedLoop(name, nameLocation, tokens);
             _symbols.Analysis?.LoopDeclaration(declaration);
             _symbols.LoopBindings = [.. priorLoopBindings, declaration];
         }

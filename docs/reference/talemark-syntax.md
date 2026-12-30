@@ -645,7 +645,7 @@ Several conditional diverts may precede the choices; the first reached divert en
 
 ### Loops
 
-Use a block loop to repeat lines for each held group in the player's inventory:
+Use a block loop to repeat lines for each held group in a character's inventory:
 
 ```tale
 === camp
@@ -755,7 +755,8 @@ usual "The story cannot continue" handling applies, so add a fallback choice whe
 loops still cannot contain choices, and loops cannot be nested.
 
 Loops are available in Talemark 2, the only supported version. Talemark 1 is unsupported and fails
-with migration guidance. For inventory loops, only `player:inventory` is a source. Put each loop
+with migration guidance. An inventory loop can go through any declared character's inventory, for example
+`{for gear in guide:inventory}`; an unknown character is TW2001. Put each loop
 directive alone on its own line. A space or tab after `for` marks a loop header even when the header
 is incomplete (`{for }`). Without that separator, `{for}` is a bare expression.
 

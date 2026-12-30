@@ -170,6 +170,37 @@ public sealed class LoopStepTests
     }
 
     [Fact]
+    public void Inventory_loop_goes_through_an_npc_inventory_in_play_and_preview()
+    {
+        const string manifest = """
+            game: {id: camp, title: Camp, start: start, talemark: 2}
+            characters:
+              player: {first-name: Ada, inventory: {rope: 1}}
+              guide: {first-name: Robin, inventory: {apple: 1, sword: 1}}
+            items: {rope: {name: rope}, apple: {name: apple}, sword: {name: sword}}
+            """;
+        var story = Compile("""
+            === start
+            {for gear in guide:inventory}
+            Robin hands over {gear#a}.
+            ~ give player gear; take guide gear
+            {/for}
+            * [Finish] -> END
+            """, manifest);
+        string[] expected = ["Robin hands over an apple.", "Robin hands over a sword."];
+
+        var preview = ScenePreview.Build(story, story.Start, new EventLog(story.World, 42).State);
+        var history = new StoryHistory(story, 42);
+
+        Assert.Equal(expected, history.Current.Document.Blocks.OfType<RenderedParagraph>()
+            .Select(block => block.ToPlainText()));
+        Assert.Equal(expected, preview.Document.Blocks.Select(block => block.ToPlainText()));
+        Assert.Empty(((IGameStateView)history.State).GetHeldItems(new EntityId("guide")));
+        Assert.Equal(["rope", "apple", "sword"],
+            ((IGameStateView)history.State).GetHeldItems(EntityId.Player).Select(item => item.Item.Value));
+    }
+
+    [Fact]
     public void Partial_inside_inventory_loop_uses_explicit_item_variable()
     {
         var story = Compile("""
