@@ -165,7 +165,7 @@ function host(options = {}) {
   const dependencies = {
     vscode, 'node:path': path, 'node:fs': { constants: { X_OK: 1, F_OK: 0 } },
     yaml: { parse },
-    'node:os': { homedir: () => '/home/author' },
+    'node:os': { homedir: () => '/home/author', tmpdir: () => '/tmp' },
     'node:crypto': { createHash: () => ({ update: () => ({ digest: () => '0'.repeat(64) }) }) },
     'node:child_process': { execFile: {} },
     'node:util': { promisify: () => async (...args) => {
@@ -817,6 +817,7 @@ test('approved installation pins the published version and discovers the new shi
   await run('setUpCli');
   const task = calls.tasks[0];
   assert.equal(task.execution.executable, 'dotnet');
+  assert.equal(task.execution.settings.cwd, '/tmp');
   assert.deepEqual(Array.from(task.execution.args), [
     'tool', 'install', '--global', 'Talewright.Cli', '--version', '0.1.0-preview.1',
     '--source', 'https://api.nuget.org/v3/index.json',

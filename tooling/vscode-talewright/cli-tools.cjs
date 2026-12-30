@@ -236,7 +236,7 @@ async function installTool(resource, version) {
       'Install CLI', 'Talewright', new vscode.ProcessExecution('dotnet', [
         'tool', 'install', '--global', 'Talewright.Cli', '--version', version,
         '--source', 'https://api.nuget.org/v3/index.json',
-      ]), []);
+      ], { cwd: os.tmpdir() }), []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, focus: true };
     let execution;
     const exitCodes = new Map();
