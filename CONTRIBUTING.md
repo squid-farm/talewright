@@ -10,6 +10,13 @@ Report vulnerabilities privately using the [security policy](SECURITY.md).
 contributors and coding agents; author-facing YAML keys use lowercase kebab-case,
 not the casing of their C# implementation.
 
+## Dependency updates
+
+Dependabot reports security alerts but does not open update PRs. Submit dependency
+updates as focused PRs that keep the existing pins and update anything tied to
+the dependency, such as shipped license notices or the prebuilt UI test image.
+Keep the usual CI checks enabled.
+
 ## Compatibility freeze
 
 Talewright's compatibility promise starts with **1.0.0-preview.1**, which has not shipped yet. Until
