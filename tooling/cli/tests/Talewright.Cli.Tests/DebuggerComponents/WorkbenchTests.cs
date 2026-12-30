@@ -56,6 +56,42 @@ public sealed class WorkbenchTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Applies_the_story_theme_and_removes_it_after_reloading_an_unthemed_story()
+    {
+        var manifestPath = Path.Combine(_root.FullName, Talewright.Talemark.Compilation.StorySource.ManifestFileName);
+        var originalManifest = File.ReadAllText(manifestPath);
+        File.WriteAllText(manifestPath, originalManifest + "\ntheme:\n  stylesheets:\n    - theme.css\n");
+        File.WriteAllText(Path.Combine(_root.FullName, "theme.css"), ":root { --tw-accent: purple; }");
+
+        var stylesheetOwner = JSInterop.SetupModule("./_content/Talewright.Player/StoryStylesheetOwner.js");
+        stylesheetOwner.Setup<int[]>("replace", _ => true).SetResult([]);
+        var assets = JSInterop.SetupModule("./_content/Talewright.Player/Components/MediaView.razor.js");
+        assets.Setup<string>("createUrl", _ => true).SetResult("blob:debugger-theme");
+        assets.SetupVoid("revokeUrl", _ => true);
+
+        var workbench = Show();
+        var theme = workbench.FindComponent<DebuggerStoryTheme>().Instance;
+        Assert.NotNull(theme.Compilation);
+        Assert.Equal(["theme.css"], theme.Compilation.Story!.Theme.Stylesheets);
+        Assert.NotNull(theme.ThemeAssets);
+        workbench.WaitForAssertion(() =>
+        {
+            var applied = Assert.Single(stylesheetOwner.Invocations["replace"]);
+            Assert.Equal(["blob:debugger-theme"], Assert.IsType<string[]>(applied.Arguments[1]));
+        }, Reload);
+
+        File.WriteAllText(manifestPath, originalManifest);
+        workbench.WaitForAssertion(() => Assert.Equal("Restart required", workbench.Find(".source-status").TextContent), Reload);
+        await workbench.Find(".source-status").ClickAsync(new MouseEventArgs());
+        workbench.WaitForAssertion(() =>
+        {
+            var replacements = stylesheetOwner.Invocations["replace"];
+            Assert.Equal(2, replacements.Count);
+            Assert.Empty(Assert.IsType<string[]>(replacements[1].Arguments[1]));
+        }, Reload);
+    }
+
+    [Fact]
     public async Task Starting_shows_the_playtest_tools()
     {
         var workbench = Show();

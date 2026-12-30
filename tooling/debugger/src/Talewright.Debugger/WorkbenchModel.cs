@@ -122,6 +122,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
     private readonly List<StoryAssets> _retiredImages = [];
     public string Root { get; } = root;
     public StoryDefinition? Story { get; private set; }
+    public CompilationResult? AcceptedCompilation { get; private set; }
     public IReadOnlyList<Diagnostic> Diagnostics { get; private set; } = [];
     public string? Error { get; private set; }
     public bool SourceRejected { get; private set; }
@@ -388,6 +389,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 {
                     AdoptImages(same);
                     _acceptedSource = same;
+                    AcceptedCompilation = compiled;
                     Diagnostics = compiled.Diagnostics;
                     SourceRejected = false;
                     Error = null;
@@ -432,6 +434,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 {
                     Diagnostics = compiled.Diagnostics;
                     Story = story;
+                    AcceptedCompilation = compiled;
                     Numbers = updatedNumbers;
                     Flags = updatedFlags;
                     Texts = updatedTexts;
@@ -472,6 +475,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
             {
                 Diagnostics = compiled.Diagnostics;
                 Story = story;
+                AcceptedCompilation = compiled;
                 Numbers = numbers;
                 Flags = flags;
                 Texts = texts;
