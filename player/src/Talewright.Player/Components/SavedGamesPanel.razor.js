@@ -3,7 +3,7 @@ const dialogs = new WeakMap();
 export function initialize(dialog, reference) {
     const cancel = event => {
         event.preventDefault();
-        if (dialog.dataset.busy !== "true") {
+        if (dialog.getAttribute("aria-busy") !== "true") {
             dialog.querySelector(".tw-saves-close")?.click();
         }
     };
@@ -43,10 +43,10 @@ export function synchronize(dialog, open, pending, restoreFocusOnClose) {
             state.reference.invokeMethodAsync("FocusAfterLoadAsync");
         }
     }
-    if (open && dialog.dataset.busy !== "true" && document.activeElement === dialog) {
+    if (open && dialog.getAttribute("aria-busy") !== "true" && document.activeElement === dialog) {
         dialog.querySelector("button").focus();
     }
-    if (open && dialog.dataset.busy !== "true" && pending !== state.pending) {
+    if (open && dialog.getAttribute("aria-busy") !== "true" && pending !== state.pending) {
         const target = pending ? dialog.querySelector(`[aria-label="Confirm ${pending}"] button`) :
             dialog.querySelector("button");
         target?.focus();

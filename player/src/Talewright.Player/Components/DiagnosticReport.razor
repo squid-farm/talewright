@@ -31,6 +31,8 @@
     private ElementReference _dialog;
     private ElementReference _report;
     private IJSObjectReference? _module;
+    // Openers render before the module import finishes; opening waits for it instead of racing it.
+    private readonly TaskCompletionSource<IJSObjectReference> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string? _status;
     private bool _failed;
 
@@ -39,17 +41,26 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        _module = await JS.InvokeAsync<IJSObjectReference>(
-            "import", "./_content/Talewright.Player/Components/DiagnosticReport.razor.js");
-        await _module.InvokeVoidAsync("initialize", _dialog, _report);
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Talewright.Player/Components/DiagnosticReport.razor.js");
+            await _module.InvokeVoidAsync("initialize", _dialog, _report);
+            _ready.TrySetResult(_module);
+        }
+        catch (Exception ex)
+        {
+            _ready.TrySetException(ex);
+            throw;
+        }
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
-    public Task OpenAsync(ElementReference? returnFocus = null) =>
-        _module!.InvokeVoidAsync("open", _dialog, returnFocus).AsTask();
+    public async Task OpenAsync(ElementReference? returnFocus = null) =>
+        await (await _ready.Task).InvokeVoidAsync("open", _dialog, returnFocus);
 
-    private Task CloseAsync() => _module!.InvokeVoidAsync("close", _dialog).AsTask();
+    private async Task CloseAsync() => await (await _ready.Task).InvokeVoidAsync("close", _dialog);
 
     private async Task DownloadAsync()
     {
