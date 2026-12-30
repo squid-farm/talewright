@@ -118,7 +118,7 @@ internal static class StoryValidator
     }
 
     private static void CheckSteps(IReadOnlyList<SceneStep> steps, ref bool seenChoice, DiagnosticBag diagnostics,
-        CancellationCheckpoint? checkpoint)
+        CancellationCheckpoint? checkpoint, bool choiceLoopBody = false)
     {
         var reachable = true;
         foreach (var step in steps)
@@ -128,18 +128,23 @@ internal static class StoryValidator
             {
                 diagnostics.Warning(CompilerDiagnosticCodes.UnreachableStep, "This line cannot run: an earlier step always leaves this block.", step.Source.Start);
             }
-            if (seenChoice && step is not (ChoiceStep or ConditionalStep))
+            if (seenChoice && step is not (ChoiceStep or ConditionalStep) && !choiceLoopBody)
             {
                 diagnostics.Error(CompilerDiagnosticCodes.StepAfterChoice, "Choices must be the final block of a scene. Move prose, effects, diverts and checks before the first choice.", step.Source.Start);
             }
             if (step is ConditionalStep branch)
             {
-                CheckSteps(branch.Then, ref seenChoice, diagnostics, checkpoint);
-                CheckSteps(branch.Else, ref seenChoice, diagnostics, checkpoint);
+                CheckSteps(branch.Then, ref seenChoice, diagnostics, checkpoint, choiceLoopBody);
+                CheckSteps(branch.Else, ref seenChoice, diagnostics, checkpoint, choiceLoopBody);
             }
             else if (step is LoopStep loop)
             {
-                CheckSteps(loop.Body, ref seenChoice, diagnostics, checkpoint);
+                var containsChoice = SceneSteps.Walk(loop.Body).Any(nested => nested is ChoiceStep);
+                if (containsChoice)
+                {
+                    CheckChoiceLoopSteps(loop.Body, diagnostics, checkpoint);
+                }
+                CheckSteps(loop.Body, ref seenChoice, diagnostics, checkpoint, choiceLoopBody || containsChoice);
             }
             if (step is ChoiceStep choice)
             {
@@ -153,6 +158,29 @@ internal static class StoryValidator
                 }
             }
             reachable &= SceneSteps.CanContinue(step, checkpoint);
+        }
+    }
+
+    private static void CheckChoiceLoopSteps(IReadOnlyList<SceneStep> steps, DiagnosticBag diagnostics,
+        CancellationCheckpoint? checkpoint)
+    {
+        foreach (var step in steps)
+        {
+            checkpoint?.Check();
+            switch (step)
+            {
+                case ChoiceStep:
+                    break;
+                case ConditionalStep branch:
+                    CheckChoiceLoopSteps(branch.Then, diagnostics, checkpoint);
+                    CheckChoiceLoopSteps(branch.Else, diagnostics, checkpoint);
+                    break;
+                default:
+                    diagnostics.Error(CompilerDiagnosticCodes.StepAfterChoice,
+                        "Choices must be the final block of a scene. Move prose, effects, diverts and checks before the first choice.",
+                        step.Source.Start);
+                    break;
+            }
         }
     }
 }

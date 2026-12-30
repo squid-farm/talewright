@@ -273,7 +273,7 @@ public sealed class StorySession : IStorySession
 
     private Action<List<RenderedBlock>> Bind(ChoiceExecution execution) => execution switch
     {
-        ChoiceStepExecution choice => notes => MakeChoice(choice.Scene, choice.Step, notes),
+        ChoiceStepExecution choice => notes => MakeChoice(choice.Scene, choice.Step, choice.Pass, notes),
         HubOfferExecution offer => notes => ChooseHubOffer(offer.Scene, offer.Storylet, notes),
         DivertExecution divert => notes =>
         {
@@ -380,23 +380,25 @@ public sealed class StorySession : IStorySession
         }
 
         var scene = Story.GetScene(currentScene);
-        foreach (var step in _executor.ReplayChoices)
+        foreach (var (step, pass) in _executor.ReplayChoices)
         {
-            if (!_replayIdentities.For(step.Choice).AsSpan().SequenceEqual(replayIdentity))
+            var identity = pass?.ReplayIdentity ?? _replayIdentities.For(step.Choice);
+            if (!identity.AsSpan().SequenceEqual(replayIdentity))
             {
                 continue;
             }
 
+            var key = pass?.Key ?? step.Choice.Key;
             foreach (var offered in Current.Choices)
             {
-                if (offered.Key == step.Choice.Key)
+                if (offered.Key == key)
                 {
                     selected = offered;
                     break;
                 }
             }
-            selected ??= _executor.View(step);
-            MakeChoice(scene, step, []);
+            selected ??= _executor.View(step, pass);
+            MakeChoice(scene, step, pass, []);
             return true;
         }
 
@@ -581,9 +583,11 @@ public sealed class StorySession : IStorySession
 
     // ---- choosing --------------------------------------------------------------------------------------------------
 
-    private void MakeChoice(SceneDefinition scene, ChoiceStep step, List<RenderedBlock> notes) =>
-        ExecuteChoice(scene, step.Choice.Key, step.Choice.Effects, step.Id, step.Choice.Check, step.Choice.Divert,
-            notes);
+    private void MakeChoice(SceneDefinition scene, ChoiceStep step, LoopChoicePass? pass,
+        List<RenderedBlock> notes) =>
+        ExecuteChoice(scene, pass?.Key ?? step.Choice.Key, step.Choice.Effects, step.Id,
+            step.Choice.Check, step.Choice.Divert,
+            notes, pass);
 
     private void ChooseHubOffer(SceneDefinition scene, SceneDefinition storylet, List<RenderedBlock> notes) =>
         ExecuteChoice(scene, StoryletKeyPrefix + storylet.Id.Value, storylet.HubEffects, storylet.Id.Value,
@@ -595,13 +599,26 @@ public sealed class StorySession : IStorySession
     /// trigger divert if one fired, otherwise resolve the choice's check or enter its target.
     /// </summary>
     private void ExecuteChoice(SceneDefinition scene, string key, IReadOnlyList<Effect> effects, string subject,
-        CheckBranch? check, DivertTarget? divert, List<RenderedBlock> notes)
+        CheckBranch? check, DivertTarget? divert, List<RenderedBlock> notes, LoopChoicePass? pass = null)
     {
         var mark = _log.Events.Count;
         _log.Append(new ChoiceMade(scene.Id, key));
-        var triggerDivert = _executor.ApplyBatch(effects, subject);
-        var target = triggerDivert
-            ?? (check is not null ? _executor.ResolveCheck(check, subject).Target : divert);
+        DivertTarget? target;
+        if (pass is null)
+        {
+            var triggerDivert = _executor.ApplyBatch(effects, subject);
+            target = triggerDivert
+                ?? (check is not null ? _executor.ResolveCheck(check, subject).Target : divert);
+        }
+        else
+        {
+            target = _executor.WithLoopChoicePass(pass, () =>
+            {
+                var triggerDivert = _executor.ApplyBatch(effects, subject);
+                return triggerDivert
+                    ?? (check is not null ? _executor.ResolveCheck(check, subject).Target : divert);
+            });
+        }
         notes.AddRange(NotesSince(mark));
         if (target is null)
         {

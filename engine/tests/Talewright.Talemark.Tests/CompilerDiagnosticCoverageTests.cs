@@ -180,6 +180,8 @@ public sealed class CompilerDiagnosticCoverageTests
             new(MainFile, 2, 1), Scene("@hub-effect set flag:ready\n@tags room\n-> END")),
         Error("TW3010", Story("=== start\n-> END\n=== start\n-> END")),
         Error("TW3011", Scene("* [Leave] -> END\nProse.")),
+        Error("TW3011", Scene("{for gear in player:inventory}\n* [Choose] -> END\nProse.\n{/for}\n-> END"),
+            valid: Scene("{for gear in player:inventory}\n* [Choose] -> END\n{/for}\n* [Fallback] -> END")),
         Warning("TW3012", Scene("-> END\nAfter.")),
         Error("TW3014", Story("=== start\n-> END\n=== camp\n-> END", """
             game: {id: coverage, title: Coverage, start: start}

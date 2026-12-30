@@ -245,6 +245,19 @@ choice with the same outcome identity, even if its availability requirement is n
 keys and availability behavior are unchanged. Recorded hub selections match existing destinations
 regardless of their current tag eligibility; a removed destination makes replay fail.
 
+An inventory-loop choice appends `:{itemId}:{groupIndex}` to its authored `c{n}` key. The group index
+is the zero-based position among that item's groups in the loop's captured inventory snapshot. If the
+result would exceed `SaveFormat.MaxChoiceKeyLength` (512), the key becomes `c{n}:h{hex}`, where
+`{hex}` is the first 16 lowercase hexadecimal characters of SHA-256 over the long key. Choices
+outside loops retain their existing keys.
+
+Loop-choice replay identities are derived from the authored choice identity and the selected pass's
+UTF-8 `ItemReference.Encode()` value. The SHA-256 input length-prefixes each of the UTF-8 domain tag
+`talewright-loop-choice-v1`, the authored identity bytes and the encoded item reference; the result
+is truncated to the authored identity's 8- or 32-byte length. The group index is deliberately absent,
+so removing an earlier group does not change the identity of the selected group. This changes no
+existing choice identity or save version.
+
 `ChoiceReplayIdentity` owns the outcome description, a JSON array tagged `choice-replay-v1`. Its
 operator, name-part and pronoun-form tokens are frozen in that class, not taken from enum member
 names; effect and expression kinds use the encoder's own tokens or the current Talemark vocabulary

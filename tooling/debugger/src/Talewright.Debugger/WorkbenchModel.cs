@@ -146,6 +146,9 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
         int? highlightLine = null;
         if (choiceKey is not null)
         {
+            var keyEnd = choiceKey.IndexOf(':');
+            if (keyEnd > 0)
+                choiceKey = choiceKey[..keyEnd];
             var choiceStep = SceneSteps.Walk(story.GetScene(scene).Steps).OfType<ChoiceStep>()
                 .SingleOrDefault(step => step.Choice.Key == choiceKey);
             if (choiceStep is null)
