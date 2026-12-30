@@ -35,10 +35,76 @@ public sealed class NativeHostLauncherTests : IDisposable
         Assert.Contains("Reinstall the Talewright CLI.", error.Message);
     }
 
+    [Fact]
+    public void Dotnet_host_resolution_ignores_relative_host_and_working_directory()
+    {
+        var installation = Path.Combine(_root, "installation");
+        var runtime = Path.Combine(_root, "runtime");
+        var hostName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+        var workingDirectoryHost = Path.Combine(installation, hostName);
+        var pathHost = Path.Combine(runtime, hostName);
+        Directory.CreateDirectory(installation);
+        Directory.CreateDirectory(runtime);
+        File.WriteAllText(workingDirectoryHost, "not a host");
+        File.WriteAllText(pathHost, "not a host");
+        var environment = new Dictionary<string, string?>
+        {
+            ["DOTNET_HOST_PATH"] = hostName,
+            ["PATH"] = string.Join(Path.PathSeparator, installation, runtime),
+        };
+        var platform = Platform(installation, environment);
+
+        var resolved = NativeHostLauncher.ResolveDotnetHostPath(platform, installation);
+
+        Assert.Equal(Path.GetFullPath(pathHost), resolved);
+        Assert.NotEqual(Path.GetFullPath(workingDirectoryHost), resolved);
+        Assert.True(Path.IsPathFullyQualified(resolved));
+    }
+
+    [Fact]
+    public void Dotnet_host_resolution_uses_the_running_dotnet_host()
+    {
+        var installation = Path.Combine(_root, "installation");
+        var runtimeHost = Path.Combine(_root, "runtime", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        Directory.CreateDirectory(installation);
+        Directory.CreateDirectory(Path.GetDirectoryName(runtimeHost)!);
+        File.WriteAllText(runtimeHost, "not a host");
+        var platform = Platform(installation, new Dictionary<string, string?>(), runtimeHost);
+
+        var resolved = NativeHostLauncher.ResolveDotnetHostPath(platform, installation);
+
+        Assert.Equal(Path.GetFullPath(runtimeHost), resolved);
+    }
+
+    [Fact]
+    public void Dotnet_host_resolution_fails_clearly_when_no_absolute_host_is_found()
+    {
+        var installation = Path.Combine(_root, "installation");
+        Directory.CreateDirectory(installation);
+        File.WriteAllText(Path.Combine(installation, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"), "not a host");
+        var platform = Platform(installation, new Dictionary<string, string?> { ["DOTNET_HOST_PATH"] = "dotnet" });
+
+        var error = Assert.Throws<FileNotFoundException>(() =>
+            NativeHostLauncher.ResolveDotnetHostPath(platform, installation));
+
+        Assert.Contains("Set DOTNET_HOST_PATH to an absolute path", error.Message);
+        Assert.Contains("dotnet is available on PATH", error.Message);
+    }
+
+    private static NativeHostEnvironment Platform(string installation, Dictionary<string, string?> environment,
+        string? processPath = null) =>
+        new(OperatingSystem.IsLinux(), OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(),
+            Architecture.X64, "test-runtime", installation, name => environment.GetValueOrDefault(name), () => true)
+        {
+            ProcessPath = processPath,
+        };
+
     private int Launch(CancellationToken cancellationToken) => NativeHostLauncher.Launch(
         NativeHostMode.Debugger, _root, TextWriter.Null, TextWriter.Null, cancellationToken,
         environment: new NativeHostEnvironment(false, true, false, Architecture.X64, "test-runtime",
-            _root, _ => null, () => true));
+            _root, name => name == "DOTNET_HOST_PATH"
+                ? Environment.ProcessPath ?? throw new InvalidOperationException("The test process path is unavailable.")
+                : null, () => true));
 
     private void CreateInstallation(bool bundled)
     {

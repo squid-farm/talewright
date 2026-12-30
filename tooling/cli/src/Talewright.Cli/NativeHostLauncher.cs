@@ -14,6 +14,8 @@ internal sealed record NativeHostEnvironment(
     bool IsLinux, bool IsWindows, bool IsMacOS, Architecture Architecture, string RuntimeIdentifier,
     string BinariesDirectory, Func<string, string?> GetEnvironmentVariable, Func<bool> HasWebKitGtk)
 {
+    public string? ProcessPath { get; init; } = Environment.ProcessPath;
+
     public static NativeHostEnvironment Current() => new(
         OperatingSystem.IsLinux(), OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(),
         RuntimeInformation.ProcessArchitecture, RuntimeInformation.RuntimeIdentifier,
@@ -127,7 +129,7 @@ internal static class NativeHostLauncher
         }
 
         var start = new ProcessStartInfo(standalone ? bundledHost
-            : platform.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+            : ResolveDotnetHostPath(platform, binaries))
         {
             WorkingDirectory = binaries,
             UseShellExecute = false,
@@ -157,6 +159,78 @@ internal static class NativeHostLauncher
             start.ArgumentList.Add(Path.Combine(binaries, "publish-assets", "player"));
         }
         return RunProcess(start, host.Name, output, error, cancellationToken);
+    }
+
+    internal static string ResolveDotnetHostPath(NativeHostEnvironment platform, string workingDirectory)
+    {
+        var absoluteWorkingDirectory = Path.GetFullPath(workingDirectory);
+        var hostPath = GetUsableHostPath(
+            platform.GetEnvironmentVariable("DOTNET_HOST_PATH"), absoluteWorkingDirectory, platform.IsWindows);
+        if (hostPath is not null)
+        {
+            return hostPath;
+        }
+
+        var processPath = platform.ProcessPath;
+        var expectedHostName = platform.IsWindows ? "dotnet.exe" : "dotnet";
+        if (processPath is not null &&
+            string.Equals(Path.GetFileName(processPath), expectedHostName,
+                platform.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
+            GetUsableHostPath(processPath, absoluteWorkingDirectory, platform.IsWindows) is { } runtimeHostPath)
+        {
+            return runtimeHostPath;
+        }
+
+        var path = platform.GetEnvironmentVariable("PATH");
+        if (path is not null)
+        {
+            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!Path.IsPathFullyQualified(directory) ||
+                    IsInsideDirectory(directory, absoluteWorkingDirectory, platform.IsWindows))
+                {
+                    continue;
+                }
+
+                hostPath = GetUsableHostPath(Path.Combine(directory, expectedHostName),
+                    absoluteWorkingDirectory, platform.IsWindows);
+                if (hostPath is not null)
+                {
+                    return hostPath;
+                }
+            }
+        }
+
+        throw new FileNotFoundException(
+            "Could not locate the .NET host. Set DOTNET_HOST_PATH to an absolute path " +
+            "or ensure dotnet is available on PATH.");
+    }
+
+    private static string? GetUsableHostPath(string? path, string workingDirectory, bool isWindows)
+    {
+        if (path is null || !Path.IsPathFullyQualified(path) || !File.Exists(path) ||
+            IsInsideDirectory(path, workingDirectory, isWindows))
+        {
+            return null;
+        }
+
+        return Path.GetFullPath(path);
+    }
+
+    private static bool IsInsideDirectory(string path, string directory, bool isWindows)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var fullDirectory = Path.GetFullPath(directory);
+        var comparison = isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(fullPath, fullDirectory, comparison))
+        {
+            return true;
+        }
+
+        var directoryPrefix = Path.EndsInDirectorySeparator(fullDirectory)
+            ? fullDirectory
+            : fullDirectory + Path.DirectorySeparatorChar;
+        return fullPath.StartsWith(directoryPrefix, comparison);
     }
 
     private static void RequireAsset(string root, string file, string assetName)
