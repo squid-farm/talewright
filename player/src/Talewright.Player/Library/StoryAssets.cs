@@ -176,7 +176,14 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
                 Console.Error.WriteLine($"Retired asset transfer: {ex.Message}");
                 return;
             }
-            await (await _module!).InvokeVoidAsync("revokeUrl", url);
+            try
+            {
+                await (await _module!).InvokeVoidAsync("revokeUrl", url);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The document and its URLs are already gone.
+            }
         }
         finally
         {

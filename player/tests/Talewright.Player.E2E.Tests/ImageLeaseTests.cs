@@ -38,6 +38,7 @@ public sealed class ImageLeaseTests
         public TaskCompletionSource? BeforeRead { get; set; }
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Fail { get; set; }
+        public bool DisconnectOnRevoke { get; set; }
         public int FailedImports { get; set; }
         public int Imports => Volatile.Read(ref _imports);
         public int ModulesDisposed { get; private set; }
@@ -66,6 +67,7 @@ public sealed class ImageLeaseTests
                     result = "blob:test-" + number;
                     break;
                 case "revokeUrl":
+                    if (DisconnectOnRevoke) throw new JSDisconnectedException("The browser is disconnected.");
                     var url = Assert.IsType<string>(args![0]);
                     Assert.DoesNotContain(url, Revoked);
                     Revoked.Add(url);
@@ -92,6 +94,18 @@ public sealed class ImageLeaseTests
         await retiring;
         Assert.Equal(1, browser.Transfers);
         Assert.Equal(["blob:test-1"], browser.Revoked);
+    }
+
+    [Fact]
+    public async Task Final_lease_retirement_tolerates_a_disconnected_browser()
+    {
+        using var files = new ImageStoryFiles();
+        var browser = new Browser { DisconnectOnRevoke = true };
+        await using var owner = StoryAssets.FromDirectory(StorySource.FromDirectory(files.Root), files.Root);
+        var lease = owner.Acquire("images/photo.jpeg", browser);
+        await lease.Url;
+
+        await lease.DisposeAsync();
     }
 
     [Fact]
