@@ -35,6 +35,45 @@ public sealed class NativeStoryScriptTests(WebHostFixture host, ITestOutputHelpe
         await AssertWidgetsAsync(native, null, "Script widget");
     }
 
+    [Fact]
+    public async Task Failed_candidate_compile_preserves_the_scripted_story_for_resume()
+    {
+        using var stories = new StoryFolders();
+        var active = stories.Create("active", "Active story", "Active", """
+            === start
+            The story begins.
+            * [Set out] -> trail
+
+            === trail
+            You reach the trail.
+            * [Press on] -> camp
+
+            === camp
+            You reach camp.
+            -> END
+            """);
+        var candidate = stories.Create("broken", "Broken story", "Broken", "=== start\n-> missing");
+
+        await Driver.StartAsync(active, candidate);
+        var native = Assert.IsType<NativePlayerDriver>(Driver);
+        await Observe(new(null, "The story begins."));
+        await AssertWidgetsAsync(native, "Script widget Active start", "Script widget");
+        await Driver.ChooseAsync("Set out");
+        await Observe(new(null, "You reach the trail."));
+        await AssertWidgetsAsync(native, "Script widget Active trail", "Script widget");
+
+        await Library();
+        await Driver.ClickAsync($"Broken story {candidate}");
+        await AssertState(state => Assert.Contains("Unknown scene 'missing'.", state.Library));
+
+        await Driver.ClickAsync("Back to Active story Continue where you left off");
+        await Observe(new(null, "You reach the trail."));
+        await AssertWidgetsAsync(native, "Script widget Active trail", "Script widget");
+        await Driver.ChooseAsync("Press on");
+        await Observe(new(null, "You reach camp."));
+        await AssertWidgetsAsync(native, "Script widget Active camp", "Script widget");
+    }
+
     private static async Task AssertWidgetsAsync(NativePlayerDriver driver, string? present, string absent)
     {
         // Scripts mount after the passage renders, and AT-SPI exposes the change asynchronously.
@@ -45,7 +84,7 @@ public sealed class NativeStoryScriptTests(WebHostFixture host, ITestOutputHelpe
             {
                 var names = (await driver.SnapshotAsync()).Descendants()
                     .Where(node => node.Role == "push button").Select(node => node.Name).ToArray();
-                if (present is not null) Assert.Contains(present, names);
+                if (present is not null) Assert.Single(names, name => name == present);
                 Assert.DoesNotContain(names, name => name.StartsWith(absent, StringComparison.Ordinal)
                     && name != present);
                 return;
@@ -62,7 +101,7 @@ public sealed class NativeStoryScriptTests(WebHostFixture host, ITestOutputHelpe
         private readonly string _root = Path.Combine(
             Path.GetTempPath(), "talewright-story-scripts-" + Guid.NewGuid().ToString("N"));
 
-        public string Create(string id, string title, string? widget)
+        public string Create(string id, string title, string? widget, string? tale = null)
         {
             var path = Path.Combine(_root, id);
             Directory.CreateDirectory(path);
@@ -88,7 +127,7 @@ public sealed class NativeStoryScriptTests(WebHostFixture host, ITestOutputHelpe
             }
 
             File.WriteAllText(Path.Combine(path, "story.talewright.yaml"), manifest);
-            File.WriteAllText(Path.Combine(path, "main.tale"), $"=== start\n{title}.\n-> END");
+            File.WriteAllText(Path.Combine(path, "main.tale"), tale ?? $"=== start\n{title}.\n-> END");
             return path;
         }
 
