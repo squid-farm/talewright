@@ -318,6 +318,28 @@ public sealed partial class ServerTests
         Assert.Equal(1, item.GetProperty("textEdit").GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
     }
 
+    [Fact]
+    public async Task Loop_name_completes_inside_an_inventory_loop_choice_label()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: {id: loop-completion, title: Loop completion, start: start, talemark: 2}
+            characters: {player: {first-name: Ada}}
+            items: {rope: {name: Rope}}
+            """);
+        await client.Initialize();
+        const string tale = """
+            === start
+            {for gear in player:inventory}
+            * [{ge|ar}] (requires player has gear) -> END
+            {/for}
+            """;
+        await client.Open("start.tale", tale.Replace("|", "", StringComparison.Ordinal), 1);
+
+        var completion = Assert.Single(Items(await Completion(client, "start.tale", tale)), HasLabel("gear"));
+        Assert.Equal("Variable: loop item (player:inventory)", completion.GetProperty("detail").GetString());
+    }
+
     [Theory]
     [InlineData(":::|", "::: skill-check ", " skill-check ", 3, 3)]
     [InlineData("::: |", "::: skill-check ", "skill-check ", 4, 4)]

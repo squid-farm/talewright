@@ -22,6 +22,11 @@ public sealed class StoryHoverTests
         """;
     private static readonly string VersionTwoManifest =
         Manifest.Replace("  start: first", "  talemark: 2\n  start: first", StringComparison.Ordinal);
+    private const string LoopManifest = """
+        game: {id: loops, title: Loops, start: first, talemark: 2}
+        characters: {player: {first-name: Ada}}
+        items: {rope: {name: Rope, wet: true}}
+        """;
 
     [Theory]
     [InlineData("~ var:label = \"Value: {var:co|ins}\"")]
@@ -87,6 +92,43 @@ public sealed class StoryHoverTests
         var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, position));
         Assert.Contains(expected, hover.PlainText);
         var line = analysis.Source.Files["main.tale"].Split('\n')[1];
+        Assert.Equal(token, line[(hover.Range.Start.Column - 1)..(hover.Range.End.Column - 1)]);
+    }
+
+    [Theory]
+    [InlineData("{for gear in player:inventory}\n{ge|ar}\n{/for}")]
+    [InlineData("{for gear in player:inventory}\n{ge|ar:name}\n{/for}")]
+    [InlineData("{for gear in player:inventory}\n{gear} {if player has ge|ar}\n{/for}")]
+    public void Loop_name_hover_describes_the_item_and_declaration_line(string marked)
+    {
+        var (analysis, position) = Analyze("=== first\n" + marked, LoopManifest);
+        var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, position)).PlainText;
+
+        Assert.Contains("Loop item: one held group from `player:inventory` (line 2)", hover);
+    }
+
+    [Fact]
+    public void Loop_name_hover_is_not_available_outside_its_body()
+    {
+        var (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{gear}\n{/for}\n{ge|ar}", LoopManifest);
+
+        Assert.Null(StoryHover.Get(analysis, position));
+    }
+
+    [Theory]
+    [InlineData("{f|or gear in player:inventory}\n{/for}", "for", "Repeats")]
+    [InlineData("{for gear |in player:inventory}\n{/for}", "in", "Separates")]
+    [InlineData("{for gear in player:inventory}\n{/f|or}", "/for", "Closes")]
+    [InlineData("{f|or 3}\n{/for}", "for", "Repeats")]
+    [InlineData("{for 3}\n{/f|or}", "/for", "Closes")]
+    public void Loop_keyword_hover_uses_existing_help(string marked, string token, string expected)
+    {
+        var (analysis, position) = Analyze("=== first\n" + marked, LoopManifest);
+        var hover = Assert.IsType<AuthoringHover>(StoryHover.Get(analysis, position));
+
+        Assert.Contains(expected, hover.PlainText, StringComparison.OrdinalIgnoreCase);
+        var line = analysis.Source.Files["main.tale"].Split('\n')[position.Line - 1];
         Assert.Equal(token, line[(hover.Range.Start.Column - 1)..(hover.Range.End.Column - 1)]);
     }
 

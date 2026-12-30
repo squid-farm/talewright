@@ -656,6 +656,7 @@ trigger or skill-check outcome.
 
 Inside the loop, `gear` refers to the current group of held copies. It works like an
 [item variable](#remember-an-item), but the name is only available in the loop body as written.
+The editor offers the loop name and its properties while you edit inside the loop.
 Partials and fragments inserted there cannot read `gear` directly. To share the current group,
 write `~ var:current = gear` before the insertion and use `{var:current}` in the inserted passage.
 This sets a story variable; it is not local to the loop.

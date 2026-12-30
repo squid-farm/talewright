@@ -32,6 +32,7 @@ public sealed record ExpressionContext(ExpressionContextKind Kind, string Text, 
 
 public sealed record AuthoredSubstitution(SourceRange Range, SubstitutionTemplate Template);
 public sealed record AuthoredScene(SceneDefinition Definition, bool HasExplicitPriority);
+public sealed record LoopNameInfo(string Name, SourceRange Declaration, string SourceDescription);
 
 /// <summary>Immutable, source-aware authoring data, separate from the runtime story model.</summary>
 public sealed class StoryAnalysis
@@ -145,10 +146,19 @@ public sealed class StoryAnalysis
         _names = currentFileAnalysis ? null : new(() => NameIndex.Build(Symbols, names, siteSources, itemVariables));
         Tokens = Array.AsReadOnly(collector.Tokens.ToArray());
         var classificationSources = collector.ClassificationSources.ToArray();
-        _classifications = new(() => Array.AsReadOnly(classificationSources
-            .SelectMany(input => TalemarkClassifier.Classify(input.File, input.Syntax, CancellationToken.None,
-                TalemarkVersion))
-            .ToArray()));
+        var loopNameRanges = collector.LoopNameRanges.ToHashSet();
+        _classifications = new(() =>
+        {
+            var classifications = classificationSources
+                .SelectMany(input => TalemarkClassifier.Classify(input.File, input.Syntax, CancellationToken.None,
+                    TalemarkVersion))
+                .Select(classification => loopNameRanges.Contains(
+                    (classification.Range.Start, classification.Range.End))
+                    ? classification with { Kind = TalemarkClassificationKind.Identifier }
+                    : classification)
+                .ToArray();
+            return Array.AsReadOnly(classifications);
+        });
         Story = currentFileAnalysis ? null : story;
         CharacterSheet = currentFileAnalysis ? null : collector.CharacterSheet;
         Substitutions = Array.AsReadOnly(collector.Substitutions.ToArray());
@@ -536,6 +546,7 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     internal List<AuthoringSymbol> Symbols { get; } = [];
     internal List<ExpressionContext> Expressions { get; } = [];
     internal List<CompletionSiteSource> CompletionSites { get; } = [];
+    internal HashSet<(SourceLocation Start, SourceLocation End)> LoopNameRanges { get; } = [];
     internal List<NameOccurrence> Names { get; } = [];
     internal HashSet<string> BaseRulesetStats { get; } = new(StringComparer.Ordinal);
     internal List<AuthoringToken> Tokens { get; } = [];
@@ -550,6 +561,8 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
     internal int TalemarkVersion { get; set; } = 2;
 
     private void AddSite(CompletionSite site) => CompletionSites.Add(CompletionSiteSource.Of(site));
+    internal void AddLoopNameRange(SourceLocation start, SourceLocation end) =>
+        LoopNameRanges.Add((start, end));
 
     internal void SkillCheckOutcomeSites(string file, TaleFileSyntax syntax)
     {
@@ -952,7 +965,8 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
 
     // Prose callers pass their paragraph mapping as locate, so positions come straight from the line map.
     internal TokenBuffer Expression(ExpressionContextKind kind, string text, SourceLocation location,
-        Func<int, SourceLocation>? locate = null, bool cacheForReuse = false)
+        Func<int, SourceLocation>? locate = null, bool cacheForReuse = false,
+        IReadOnlyList<LoopNameInfo>? loopNames = null)
     {
         YamlScalarSource? scalar = null;
         if (locate is null) _scalars.TryGetValue(location, out scalar);
@@ -973,7 +987,8 @@ internal sealed class AnalysisCollector(StorySource source, CompilerOptions opti
         if (_reusableExpressions is null || !_reusableExpressions.TryGetValue(key, out var tokens))
             tokens = Lexer.Tokenize(completionText, TalemarkVersion);
         if (cacheForReuse) (_reusableExpressions ??= []).TryAdd(key, tokens);
-        var sites = new ExpressionSiteSource(tokens, text.Length, kind, range, location, scalar, locate);
+        var sites = new ExpressionSiteSource(tokens, text.Length, kind, range, location, scalar, locate,
+            loopNames ?? []);
         var map = new ExpressionSourceMap(sites);
         CompletionSites.Add(new(new(map.Map(0, 0).Start, map.Map(completionText.Length, 0).End), null, sites));
         foreach (var token in tokens)

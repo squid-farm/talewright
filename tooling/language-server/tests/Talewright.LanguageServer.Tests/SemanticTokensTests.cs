@@ -191,6 +191,42 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Loop_item_property_references_use_variable_tokens_only_inside_the_loop()
+    {
+        const string tale = """
+            === start
+            {for gear in player:inventory}
+            {gear:name}
+            {player:inventory:rope:gear}
+            {/for}
+            {gear:name}
+            -> END
+            """;
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: {id: loop-semantic-tokens, title: Loop tokens, start: start, talemark: 2}
+            characters: {player: {first-name: Ada}}
+            items: {rope: {name: Rope, gear: 1}}
+            """);
+        var initialized = await client.Initialize();
+        await client.Open("start.tale", tale, 1);
+        var response = await client.Request("textDocument/semanticTokens/full", new
+        {
+            textDocument = new { uri = client.UriOf("start.tale") }
+        });
+        var data = response.GetProperty("result").GetProperty("data")
+            .EnumerateArray().Select(value => value.GetInt32()).ToArray();
+        var legend = initialized.GetProperty("result").GetProperty("capabilities")
+            .GetProperty("semanticTokensProvider").GetProperty("legend").GetProperty("tokenTypes")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+        var tokens = Decode(data, legend, tale);
+
+        Assert.Contains(tokens, token => token.Line == 2 && token.Text == "gear" && token.Type == "variable");
+        Assert.Contains(tokens, token => token.Line == 3 && token.Text == "gear" && token.Type == "property");
+        Assert.Contains(tokens, token => token.Line == 5 && token.Text == "gear" && token.Type == "namespace");
+    }
+
+    [Fact]
     public async Task Partial_declarations_and_uses_keep_their_roles_through_semantic_token_encoding()
     {
         const string tale = """
