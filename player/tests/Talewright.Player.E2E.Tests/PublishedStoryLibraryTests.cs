@@ -77,6 +77,32 @@ public sealed class PublishedStoryLibraryTests
     }
 
     [Fact]
+    public async Task Published_stylesheets_use_escaped_versioned_urls_at_the_subpath()
+    {
+        using var files = new ImageStoryFiles();
+        const string path = "themes/my theme.css";
+        const string css = ":root { --published-theme-test: loaded; }";
+        var stylesheet = Path.Combine(files.Root, path.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(stylesheet)!);
+        await File.WriteAllTextAsync(stylesheet, css);
+        await File.AppendAllTextAsync(Path.Combine(files.Root, StorySource.ManifestFileName),
+            "\ntheme:\n  stylesheets:\n    - themes/my theme.css\n");
+        using var server = new StaticStory(files.Root);
+        using var client = server.Client();
+        await using var loaded = await new PublishedStoryLibrary(client).OpenAsync("Published");
+
+        Assert.Contains(path, loaded.Source.StylesheetPaths);
+        Assert.True(StoryCompiler.Compile(loaded.Source).Success);
+        Assert.DoesNotContain(server.Requests, uri => uri.AbsolutePath.EndsWith(".css", StringComparison.Ordinal));
+        await using var stream = await loaded.Images!.OpenAsync(path);
+        using var reader = new StreamReader(stream);
+        Assert.Equal(css, await reader.ReadToEndAsync());
+        var request = server.Requests.Last();
+        Assert.StartsWith("/games/published/story/themes/my%20theme.css", request.AbsolutePath);
+        Assert.Equal(server.Versions[path], request.Query["?v=".Length..]);
+    }
+
+    [Fact]
     public async Task Text_changes_keep_image_urls_stable_and_changed_images_get_new_urls()
     {
         using var files = new ImageStoryFiles();

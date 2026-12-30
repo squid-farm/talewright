@@ -1,0 +1,11 @@
+game:
+  id: published-theme
+  title: Published theme fixture
+  start: start
+  talemark: 2
+characters:
+  player:
+    first-name: Tester
+theme:
+  stylesheets:
+    - themes/published.css

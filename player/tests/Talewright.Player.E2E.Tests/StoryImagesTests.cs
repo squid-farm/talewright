@@ -191,14 +191,20 @@ public sealed class StoryImagesTests
     }
 
     [Fact]
-    public async Task Desktop_story_pack_loads_text_and_external_images_and_reports_damage()
+    public async Task Desktop_story_pack_loads_text_and_external_assets_and_reports_damage()
     {
         using var files = new ImageStoryFiles();
+        const string css = ":root { --packed-theme-test: loaded; }";
+        var stylesheetPath = Path.Combine(files.Root, "theme.css");
+        await File.WriteAllTextAsync(stylesheetPath, css);
+        await File.AppendAllTextAsync(Path.Combine(files.Root, StorySource.ManifestFileName),
+            "\ntheme:\n  stylesheets:\n    - theme.css\n");
         var source = StorySource.FromDirectory(files.Root);
         var pack = Path.Combine(files.Root, "story" + DesktopStoryPack.FileExtension);
         var externalImageDirectory = Path.Combine(files.Root, "story", "images");
         Directory.CreateDirectory(externalImageDirectory);
         File.Copy(files.ImagePath, Path.Combine(externalImageDirectory, "photo.jpeg"), overwrite: true);
+        File.Copy(stylesheetPath, Path.Combine(files.Root, "story", "theme.css"), overwrite: true);
         using (var output = File.Create(pack))
             DesktopStoryPack.Write(output, source);
         using var loaded = await new FileSystemStoryLibrary([pack]).OpenAsync(pack);
@@ -206,6 +212,10 @@ public sealed class StoryImagesTests
         Assert.NotNull(loaded.Images);
         await using var image = await loaded.Images.OpenAsync("images/photo.jpeg");
         Assert.True(image.CanRead);
+        Assert.Contains("theme.css", loaded.Source.StylesheetPaths);
+        await using var stylesheet = await loaded.Images.OpenAsync("theme.css");
+        using var reader = new StreamReader(stylesheet);
+        Assert.Equal(css, await reader.ReadToEndAsync());
 
         var damaged = Path.Combine(files.Root, "damaged" + DesktopStoryPack.FileExtension);
         var bytes = await File.ReadAllBytesAsync(pack);
