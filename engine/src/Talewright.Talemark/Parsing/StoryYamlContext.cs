@@ -20,18 +20,14 @@ internal sealed class StoryYamlContext(string file, DiagnosticBag diagnostics)
 
     internal YamlMappingNode? Parse(string sourceFile, string text)
     {
-        var stream = new YamlStream();
-        try
+        if (!StoryYamlLoader.TryLoad(text, out var stream, out var failure))
         {
-            stream.Load(new StringReader(text));
-        }
-        catch (YamlException ex)
-        {
-            Diagnostics.Error(CompilerDiagnosticCodes.InvalidYaml, $"Invalid YAML: {ex.InnerException?.Message ?? ex.Message}", new SourceLocation(sourceFile, (int)ex.Start.Line, (int)ex.Start.Column));
+            Diagnostics.Error(CompilerDiagnosticCodes.InvalidYaml, $"Invalid YAML: {failure!.Message}",
+                new SourceLocation(sourceFile, failure.Line, failure.Column));
             return null;
         }
 
-        if (stream.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode root)
+        if (stream!.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode root)
         {
             Diagnostics.Error(CompilerDiagnosticCodes.InvalidYaml, "A story configuration file must contain one mapping (key: value pairs).", new SourceLocation(sourceFile, 1, 1));
             return null;

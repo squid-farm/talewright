@@ -107,6 +107,17 @@ public sealed class StoryQuickFixesTests
         Assert.Contains("invalid YAML", result.Reason);
     }
 
+    [Fact]
+    public void Anchored_yaml_is_not_edited_and_reports_its_location()
+    {
+        var result = ManifestListEditor.Append("flags: &declared [ready]\n", StorySource.ManifestFileName,
+            ManifestVocabulary.Flags, "missing");
+
+        Assert.Null(result.Edit);
+        Assert.Contains("story.talewright.yaml:1:8", result.Reason);
+        Assert.Contains("anchor", result.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData("flags: not-a-list")]
     [InlineData("flags: [invalid value]")]

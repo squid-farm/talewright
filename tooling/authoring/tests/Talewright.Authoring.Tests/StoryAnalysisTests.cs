@@ -228,7 +228,6 @@ public class StoryAnalysisTests
     [InlineData("|-\r\n      set flag:ready\r\n", "ready")]
     [InlineData("set\n      flag:ready", "ready")]
     [InlineData("!!str \"set flag:ready\"", "ready")]
-    [InlineData("&effect \"set flag:ready\"", "ready")]
     [InlineData("\"set flag:re\\\n      ady\"", "re\\\n      ady")]
     public void Yaml_scalar_decoding_preserves_expression_and_declaration_extents(string scalar, string authoredName)
     {

@@ -24,6 +24,9 @@ in total, checked against the bytes actually read. These guard against ZIP bombs
 image read stops at its declared entry size. Neither source kind is trusted.
 The root manifest, supporting `.talewright.yaml` fragments and `.tale` files are loaded as text;
 images have a separate path catalogue. Unrelated files are not published as story content.
+Story YAML is validated before node construction: anchors and aliases are rejected, and nested
+collections are limited to 64 levels. Compiler diagnostics and library-list titles include the
+source location when this validation fails.
 
 ## Pipeline (`StoryCompiler.Compile`)
 

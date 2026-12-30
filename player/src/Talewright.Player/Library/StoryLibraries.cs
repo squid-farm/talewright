@@ -41,7 +41,12 @@ public sealed class EmbeddedStoryLibrary(Assembly assembly, string prefix = "sto
     /// <inheritdoc/>
     public Task<IReadOnlyList<StoryEntry>> ListAsync() =>
         Task.FromResult<IReadOnlyList<StoryEntry>>(Stories
-            .Select(s => new StoryEntry(s.Key, new StorySource(s.Value).ReadTitle() ?? s.Key, "Built-in"))
+            .Select(s =>
+            {
+                var title = new StorySource(s.Value).ReadTitle(out var diagnostic);
+                return new StoryEntry(s.Key,
+                    diagnostic is null ? title ?? s.Key : $"{s.Key} (unreadable: {diagnostic})", "Built-in");
+            })
             .OrderBy(e => e.Title, StringComparer.CurrentCulture)
             .ToList());
 
@@ -117,7 +122,11 @@ public sealed class FileSystemStoryLibrary(IEnumerable<string> paths) : IStoryLi
             string title;
             try
             {
-                title = (await LoadAsync(path)).ReadTitle() ?? Path.GetFileNameWithoutExtension(path);
+                var source = await LoadAsync(path);
+                var fallbackTitle = Path.GetFileNameWithoutExtension(path);
+                title = source.ReadTitle(out var diagnostic) ?? fallbackTitle;
+                if (diagnostic is not null)
+                    title = $"{fallbackTitle} (unreadable: {diagnostic})";
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
