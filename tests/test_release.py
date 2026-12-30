@@ -361,6 +361,10 @@ def condition_terms(condition):
     }
 
 
+def uses_action(step, action):
+    return step.get("uses", "").startswith(f"{action}@")
+
+
 class PerformanceHistoryPublicationTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "Performance publication runs on a Linux runner")
     def test_publication_does_not_change_the_shared_git_identity(self):
@@ -439,6 +443,17 @@ class PublicationSafeguardTests(unittest.TestCase):
         cls.workflows = {path.name: read_workflow(path) for path in sorted(WORKFLOWS.glob("*.yml"))}
         cls.build = cls.workflows["build.yml"]["jobs"]
 
+    def test_external_workflow_references_are_pinned_to_documented_commits(self):
+        for path, workflow in self.workflows.items():
+            for job_id, job in workflow["jobs"].items():
+                for entry in [job, *job.get("steps", [])]:
+                    uses = entry.get("uses")
+                    if uses and not uses.startswith("./"):
+                        with self.subTest(workflow=path, job=job_id, uses=uses):
+                            self.assertRegex(
+                                uses, r"^[^@\s]+@[0-9a-f]{40}\s+#\s+v?\d+\.\d+\.\d+(?:[-+]\S+)?$"
+                            )
+
     def dependencies(self, jobs, job):
         seen, pending = set(), [job]
         while pending:
@@ -489,7 +504,7 @@ class PublicationSafeguardTests(unittest.TestCase):
         self.assertIn("run_e2e.py prepare-web", next(
             step["run"] for step in prep_steps if step.get("name") == "Prepare E2E tests, CLI and web host once"
         ))
-        upload = next(step for step in prep_steps if step.get("uses") == "actions/upload-artifact@v4")
+        upload = next(step for step in prep_steps if uses_action(step, "actions/upload-artifact"))
         artifact_name = "browser-e2e-inputs-${{ github.run_id }}-${{ github.run_attempt }}"
         self.assertEqual(artifact_name, upload["with"]["name"])
         self.assertEqual("inputs", upload["id"])
@@ -507,7 +522,7 @@ class PublicationSafeguardTests(unittest.TestCase):
 
         downloads = [
             step for step in browser["steps"]
-            if step.get("uses") == "actions/download-artifact@v4"
+            if uses_action(step, "actions/download-artifact")
         ]
         prepared_download = next(
             step for step in downloads if "artifact-ids" in step["with"]
@@ -543,7 +558,7 @@ class PublicationSafeguardTests(unittest.TestCase):
         self.assertIn('"browser-published": selected["browser-published"]', verification["steps"][-1]["run"])
         commands = [step["run"] for step in smoke["steps"] if "run" in step]
         self.assertTrue(any("--browser-target e2e-published-web" in command for command in commands))
-        downloads = [step for step in smoke["steps"] if step.get("uses") == "actions/download-artifact@v4"]
+        downloads = [step for step in smoke["steps"] if uses_action(step, "actions/download-artifact")]
         self.assertTrue(any(step["with"].get("artifact-ids") ==
                             "${{ needs.browser-preparation.outputs.artifact-id }}" for step in downloads))
 
@@ -610,7 +625,7 @@ class PublicationSafeguardTests(unittest.TestCase):
         build = pages["build"]
         self.assertTrue(TAG_PUSH <= condition_terms(build["if"]))
         steps = build["steps"]
-        checkout = next(step for step in steps if step.get("uses") == "actions/checkout@v4")
+        checkout = next(step for step in steps if uses_action(step, "actions/checkout"))
         self.assertEqual("${{ github.sha }}", checkout["with"]["ref"])
         validation = next(step for step in steps if step.get("name") == "Validate the release tag")
         self.assertIn('package_version.py --tag "$GITHUB_REF_NAME" --release-json',
@@ -623,7 +638,7 @@ class PublicationSafeguardTests(unittest.TestCase):
         smoke_index = steps.index(smoke)
         artifact_index = next(
             index for index, step in enumerate(steps)
-            if step.get("uses") == "actions/upload-pages-artifact@v3"
+            if uses_action(step, "actions/upload-pages-artifact")
         )
         self.assertLess(smoke_index, artifact_index)
 
