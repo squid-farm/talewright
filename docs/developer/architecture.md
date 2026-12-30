@@ -384,6 +384,10 @@ at story load, including in WebAssembly, so parser cost is load-time cost; see [
   - `StoryValidator`: whole-story checks after parsing: start scene exists, choices form the final block
     and have explicit targets, no dead ends, empty hubs, unreachable steps and scenes.
 - **`Parsing/`**
+  - `StoryYamlAssembler`: combines the root manifest and supporting configuration, retaining authored
+    source locations. It merges declaration maps, normalizes flag lists and mappings, and keeps the
+    first declaration of each singleton section (`triggers`, `theme`, `scripts`). The root is read
+    first, followed by supporting files in ordinal path order.
   - `StoryYamlReader`: `story.talewright.yaml` → manifest (uses YamlDotNet's node model, not reflection-based
     deserialisation, for trimming and precise error locations).
   - `TaleSyntaxParser`: symbol-independent `.tale` file syntax. It splits lines, assigns them to scenes and

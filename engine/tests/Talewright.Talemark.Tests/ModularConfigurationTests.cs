@@ -6,6 +6,7 @@ using Talewright.Talemark.Analysis;
 using Talewright.Talemark.Compilation;
 using Talewright.Talemark.Diagnostics;
 using Talewright.Talemark.Model;
+using Talewright.Talemark.Parsing;
 
 namespace Talewright.Talemark.Tests;
 
@@ -304,6 +305,80 @@ public sealed class ModularConfigurationTests
         Assert.Equal("zz/duplicate.talewright.yaml", error.Location.File);
         Assert.Equal(1, error.Location.Line);
         Assert.Contains(first, error.Message);
+    }
+
+    [Fact]
+    public void Assembly_omits_absent_singletons()
+    {
+        var files = Files();
+        files.Remove("b/events.talewright.yaml");
+        var diagnostics = new DiagnosticBag();
+        var yaml = new StoryYamlContext(StorySource.ManifestFileName, diagnostics);
+
+        var assembled = StoryYamlAssembler.Read(new StorySource(files), yaml, analysis: null);
+
+        Assert.NotNull(assembled);
+        Assert.Empty(diagnostics.Items);
+        Assert.Equal(["game", "characters", "factions", "items", "vars", "flags"],
+            assembled.Children.Keys.Select(StoryYamlContext.Scalar));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void Assembly_keeps_first_singletons_in_section_order(bool inRoot, bool withDuplicates)
+    {
+        const string earlier = "a/settings.talewright.yaml";
+        const string later = "z/settings.talewright.yaml";
+        const string singletons = "scripts: []\ntriggers: []\ntheme: {}\n";
+        const string duplicates = "theme: ~\ntriggers: ~\nscripts: ~\n";
+        var files = Files();
+        files.Remove("b/events.talewright.yaml");
+        if (withDuplicates)
+            files[later] = duplicates;
+        if (inRoot)
+        {
+            files[StorySource.ManifestFileName] += singletons;
+            if (withDuplicates)
+                files[earlier] = duplicates;
+        }
+        else
+            files[earlier] = singletons;
+
+        var diagnostics = new DiagnosticBag();
+        var yaml = new StoryYamlContext(StorySource.ManifestFileName, diagnostics);
+        var assembled = StoryYamlAssembler.Read(new StorySource(files), yaml, analysis: null);
+
+        Assert.NotNull(assembled);
+        Assert.Equal(["game", "theme", "scripts", "characters", "factions", "items", "vars", "flags", "triggers"],
+            assembled.Children.Keys.Select(StoryYamlContext.Scalar));
+        var firstFile = inRoot ? StorySource.ManifestFileName : earlier;
+        var lineOffset = inRoot ? 1 : 0;
+        var triggerLocation = FirstLocation("triggers", 2, 11);
+        var themeLocation = FirstLocation("theme", 3, 8);
+        var scriptLocation = FirstLocation("scripts", 1, 10);
+
+        var duplicateFiles = !withDuplicates ? [] : inRoot ? new[] { earlier, later } : new[] { later };
+        Assert.Equal(duplicateFiles.SelectMany(file => new[]
+        {
+            Duplicate($"Only one 'triggers' section is allowed (first at {triggerLocation}).", file, 2, 11),
+            Duplicate($"Only one 'theme:' section is allowed (first at {themeLocation}).", file, 1, 8),
+            Duplicate($"Only one 'scripts:' declaration is allowed (first at {scriptLocation}).", file, 3, 10),
+        }), diagnostics.Items);
+
+        SourceLocation FirstLocation(string key, int line, int column)
+        {
+            var node = StoryYamlContext.Get(assembled, key);
+            Assert.NotNull(node);
+            var expected = new SourceLocation(firstFile, line + lineOffset, column);
+            Assert.Equal(expected, yaml.At(node));
+            return expected;
+        }
+
+        static Diagnostic Duplicate(string message, string file, int line, int column) =>
+            new(DiagnosticSeverity.Error, "TW4007", message, new SourceLocation(file, line, column));
     }
 
     [Theory]
