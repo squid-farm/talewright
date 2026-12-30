@@ -19,7 +19,10 @@ public sealed record ConditionalStep(string Id, SourceRange Source, Expr Conditi
 /// <summary>What a loop iterates. #877 adds a counted source.</summary>
 public abstract record LoopSource;
 public sealed record InventoryLoopSource(EntityId Character) : LoopSource;
-public sealed record CountLoopSource(Expr Count) : LoopSource;
+public sealed record CountLoopSource(Expr Count) : LoopSource
+{
+    internal const int MaxPasses = 10_000;
+}
 /// <summary>A block that runs once per pass. Name is the loop variable, or null when it has none.</summary>
 /// <remarks>
 /// Step IDs in the body are scoped per pass. Counted-loop checks use per-pass roll keys; an inventory-loop choice

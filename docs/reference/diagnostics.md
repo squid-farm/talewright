@@ -45,7 +45,7 @@ page against them.
 | TW1021 | Fragment uses form a cycle, including in an unused fragment. | Remove a reference that leads back to an active fragment. |
 | TW1022 | A fragment use exceeds the nesting limit of 64. | Reduce the number of nested fragment uses. |
 | TW1023 | A `{partial id}` use is malformed or is not on its own line, such as inside a paragraph, speech or a choice label. | Put `{partial id}` alone on its own line in a scene, with one partial name. |
-| TW1024 | Invalid `{for}` loop, including a fractional or oversized literal count, or a choice inside a counted loop. | Use `{for name in player:inventory}` or `{for number-expression}` and `{/for}` on their own lines. Inventory-loop names must be bare and non-conflicting, the source must be `player:inventory`, and counted-loop literals must be whole numbers no greater than 2,147,483,647. Choices are not allowed in counted loops. |
+| TW1024 | Invalid `{for}` loop, including a fractional literal count, a literal count above 10,000, or a choice inside a counted loop. | Use `{for name in player:inventory}` or `{for number-expression}` and `{/for}` on their own lines. Inventory-loop names must be bare and non-conflicting, the source must be `player:inventory`, and counted-loop literals must be whole numbers no greater than 10,000. Choices are not allowed in counted loops. |
 
 ## TW2xxx: names and types
 

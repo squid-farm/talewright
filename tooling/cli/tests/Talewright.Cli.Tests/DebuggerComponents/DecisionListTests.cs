@@ -93,6 +93,28 @@ public sealed class DecisionListTests : BunitContext
     }
 
     [Fact]
+    public void Shows_a_capped_counted_loop_with_its_source_and_limit()
+    {
+        var files = ComponentStory.Files();
+        files["main.tale"] = """
+            === hall
+            {for var:count + 10001}
+            ~ var:count += 1
+            {/for}
+            * [Continue] -> END
+            """;
+        using var model = ComponentStory.Load(files);
+        model.Start();
+
+        var list = Show(model.Inspection!, kind: DecisionKind.Loop);
+
+        Assert.Equal(["Loop hall step:2:1: Evaluated (LoopPassLimit)"], Summaries(list));
+        var details = Paragraphs(Decision(list, "Loop hall step:2:1"));
+        Assert.StartsWith("Source: main.tale:2:", details[0]);
+        Assert.Contains("Limit: 10000.", details[1]);
+    }
+
+    [Fact]
     public void Lists_the_events_each_decision_produced()
     {
         using var model = ComponentStory.Start();

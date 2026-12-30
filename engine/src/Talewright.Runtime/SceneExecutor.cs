@@ -242,13 +242,19 @@ internal sealed class SceneExecutor(StoryDefinition story, EventLog log, Templat
                         }
 
                         var count = value.ExactNumber;
-                        if (count.Denominator != BigInteger.One ||
-                            count > ExactNumber.FromInteger(int.MaxValue))
+                        if (count.Denominator != BigInteger.One)
                         {
                             passCount = 0;
                             observer?.Invoke(new(DecisionKind.Loop, id, log.State.CurrentScene,
                                 DecisionOutcome.NotEvaluated, DecisionReason.InvalidLoopCount,
                                 trace, mark, log.Events.Count));
+                        }
+                        else if (count > ExactNumber.FromInteger(CountLoopSource.MaxPasses))
+                        {
+                            passCount = CountLoopSource.MaxPasses;
+                            observer?.Invoke(new(DecisionKind.Loop, id, log.State.CurrentScene,
+                                DecisionOutcome.Evaluated, DecisionReason.LoopPassLimit,
+                                trace, mark, log.Events.Count, Limit: passCount));
                         }
                         else
                         {

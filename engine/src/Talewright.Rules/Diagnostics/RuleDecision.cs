@@ -58,6 +58,7 @@ public enum DecisionReason
     CascadeLimit,
     DivisionByZero,
     InvalidLoopCount,
+    LoopPassLimit,
 }
 
 /// <summary>
