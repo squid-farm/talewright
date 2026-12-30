@@ -131,6 +131,33 @@ public sealed class ValidationTests : IDisposable
     [Theory]
     [InlineData("validate")]
     [InlineData("lint")]
+    public void Human_diagnostics_escape_terminal_controls_without_changing_json(string command)
+    {
+        const string fileName = "broken\u001B[\u0085.tale";
+        File.WriteAllText(Path.Combine(_root, fileName), "=== broken\nDead end.");
+        var expected = StoryCompiler.Compile(StorySource.FromDirectory(_root)).Diagnostics
+            .Single(diagnostic => diagnostic.Code == "TW3002");
+
+        using var humanOutput = new StringWriter();
+        using var humanError = new StringWriter();
+        Assert.Equal(1, CommandLine.Run([command, _root], humanOutput, humanError));
+
+        Assert.Contains(@"broken\u001B[\u0085.tale", humanOutput.ToString());
+        Assert.DoesNotContain(fileName, humanOutput.ToString());
+
+        using var jsonOutput = new StringWriter();
+        using var jsonError = new StringWriter();
+        Assert.Equal(1, CommandLine.Run([command, _root, "--format", "json"], jsonOutput, jsonError));
+        using var json = JsonDocument.Parse(jsonOutput.ToString());
+        var diagnostic = Assert.Single(json.RootElement.GetProperty("diagnostics").EnumerateArray(),
+            item => item.GetProperty("code").GetString() == expected.Code);
+        Assert.Equal(fileName, diagnostic.GetProperty("file").GetString());
+        Assert.Equal(expected.Message, diagnostic.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("validate")]
+    [InlineData("lint")]
     public void Omitted_talemark_version_passes_without_diagnostics(string command)
     {
         var manifestPath = Path.Combine(_root, "story.talewright.yaml");

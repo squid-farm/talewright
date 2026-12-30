@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Spectre.Console;
@@ -152,10 +154,33 @@ public static class CommandLine
         }
         else
         {
-            error.WriteLine($"{code}: {message}");
+            error.WriteLine(EscapeTerminalControls($"{code}: {message}"));
         }
 
         return 2;
+    }
+
+    internal static void WriteHumanDiagnostic(TextWriter output, string diagnostic) =>
+        output.WriteLine(EscapeTerminalControls(diagnostic));
+
+    private static string EscapeTerminalControls(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        foreach (var character in text)
+        {
+            if (character != '\n' &&
+                (character <= '\u001F' || character is >= '\u007F' and <= '\u009F'))
+            {
+                result.Append("\\u")
+                    .Append(((int)character).ToString("X4", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                result.Append(character);
+            }
+        }
+
+        return result.ToString();
     }
 
     internal static void WriteJson(ValidationOutput result, TextWriter output) =>
@@ -249,7 +274,7 @@ public sealed class ValidateCommand : Command<ValidationSettings>
         {
             foreach (var diagnostic in result.Diagnostics)
             {
-                writers.Output.WriteLine(diagnostic);
+                CommandLine.WriteHumanDiagnostic(writers.Output, diagnostic.ToString());
             }
             writers.Output.WriteLine(success ? "Validation succeeded." : "Validation failed.");
         }

@@ -162,7 +162,7 @@ public sealed class PublishCommand : Command<PublishSettings>
         var result = StoryCompiler.Compile(source);
         foreach (var diagnostic in result.Diagnostics)
         {
-            output.WriteLine(diagnostic);
+            CommandLine.WriteHumanDiagnostic(output, diagnostic.ToString());
         }
 
         if (!result.Success)
