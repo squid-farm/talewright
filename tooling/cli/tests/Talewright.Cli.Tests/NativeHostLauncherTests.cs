@@ -93,6 +93,45 @@ public sealed class NativeHostLauncherTests : IDisposable
     }
 
     [Fact]
+    public void Dotnet_host_launch_skips_a_host_that_cannot_be_started()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var installation = Path.Combine(_root, "installation");
+        var invalidHostDirectory = Path.Combine(_root, "invalid-host");
+        var validHostDirectory = Path.Combine(_root, "valid-host");
+        var hostName = "dotnet";
+        Directory.CreateDirectory(installation);
+        Directory.CreateDirectory(invalidHostDirectory);
+        Directory.CreateDirectory(validHostDirectory);
+        WriteAssets(installation, ["Talewright.Debugger.dll", "Talewright.Cli.runtimeconfig.json", "Talewright.Cli.deps.json",
+            "debug-assets/index.html", "debug-assets/debugger.css", "publish-assets/player/talewright.css"]);
+        var invalidHost = Path.Combine(invalidHostDirectory, hostName);
+        File.WriteAllText(invalidHost, "#!/talewright-missing-interpreter\n");
+        File.SetUnixFileMode(invalidHost, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var validHost = Path.Combine(validHostDirectory, hostName);
+        File.WriteAllText(validHost, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(validHost, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var environment = new Dictionary<string, string?>
+        {
+            ["PATH"] = string.Join(Path.PathSeparator, invalidHostDirectory, validHostDirectory),
+        };
+        var platform = new NativeHostEnvironment(false, false, true, Architecture.X64, "test-runtime",
+            installation, name => environment.GetValueOrDefault(name), () => true)
+        {
+            ProcessPath = null,
+        };
+
+        var result = NativeHostLauncher.Launch(NativeHostMode.Debugger, _root, TextWriter.Null, TextWriter.Null,
+            CancellationToken.None, environment: platform);
+
+        Assert.Equal(0, result);
+    }
+
+    [Fact]
     public void Dotnet_host_resolution_fails_clearly_when_no_absolute_host_is_found()
     {
         var installation = Path.Combine(_root, "installation");

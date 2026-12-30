@@ -128,57 +128,78 @@ internal static class NativeHostLauncher
             }
         }
 
-        var start = new ProcessStartInfo(standalone ? bundledHost
-            : ResolveDotnetHostPath(platform, binaries))
+        IReadOnlyList<string> hostPaths = standalone ? [bundledHost] : ResolveDotnetHostPaths(platform, binaries);
+        Exception? startError = null;
+        foreach (var hostPath in hostPaths)
         {
-            WorkingDirectory = binaries,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        if (!standalone)
-        {
-            foreach (var argument in new[] { "exec", "--runtimeconfig", Path.Combine(binaries, "Talewright.Cli.runtimeconfig.json"),
-                "--depsfile", Path.Combine(binaries, "Talewright.Cli.deps.json"), Path.Combine(binaries, "Talewright.Debugger.dll") })
+            cancellationToken.ThrowIfCancellationRequested();
+            var start = new ProcessStartInfo(hostPath)
             {
-                start.ArgumentList.Add(argument);
+                WorkingDirectory = binaries,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            if (!standalone)
+            {
+                foreach (var argument in new[] { "exec", "--runtimeconfig", Path.Combine(binaries, "Talewright.Cli.runtimeconfig.json"),
+                    "--depsfile", Path.Combine(binaries, "Talewright.Cli.deps.json"), Path.Combine(binaries, "Talewright.Debugger.dll") })
+                {
+                    start.ArgumentList.Add(argument);
+                }
             }
+            if (mode == NativeHostMode.Player)
+            {
+                start.ArgumentList.Add("--play");
+            }
+            start.ArgumentList.Add(root);
+            if (mode == NativeHostMode.Debugger && scene is not null)
+            {
+                start.ArgumentList.Add("--scene");
+                start.ArgumentList.Add(scene);
+            }
+            if (mode == NativeHostMode.Player)
+            {
+                start.ArgumentList.Add(Path.Combine(binaries, "publish-assets", "player"));
+            }
+
+            Process? process;
+            try
+            {
+                process = Process.Start(start);
+            }
+            catch (Exception ex) when (!standalone && (ex is Win32Exception or IOException))
+            {
+                startError = ex;
+                continue;
+            }
+            if (process is null)
+            {
+                startError = new IOException($"Could not start the {host.Name} using '{hostPath}'.");
+                continue;
+            }
+            return RunProcess(process, host.Name, output, error, cancellationToken);
         }
-        if (mode == NativeHostMode.Player)
-        {
-            start.ArgumentList.Add("--play");
-        }
-        start.ArgumentList.Add(root);
-        if (mode == NativeHostMode.Debugger && scene is not null)
-        {
-            start.ArgumentList.Add("--scene");
-            start.ArgumentList.Add(scene);
-        }
-        if (mode == NativeHostMode.Player)
-        {
-            start.ArgumentList.Add(Path.Combine(binaries, "publish-assets", "player"));
-        }
-        return RunProcess(start, host.Name, output, error, cancellationToken);
+
+        throw new IOException($"Could not start the {host.Name} using any resolved host path.", startError);
     }
 
     internal static string ResolveDotnetHostPath(NativeHostEnvironment platform, string workingDirectory)
+        => ResolveDotnetHostPaths(platform, workingDirectory)[0];
+
+    private static IReadOnlyList<string> ResolveDotnetHostPaths(NativeHostEnvironment platform, string workingDirectory)
     {
         var absoluteWorkingDirectory = Path.GetFullPath(workingDirectory);
-        var hostPath = GetUsableHostPath(
-            platform.GetEnvironmentVariable("DOTNET_HOST_PATH"), absoluteWorkingDirectory, platform.IsWindows);
-        if (hostPath is not null)
-        {
-            return hostPath;
-        }
-
+        var comparison = platform.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var hostPaths = new List<string>();
+        AddHostPath(platform.GetEnvironmentVariable("DOTNET_HOST_PATH"));
         var processPath = platform.ProcessPath;
         var expectedHostName = platform.IsWindows ? "dotnet.exe" : "dotnet";
         if (processPath is not null &&
             string.Equals(Path.GetFileName(processPath), expectedHostName,
-                platform.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
-            GetUsableHostPath(processPath, absoluteWorkingDirectory, platform.IsWindows) is { } runtimeHostPath)
+                platform.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            return runtimeHostPath;
+            AddHostPath(processPath);
         }
 
         var path = platform.GetEnvironmentVariable("PATH");
@@ -192,18 +213,26 @@ internal static class NativeHostLauncher
                     continue;
                 }
 
-                hostPath = GetUsableHostPath(Path.Combine(directory, expectedHostName),
-                    absoluteWorkingDirectory, platform.IsWindows);
-                if (hostPath is not null)
-                {
-                    return hostPath;
-                }
+                AddHostPath(Path.Combine(directory, expectedHostName));
             }
         }
 
-        throw new FileNotFoundException(
-            "Could not locate the .NET host. Set DOTNET_HOST_PATH to an absolute path " +
-            "or ensure dotnet is available on PATH.");
+        if (hostPaths.Count == 0)
+        {
+            throw new FileNotFoundException(
+                "Could not locate the .NET host. Set DOTNET_HOST_PATH to an absolute path " +
+                "or ensure dotnet is available on PATH.");
+        }
+        return hostPaths;
+
+        void AddHostPath(string? candidate)
+        {
+            var hostPath = GetUsableHostPath(candidate, absoluteWorkingDirectory, platform.IsWindows);
+            if (hostPath is not null && !hostPaths.Contains(hostPath, comparison))
+            {
+                hostPaths.Add(hostPath);
+            }
+        }
     }
 
     private static string? GetUsableHostPath(string? path, string workingDirectory, bool isWindows)
@@ -251,35 +280,44 @@ internal static class NativeHostLauncher
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new IOException($"Could not start the {name}.");
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        try
+        var process = Process.Start(start) ?? throw new IOException($"Could not start the {name}.");
+        return RunProcess(process, name, output, error, cancellationToken);
+    }
+
+    private static int RunProcess(Process process, string name, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        using (process)
         {
-            process.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            if (!process.HasExited)
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            try
             {
-                try
+                process.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                if (!process.HasExited)
                 {
-                    process.Kill(entireProcessTree: true);
+                    try
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                    catch (InvalidOperationException) when (process.HasExited) { }
+                    catch (Win32Exception) when (process.HasExited) { }
+                    process.WaitForExit();
                 }
-                catch (InvalidOperationException) when (process.HasExited) { }
-                catch (Win32Exception) when (process.HasExited) { }
-                process.WaitForExit();
+                output.Write(stdout.GetAwaiter().GetResult());
+                error.Write(stderr.GetAwaiter().GetResult());
+                throw;
             }
             output.Write(stdout.GetAwaiter().GetResult());
             error.Write(stderr.GetAwaiter().GetResult());
-            throw;
+            if (process.ExitCode != 0)
+            {
+                throw new IOException($"{name} exited with code {process.ExitCode}. Check WebKitGTK 4.1 / WebView2 / WKWebView and the launch errors above.");
+            }
+            return 0;
         }
-        output.Write(stdout.GetAwaiter().GetResult());
-        error.Write(stderr.GetAwaiter().GetResult());
-        if (process.ExitCode != 0)
-        {
-            throw new IOException($"{name} exited with code {process.ExitCode}. Check WebKitGTK 4.1 / WebView2 / WKWebView and the launch errors above.");
-        }
-        return 0;
     }
 }
