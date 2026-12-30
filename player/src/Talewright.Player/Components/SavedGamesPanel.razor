@@ -2,7 +2,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<dialog class="tw-saves" aria-label="Saves" tabindex="-1" @ref="_dialog" data-busy="@(Busy ? "true" : "false")">
+<dialog class="tw-saves" aria-label="Saves" tabindex="-1" @ref="_dialog" aria-busy="@(Busy ? "true" : "false")">
     <h2>Saves</h2>
     <button type="button" class="tw-link tw-saves-close" disabled="@Busy" @onclick="OnClose">Close saves</button>
     @if (Message is not null)
