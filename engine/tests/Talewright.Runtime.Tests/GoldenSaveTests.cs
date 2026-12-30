@@ -166,6 +166,54 @@ public class GoldenSaveTests
         AssertSameEvidence(save, history);
     }
 
+    [Fact]
+    public void Loop_replay_golden_save_pins_loop_and_hub_evidence()
+    {
+        var story = LoopReplayStory();
+        var expectedHistory = CreateLoopReplayHistory(story);
+        var expectedBytes = expectedHistory.Save(expectedHistory.CaptureSummary(
+            new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero)));
+        var path = Path.Combine(Root, "engine", "tests", "Talewright.Runtime.Tests", "SaveSamples", "golden",
+            "loop-replay-v6.twsave");
+        var bytes = File.ReadAllBytes(path);
+        Assert.Equal(expectedBytes, bytes);
+        Assert.Equal("94D7F099C67CB5B351B2F009EFEA707B5A321BECDC4ED933759E1E6D6B4CBF3B",
+            Convert.ToHexString(SHA256.HashData(bytes)));
+        var save = SaveFormat.Read(bytes);
+        Assert.Equal(["storylet:offer", "continue", "c0:apple:0", "continue"], save.Choices);
+        Assert.Equal(4, save.Cursor);
+        Assert.Equal(
+            ["4FD6FFB10F0F8FA2", "1E46D3FE6C1C4159", "62F7A640A6520F1F", "3D139A6DCF641974"],
+            save.ReplayChoiceIdentities!.Select(Convert.ToHexString));
+        Assert.NotNull(save.Continuation);
+
+        var history = StoryHistory.Restore(story, bytes);
+        Assert.Equal(4, history.Cursor);
+        Assert.Equal(new SceneId("done"), history.Current.Scene);
+        Assert.Equal("Replay pinned.", history.Current.Document.ToPlainText());
+        Assert.Equal(1, history.State.GetVariable(new VarId("hub-count")));
+        Assert.Equal(1, history.State.GetVariable(new VarId("failed-checks")));
+        Assert.Equal("{\"item\":\"apple\",\"holder\":\"player\",\"name\":\"apple\",\"properties\":[]}",
+            history.State.GetTextVariable(new VarId("chosen")));
+        Assert.Equal(1, history.State.GetItemCount(EntityId.Player, new ItemId("rope")));
+        Assert.Equal(0, history.State.GetItemCount(EntityId.Player, new ItemId("apple")));
+        var checks = history.Events.OfType<SkillCheckResolved>().ToArray();
+        Assert.Equal(["[0]", "[1]"], checks.Select(check => check.LoopPass));
+        Assert.Equal(2, history.Events.OfType<DiceRolled>().Count());
+        AssertSameEvidence(save, history);
+
+        var checkpoint = StoryHistory.RestoreFromCheckpoint(story, bytes);
+        Assert.Equal(0, checkpoint.Cursor);
+        Assert.Equal(new SceneId("done"), checkpoint.Current.Scene);
+        Assert.Equal(history.Current.Document.ToPlainText(), checkpoint.Current.Document.ToPlainText());
+        Assert.Equal(1, checkpoint.State.GetVariable(new VarId("hub-count")));
+        Assert.Equal(1, checkpoint.State.GetVariable(new VarId("failed-checks")));
+        Assert.Equal(history.State.GetTextVariable(new VarId("chosen")),
+            checkpoint.State.GetTextVariable(new VarId("chosen")));
+        Assert.Equal(1, checkpoint.State.GetItemCount(EntityId.Player, new ItemId("rope")));
+        Assert.Equal(0, checkpoint.State.GetItemCount(EntityId.Player, new ItemId("apple")));
+    }
+
     private static void AssertCampAndTrigger(StoryHistory history)
     {
         Assert.Equal("explorer", history.Character?.Preset);
@@ -255,6 +303,75 @@ public class GoldenSaveTests
     private static StoryDefinition CSharpStory() =>
         Compile(StorySource.FromDirectory(Path.Combine(Root, "examples", "CSharpStory", "Story", "Content")),
             global::CSharpStory.StoryExtensions.Create());
+
+    private static StoryDefinition LoopReplayStory()
+    {
+        var result = StoryCompiler.Compile(new StorySource(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = """
+                game:
+                  id: loop-replay-golden
+                  title: Loop replay golden
+                  start: camp
+                  talemark: 2
+                  randomness: checks-only
+                  ruleset:
+                    base: rpg
+                    stats:
+                      - {id: finesse, name: Finesse, category: skill, governing-attribute: dex}
+                characters:
+                  player:
+                    first-name: Ada
+                    stats: {dex: 10, finesse: 0}
+                    inventory: [rope, apple]
+                items:
+                  rope: {name: rope}
+                  apple: {name: apple}
+                vars:
+                  chosen: item:rope
+                  hub-count: 0
+                  failed-checks: 0
+                """,
+            ["main.tale"] = """
+                === camp
+                @hub market
+
+                === offer
+                @tags market
+                @hub-effect var:hub-count += 1
+                -> pack
+
+                === pack
+                {for gear in player:inventory}
+                * [Choose {gear}] {var:chosen = gear; take player gear} -> checks
+                {/for}
+                * [Skip] -> checks
+
+                === checks
+                {for 2}
+                {if not skill-check player finesse dc 10, hidden}
+                ~ var:failed-checks += 1
+                {/if}
+                {/for}
+                -> done
+
+                === done
+                Replay pinned.
+                * [Finish] -> END
+                """,
+        }));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return result.Story!;
+    }
+
+    private static StoryHistory CreateLoopReplayHistory(StoryDefinition story)
+    {
+        var history = new StoryHistory(story, 42);
+        history.Choose("storylet:offer");
+        Assert.Equal(["c0:rope:0", "c0:apple:0", "c1"], history.Current.Choices.Select(choice => choice.Key));
+        history.Choose("c0:apple:0");
+        return history;
+    }
 
     private static StoryDefinition Compile(StorySource source, CompilerOptions? options)
     {

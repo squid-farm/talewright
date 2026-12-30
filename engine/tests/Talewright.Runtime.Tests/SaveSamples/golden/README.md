@@ -23,8 +23,11 @@ The Lost Relic saves come from one playthrough of [`samples/LostRelic`](../../..
 | `lost-relic-slot.twsave` | Named save after step 3, then Back | Redo: cursor 13 of 14 choices. Going forward replays the keyed check results |
 | `lost-relic-autosave.twsave` | Autosave after going forward again | The keyed Athletics and Perception check results and route |
 | `csharp-story.twsave` | Save at the ending of [`examples/CSharpStory`](../../../../../examples/CSharpStory), seed `7` | Replay identity of the extensions registered in `StoryExtensions.Create()` |
+| `loop-replay-v6.twsave` | Test-only story, seed `42`, saved at `done` | A market hub offer with `@hub-effect`, selecting `apple` on the later inventory-loop pass, and two counted-loop skill checks |
 
 The checked-in Lost Relic does not mark `courage-earned` as a saving trigger. To exercise the trigger-checkpoint envelope without changing the sample story's behavior, the checkpoint test compiles a test-only source overlay that adds `save: true` to that existing trigger. It replays the quick-save choices, then pins and restores the resulting `TriggerSaveCodec` envelope. The other Lost Relic saves use the unchanged sample source.
+
+The loop fixture's test-only story is compiled in `GoldenSaveTests`: choose the `offer` from the `camp` market hub, select the `apple` choice on its later inventory pass, and continue through the two checks in the counted loop. The test pins the save bytes and restores the fixture through both replay and checkpoint paths; no sample story or existing golden save is changed.
 
 Each save has a fixed summary time. `GoldenSaveTests` pins the standalone save-file hashes and the
 trigger save's decompressed MessagePack body hash. It does not pin the trigger envelope's compressed
