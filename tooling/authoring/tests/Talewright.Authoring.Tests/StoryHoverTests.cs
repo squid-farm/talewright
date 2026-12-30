@@ -99,6 +99,7 @@ public sealed class StoryHoverTests
     [InlineData("{for gear in player:inventory}\n{ge|ar}\n{/for}")]
     [InlineData("{for gear in player:inventory}\n{ge|ar:name}\n{/for}")]
     [InlineData("{for gear in player:inventory}\n{gear} {if player has ge|ar}\n{/for}")]
+    [InlineData("{for gear in player:inventory}\n{gea|r")]
     public void Loop_name_hover_describes_the_item_and_declaration_line(string marked)
     {
         var (analysis, position) = Analyze("=== first\n" + marked, LoopManifest);

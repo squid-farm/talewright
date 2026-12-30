@@ -74,6 +74,27 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Loop_name_hover_in_an_unclosed_substitution_reports_its_source()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: {id: loop-hover, title: Loop hover, start: start, talemark: 2}
+            characters: {player: {first-name: Ada}}
+            items: {rope: {name: Rope}}
+            """);
+        await client.Initialize();
+        const string marked = """
+            === start
+            {for gear in player:inventory}
+            {gea|r
+            """;
+        await client.Open("start.tale", marked.Replace("|", "", StringComparison.Ordinal), 1);
+
+        var hover = Text(await Hover(client, "start.tale", marked));
+        Assert.Contains("Loop item: one held group from `player:inventory` (line 2)", hover);
+    }
+
+    [Fact]
     public async Task Hover_negotiates_markdown_and_keeps_source_inside_code()
     {
         await using var client = new Client();

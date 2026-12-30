@@ -1298,6 +1298,10 @@ public sealed class StoryCompletionTests
         Assert.Equal("Variable: loop item (player:inventory)", completion.Detail);
 
         (analysis, position) = Analyze(
+            "=== first\n{for gear in player:inventory}\n{g|", LoopManifest);
+        Assert.Contains(StoryCompletion.Complete(analysis, position), item => item.Label == "gear");
+
+        (analysis, position) = Analyze(
             "=== first\n{for gear in player:inventory}\n{|}\n{/for}", LoopManifest);
         Assert.Contains(StoryCompletion.Complete(analysis, position),
             item => item.Label == "gear" && item.Detail == "Variable: loop item (player:inventory)");
