@@ -636,8 +636,8 @@ internal sealed partial class TaleBinder
             {
                 if (literal.Value.Denominator != 1)
                     error = "A loop count must be a whole number.";
-                else if (literal.Value > ExactNumber.FromInteger(int.MaxValue))
-                    error = "A loop count can't be more than 2,147,483,647.";
+                else if (literal.Value > ExactNumber.FromInteger(CountLoopSource.MaxPasses))
+                    error = FormattableString.Invariant($"A loop count can't be more than {CountLoopSource.MaxPasses:N0}.");
             }
             if (error is not null)
                 _diagnostics.Error(CompilerDiagnosticCodes.InvalidLoop, error, At(part.ValueStart));

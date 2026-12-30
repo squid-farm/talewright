@@ -121,6 +121,8 @@ public sealed class CompilerDiagnosticCoverageTests
             new(MainFile, 2, 8), Story("=== start\nBefore\n{partial shared}\n-> END\n=== shared\n@partial\nShared.")),
         Error("TW1024", Scene("{for 2.5}\n{/for}\n-> END"), new(MainFile, 2, 6),
             Scene("{for gear in player:inventory}\nBody.\n{/for}\n-> END")),
+        Error("TW1024", Scene("{for 10001}\nBody.\n{/for}\n-> END"), new(MainFile, 2, 6),
+            Scene("{for 10000}\nBody.\n{/for}\n-> END")),
         Error("TW1008", Scene("-> bad..id")),
         Error("TW1009", Scene("success: -> END\n-> END"), new(MainFile, 2, 1), ValidCheck),
         Error("TW1010", Scene("* ->")),
@@ -335,17 +337,21 @@ public sealed class CompilerDiagnosticCoverageTests
     [InlineData("TW3014")]
     public void Previously_uncovered_codes_have_a_location_and_a_valid_counterpart(string code)
     {
-        var fixture = Assert.Single(Cases, item => item.Code == code);
-        var result = StoryCompiler.Compile(fixture.Invalid);
-        var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == code);
-        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.NotNull(fixture.Location);
-        Assert.Equal(fixture.Location, diagnostic.Location);
+        var fixtures = Cases.Where(item => item.Code == code).ToArray();
+        Assert.NotEmpty(fixtures);
+        foreach (var fixture in fixtures)
+        {
+            var result = StoryCompiler.Compile(fixture.Invalid);
+            var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == code);
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.NotNull(fixture.Location);
+            Assert.Equal(fixture.Location, diagnostic.Location);
 
-        var validSource = fixture.Valid ?? throw new InvalidOperationException($"{code} needs a valid counterpart.");
-        var valid = StoryCompiler.Compile(validSource);
-        Assert.True(valid.Success, string.Join("\n", valid.Diagnostics));
-        Assert.DoesNotContain(valid.Diagnostics, item => item.Code == code);
+            var validSource = fixture.Valid ?? throw new InvalidOperationException($"{code} needs a valid counterpart.");
+            var valid = StoryCompiler.Compile(validSource);
+            Assert.True(valid.Success, string.Join("\n", valid.Diagnostics));
+            Assert.DoesNotContain(valid.Diagnostics, item => item.Code == code);
+        }
     }
 
     [Fact]
