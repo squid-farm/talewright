@@ -170,20 +170,9 @@
     private StoryHistory? _startupResumeHistory;
     private string? _autosaveStartupError;
     private bool _autosaveReadFailed;
-    private AutosaveRecovery? _autosaveRecovery;
-    private string? _recoveredAutosaveSlot;
-    private string? _autosaveError;
-    private bool _autosavePending;
-    private bool _initialAutosavePending;
-    private string? _triggerSaveError;
-    private TriggerSave? _pendingTriggerSave;
-    private bool _triggerSaveWritePending;
-    private bool _initialTriggerSavePending;
-    private int _triggerSaveSequence;
-    private Task _triggerSaveTail = Task.CompletedTask;
     private bool _disposed;
-    private int _autosaveSequence;
-    private Task _autosaveTail = Task.CompletedTask;
+    private Exception? _reportedAutosaveError;
+    private Exception? _reportedTriggerSaveError;
     private int _autosaveCheckStartedGeneration = -1;
     private StoryImageWarmer? _ownedImageWarmer;
     private StoryAssets? _warmingImages;
@@ -203,22 +192,45 @@
     private bool _scriptSyncInProgress;
     private bool _scriptSyncPending;
     private StoryImageWarmer ImageWarmer => SharedImageWarmer ?? (_ownedImageWarmer ??= new StoryImageWarmer(JS));
+    private string? _recoveredAutosaveSlot => _playthrough.RecoveredAutosaveSlot;
+    private string? _autosaveError => _playthrough.AutosaveError is { } error
+        ? _playthrough.AutosaveRecoveryNeedsPreservation
+            ? AutosaveRecoveryFailureMessage(error)
+            : AutosaveFailureMessage(error)
+        : null;
+    private bool _autosavePending => _playthrough.AutosavePending;
+    private string? _triggerSaveError => _playthrough.TriggerSaveError is { } error
+        ? TriggerSaveFailureMessage(_playthrough.PendingTriggerSave?.TriggerId ?? _playthrough.TriggerSaveId ?? "unknown", error)
+        : null;
+    private TriggerSave? _pendingTriggerSave => _playthrough.PendingTriggerSave;
+    private bool _triggerSaveWritePending => _playthrough.TriggerSaveWritePending;
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (!ReferenceEquals(_startedStory, Story))
         {
+            if (_playthrough is not null)
+            {
+                _playthrough.SaveStateChanged -= OnPlaythroughSaveStateChanged;
+                await _playthrough.DisposeAsync();
+            }
             _startedStory = Story;
+            _reportedAutosaveError = null;
+            _reportedTriggerSaveError = null;
             _pendingApiTransitions.Clear();
             _apiRevision = 0;
-            var playthrough = new StoryPlaythrough(Story, Seed, Character);
+            var playthrough = new StoryPlaythrough(Story, Seed, Character, SaveStore);
+            playthrough.SaveStateChanged += OnPlaythroughSaveStateChanged;
+            if (PreserveRejectedAutosave && SaveStore is not null)
+            {
+                playthrough.ProtectRejectedAutosave(RejectedAutosaveData);
+            }
+            ResetSession(playthrough, preserveExistingFocus: true,
+                revealStoryBeginning: ResumeHistory is null);
             if (ResumeHistory is not null || SaveStore is null || AutosaveResumeChecked)
             {
                 playthrough.Start(ResumeHistory);
             }
-            ResetSession(playthrough,
-                initialAutosave: ResumeHistory is null, preserveExistingFocus: true,
-                initialTriggerSave: ResumeHistory is null, revealStoryBeginning: ResumeHistory is null);
             _initialApiTransitionType = ResumeHistory is not null ? "load" : "start";
             _autosaveCheckComplete = AutosaveResumeChecked || SaveStore is null || ResumeHistory is not null;
             if (_autosaveCheckComplete) QueueApiTransition(_initialApiTransitionType);
@@ -226,12 +238,13 @@
             _startupResumeHistory = null;
             _autosaveStartupError = null;
             _autosaveReadFailed = false;
-            _autosaveRecovery = PreserveRejectedAutosave && SaveStore is { } store
-                ? new AutosaveRecovery(store, Story.Id, RejectedAutosaveData)
-                : null;
-            _recoveredAutosaveSlot = null;
         }
-        else if (_playthrough.IsStarted && !ReferenceEquals(_warmingImages, Images))
+        else
+        {
+            _playthrough!.SetSaveStore(SaveStore);
+        }
+
+        if (_playthrough!.IsStarted && !ReferenceEquals(_warmingImages, Images))
         {
             ReconcileImageWarming(TimeSpan.Zero);
         }
@@ -245,8 +258,8 @@
         if (!Visible) CloseHistory();
     }
 
-    private void ResetSession(StoryPlaythrough playthrough, bool initialAutosave, bool clearAutosaveError = true,
-        bool preserveExistingFocus = false, bool initialTriggerSave = false, bool revealStoryBeginning = false)
+    private void ResetSession(StoryPlaythrough playthrough, bool preserveExistingFocus = false,
+        bool revealStoryBeginning = false)
     {
         _playthrough = playthrough;
         _presentationIdentity = new();
@@ -276,16 +289,6 @@
         _pendingLoad = null;
         _pendingImport = null;
         _saveMessage = null;
-        if (clearAutosaveError) _autosaveError = null;
-        _autosavePending = false;
-        _initialAutosavePending = initialAutosave;
-        _autosaveSequence++;
-        _triggerSaveError = null;
-        _pendingTriggerSave = null;
-        _triggerSaveWritePending = false;
-        _initialTriggerSavePending = initialTriggerSave
-            && (!playthrough.IsStarted || playthrough.TriggerSaveId is not null);
-        _triggerSaveSequence++;
         _slots = [];
         if (playthrough.IsStarted)
         {
@@ -358,80 +361,52 @@
         _imageHandoffPending = ImageWarmer.Navigate(_warmOwner, Story, Images, _playthrough.Current.Scene, delay);
     }
 
-    private async Task Restart()
+    private Task Restart()
     {
         _playthrough.Restart();
-        ResetSession(_playthrough, initialAutosave: true,
-            clearAutosaveError: false, initialTriggerSave: true, revealStoryBeginning: true);
+        ResetSession(_playthrough, revealStoryBeginning: true);
         QueueApiTransition("restart");
-        _initialTriggerSavePending = false;
-        await QueueTriggerSaveAsync();
-        await QueueAutosaveAsync();
+        return Task.CompletedTask;
     }
 
     private async Task CheckAutosaveForResumeAsync(StoryDefinition story, ISaveStore saveStore, int generation)
     {
-        byte[]? bytes = null;
+        AutosaveResumeResult result;
         try
         {
-            bytes = await saveStore.ReadAutosaveAsync(story.Id);
-            if (generation == _generation)
+            if (!ReferenceEquals(_playthrough.SaveStore, saveStore))
             {
-                _startupResumeHistory = StoryHistory.Restore(story, bytes);
-                _resumePrompt = true;
-                _autosaveStartupError = null;
-                _autosaveReadFailed = false;
-                _autosaveRecovery = null;
+                _playthrough.SetSaveStore(saveStore);
             }
-        }
-        catch (FileNotFoundException) when (bytes is null)
-        {
-            if (generation == _generation)
-            {
-                _startupResumeHistory = null;
-                _resumePrompt = false;
-                _autosaveStartupError = null;
-                _autosaveReadFailed = false;
-                _autosaveRecovery = null;
-            }
-        }
-        catch (Exception ex) when (IsAutosaveFailure(ex) || ex is InvalidDataException)
-        {
-            if (generation == _generation)
-            {
-                _startupResumeHistory = null;
-                _resumePrompt = false;
-                _autosaveReadFailed = bytes is null;
-                _autosaveRecovery = new AutosaveRecovery(saveStore, story.Id, bytes);
-                _autosaveStartupError = bytes is null ? $"Couldn't read this story's autosave: {ex.Message}" : ex.Message;
-                Report?.Record(PlayerDiagnosticOperation.AutosaveRead, ex);
-            }
+            result = await _playthrough.CheckAutosaveForResumeAsync();
         }
         finally
         {
-            if (generation == _generation)
+            if (!_disposed && generation == _generation)
             {
                 _autosaveCheckComplete = true;
-                if (!_resumePrompt && _autosaveStartupError is null && !_playthrough.IsStarted)
-                {
-                    StartPlaythrough(preserveExistingFocus: true, revealStoryBeginning: true);
-                    QueueApiTransition(_initialApiTransitionType);
-                }
             }
         }
 
-        if (generation != _generation) return;
+        if (_disposed || generation != _generation) return;
+        _startupResumeHistory = result.History;
+        _resumePrompt = result.History is not null;
+        _autosaveReadFailed = result.CanRetryCheck;
+        _autosaveStartupError = result.Error is null
+            ? null
+            : result.CanRetryCheck
+                ? $"Couldn't read this story's autosave: {result.Error.Message}"
+                : result.Error.Message;
+        if (result.Error is not null)
+        {
+            Report?.Record(PlayerDiagnosticOperation.AutosaveRead, result.Error);
+        }
+        if (!_resumePrompt && _autosaveStartupError is null && !_playthrough.IsStarted)
+        {
+            StartPlaythrough(preserveExistingFocus: true, revealStoryBeginning: true);
+            QueueApiTransition(_initialApiTransitionType);
+        }
         await InvokeAsync(StateHasChanged);
-        if (generation == _generation && !_resumePrompt && _autosaveStartupError is null && _initialTriggerSavePending)
-        {
-            _initialTriggerSavePending = false;
-            await QueueTriggerSaveAsync();
-        }
-        if (generation == _generation && !_resumePrompt && _autosaveStartupError is null && _initialAutosavePending)
-        {
-            _initialAutosavePending = false;
-            await QueueAutosaveAsync();
-        }
     }
 
     private Task RetryAutosaveCheckAsync()
@@ -450,30 +425,47 @@
         _startupResumeHistory = null;
         _resumePrompt = false;
         _playthrough.Start(session);
-        ResetSession(_playthrough, initialAutosave: false);
+        ResetSession(_playthrough);
         QueueApiTransition("load");
         _autosaveCheckComplete = true;
         return Task.CompletedTask;
     }
 
-    private async Task StartNewGame()
+    private Task StartNewGame()
     {
         _startupResumeHistory = null;
         _resumePrompt = false;
         _autosaveStartupError = null;
         _autosaveCheckComplete = true;
-        _initialAutosavePending = false;
         if (!_playthrough.IsStarted)
         {
             StartPlaythrough(revealStoryBeginning: true);
         }
         QueueApiTransition("start");
-        _initialTriggerSavePending = false;
-        await QueueTriggerSaveAsync();
-        await QueueAutosaveAsync();
+        return Task.CompletedTask;
     }
 
-    private Task RetryAutosaveAsync() => QueueAutosaveAsync();
+    private Task RetryAutosaveAsync() => _playthrough.RetryAutosaveAsync();
+
+    private Task RetryTriggerSaveAsync() => _playthrough.RetryTriggerSaveAsync();
+
+    private void OnPlaythroughSaveStateChanged()
+    {
+        if (_disposed) return;
+        if (_playthrough.AutosaveError is { } autosaveError
+            && !ReferenceEquals(_reportedAutosaveError, autosaveError))
+        {
+            _reportedAutosaveError = autosaveError;
+            Report?.Record(PlayerDiagnosticOperation.AutosaveWrite, autosaveError);
+        }
+        if (_playthrough.TriggerSaveError is { } triggerSaveError
+            && !ReferenceEquals(_reportedTriggerSaveError, triggerSaveError))
+        {
+            _reportedTriggerSaveError = triggerSaveError;
+            Report?.Record(PlayerDiagnosticOperation.TriggerSave, triggerSaveError);
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void StartPlaythrough(bool preserveExistingFocus = false, bool revealStoryBeginning = false)
     {
@@ -488,90 +480,6 @@
         RequestReveal(preserveExistingFocus, _presentationStartIndex, isStoryBeginning: revealStoryBeginning);
     }
 
-    private async Task QueueAutosaveAsync()
-    {
-        var store = SaveStore;
-        if (store is null || !Story.AutosaveEnabled) return;
-
-        var sequence = ++_autosaveSequence;
-        var generation = _generation;
-        var storyId = Story.Id;
-        var recovery = _autosaveRecovery;
-        byte[] data;
-        try
-        {
-            data = _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow));
-        }
-        catch (Exception ex) when (IsAutosaveFailure(ex))
-        {
-            _autosavePending = false;
-            _autosaveError = AutosaveFailureMessage(ex);
-            Report?.Record(PlayerDiagnosticOperation.AutosaveWrite, ex);
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        _autosavePending = true;
-        var previous = _autosaveTail;
-        var current = PersistAutosaveAfterAsync(previous, store, storyId, recovery, data, generation, sequence);
-        _autosaveTail = current;
-        await current;
-    }
-
-    private async Task PersistAutosaveAfterAsync(Task previous, ISaveStore store, string storyId,
-        AutosaveRecovery? recovery, byte[] data, int generation, int sequence)
-    {
-        await previous;
-        if (!AutosaveIsCurrent(generation, sequence)) return;
-
-        try
-        {
-            if (recovery is null)
-            {
-                await store.WriteAutosaveAsync(storyId, data);
-            }
-            else
-            {
-                if (!recovery.UsesStore(store))
-                {
-                    throw new InvalidOperationException("Save storage changed before the earlier autosave could be preserved.");
-                }
-                if (!await recovery.WriteAsync(data, () => AutosaveIsCurrent(generation, sequence))) return;
-            }
-        }
-        catch (Exception ex) when (IsAutosaveFailure(ex))
-        {
-            if (AutosaveIsCurrent(generation, sequence))
-            {
-                _autosavePending = false;
-                _recoveredAutosaveSlot = recovery?.RecoveredSlot;
-                _autosaveError = recovery is { NeedsPreservation: true }
-                    ? AutosaveRecoveryFailureMessage(ex)
-                    : AutosaveFailureMessage(ex);
-                Report?.Record(PlayerDiagnosticOperation.AutosaveWrite, ex);
-                await InvokeAsync(StateHasChanged);
-            }
-            return;
-        }
-
-        if (AutosaveIsCurrent(generation, sequence))
-        {
-            _autosavePending = false;
-            _recoveredAutosaveSlot = recovery?.RecoveredSlot;
-            _autosaveError = null;
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private bool AutosaveIsCurrent(int generation, int sequence) =>
-        !_disposed && generation == _generation && sequence == _autosaveSequence;
-
-    private static bool IsAutosaveFailure(Exception ex) =>
-        ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
-            InvalidOperationException or NotSupportedException or ApplicationException or
-            DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
-            JSException or System.Text.Json.JsonException;
-
     private static string AutosaveFailureMessage(Exception ex) =>
         $"Couldn't save your latest progress automatically. Any previous autosave is preserved. {ex.Message} Fix the storage problem or choose Retry autosave.";
 
@@ -581,88 +489,7 @@
     private static string TriggerSaveFailureMessage(string triggerId, Exception ex) =>
         $"Couldn't save the trigger checkpoint from '{triggerId}'. Any previous trigger checkpoint, if present, is preserved. {ex.Message} Fix the problem and choose Retry trigger save.";
 
-    private Task RetryTriggerSaveAsync() => _pendingTriggerSave is { } save
-        ? QueueTriggerSaveAsync(save)
-        : Task.CompletedTask;
-
-    private async Task QueueTriggerSaveAsync(TriggerSave? retry = null)
-    {
-        var store = SaveStore;
-        if (store is null) return;
-
-        var save = retry;
-        if (save is null)
-        {
-            if (_playthrough.TriggerSaveId is not { } triggerId) return;
-            try
-            {
-                save = new TriggerSave(triggerId, _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow)));
-            }
-            catch (Exception ex) when (IsAutosaveFailure(ex))
-            {
-                _triggerSaveError =
-                    $"Couldn't create the trigger checkpoint from '{triggerId}'. Any previous trigger checkpoint, if present, is preserved. {ex.Message}";
-                _pendingTriggerSave = null;
-                Report?.Record(PlayerDiagnosticOperation.TriggerSave, ex);
-                await InvokeAsync(StateHasChanged);
-                return;
-            }
-        }
-
-        if (save is null) return;
-        var sequence = ++_triggerSaveSequence;
-        var generation = _generation;
-        var story = Story;
-        _pendingTriggerSave = save;
-        _triggerSaveWritePending = true;
-        var previous = _triggerSaveTail;
-        var current = PersistTriggerSaveAfterAsync(previous, store, story, save, generation, sequence);
-        _triggerSaveTail = current;
-        await current;
-    }
-
-    private async Task PersistTriggerSaveAfterAsync(Task previous, ISaveStore store, StoryDefinition story,
-        TriggerSave save, int generation, int sequence)
-    {
-        await previous;
-        if (!TriggerSaveIsCurrent(generation, sequence)) return;
-
-        try
-        {
-            await CheckpointSaveGuard.CheckTriggerAsync(store, story);
-            if (!TriggerSaveIsCurrent(generation, sequence)) return;
-            await store.WriteTriggerAsync(story.Id, save);
-        }
-        catch (Exception ex) when (IsAutosaveFailure(ex))
-        {
-            if (TriggerSaveIsCurrent(generation, sequence))
-            {
-                _triggerSaveWritePending = false;
-                _triggerSaveError = TriggerSaveFailureMessage(save.TriggerId, ex);
-                Report?.Record(PlayerDiagnosticOperation.TriggerSave, ex);
-                await InvokeAsync(StateHasChanged);
-            }
-            return;
-        }
-
-        if (TriggerSaveIsCurrent(generation, sequence))
-        {
-            _triggerSaveWritePending = false;
-            _pendingTriggerSave = null;
-            _triggerSaveError = null;
-            var entry = StoryHistory.DescribeSave(SaveEntry.TriggerSlot, save.Data) with { TriggerLabel = save.TriggerId };
-            _slots = _slots.Where(existing => !existing.IsTriggerSave)
-                .Append(entry)
-                .OrderByDescending(existing => existing.Summary?.SavedAt ?? DateTimeOffset.MinValue)
-                .ToArray();
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private bool TriggerSaveIsCurrent(int generation, int sequence) =>
-        !_disposed && generation == _generation && sequence == _triggerSaveSequence;
-
-    private async Task Choose(ChoiceView choice)
+    private Task Choose(ChoiceView choice)
     {
         var firstNewPassage = _transcript.Count;
         _playthrough.Choose(choice.Key);
@@ -672,8 +499,7 @@
         ReconcileImageWarming(TimeSpan.Zero);
         _presentationStartIndex = firstNewPassage;
         RequestReveal(passageIndex: firstNewPassage);
-        await QueueTriggerSaveAsync();
-        await QueueAutosaveAsync();
+        return Task.CompletedTask;
     }
 
     private void Back()
@@ -720,7 +546,7 @@
     private Task RefreshSlotsAsync() => SaveOperationAsync(PlayerDiagnosticOperation.SaveList, async generation =>
     {
         var slots = await SaveStore!.ListEntriesAsync(Story.Id);
-        if (generation == _generation)
+        if (!_disposed && generation == _generation)
         {
             _slots = slots;
         }
@@ -737,54 +563,43 @@
 
         return SaveOperationAsync(PlayerDiagnosticOperation.SaveWrite, async generation =>
         {
-            SaveNames.Validate(Story.Id, slot);
             if (overwrite && _pendingOverwrite != slot)
             {
                 throw new InvalidOperationException("Confirm the selected save before overwriting it.");
             }
-
-            await PersistAsync(slot, overwrite, generation);
+            var entry = await _playthrough.SaveAsync(slot, overwrite);
+            if (!_disposed && generation == _generation)
+            {
+                _pendingOverwrite = null;
+                _slots = _slots.Where(existing => existing.Slot != slot)
+                    .Append(entry).OrderBy(existing => existing.Slot, StringComparer.Ordinal).ToArray();
+                _saveMessage = $"Saved '{slot}'.";
+            }
         });
     }
 
     private Task QuickSaveAsync() =>
-        SaveOperationAsync(PlayerDiagnosticOperation.SaveWrite, generation => PersistAsync(SaveEntry.QuickSlot, overwrite: true, generation));
-
-    private async Task PersistAsync(string slot, bool overwrite, int generation)
-    {
-        var data = _playthrough.Save(_playthrough.CaptureSummary(DateTimeOffset.UtcNow));
-        if (slot == SaveEntry.QuickSlot)
+        SaveOperationAsync(PlayerDiagnosticOperation.SaveWrite, async generation =>
         {
-            var store = SaveStore!;
-            var story = Story;
-            await CheckpointSaveGuard.CheckQuickAsync(store, story);
-            if (generation != _generation || _disposed) return;
-            await store.WriteQuickAsync(story.Id, data);
-        }
-        else
-        {
-            await SaveStore!.WriteAsync(Story.Id, slot, data, overwrite);
-        }
-        if (generation == _generation)
-        {
-            _pendingOverwrite = null;
-            _slots = _slots.Where(entry => entry.Slot != slot)
-                .Append(StoryHistory.DescribeSave(slot, data)).OrderBy(entry => entry.Slot, StringComparer.Ordinal).ToArray();
-            _saveMessage = slot == SaveEntry.QuickSlot ? "Quick Save checkpoint saved." : $"Saved '{slot}'.";
-        }
-    }
+            var entry = await _playthrough.QuickSaveAsync();
+            if (!_disposed && generation == _generation)
+            {
+                _slots = _slots.Where(existing => existing.Slot != SaveEntry.QuickSlot)
+                    .Append(entry).OrderBy(existing => existing.Slot, StringComparer.Ordinal).ToArray();
+                _saveMessage = "Quick Save checkpoint saved.";
+            }
+        });
 
     private Task RequestLoadAsync(string slot) => SaveOperationAsync(PlayerDiagnosticOperation.SaveLoad, async generation =>
     {
-        await _autosaveTail;
-        await _triggerSaveTail;
-        if (generation != _generation)
+        await _playthrough.WaitForSaveOperationsAsync();
+        if (_disposed || generation != _generation)
         {
             return;
         }
 
         var slots = await SaveStore!.ListEntriesAsync(Story.Id);
-        if (generation != _generation)
+        if (_disposed || generation != _generation)
         {
             return;
         }
@@ -811,37 +626,24 @@
 
     private async Task LoadAsync(string slot, int generation)
     {
-        await _autosaveTail;
-        await _triggerSaveTail;
-        if (generation != _generation) return;
-        var story = Story;
-        var bytes = await ReadSaveAsync(story.Id, slot);
-        var candidate = StoryHistory.Restore(story, bytes);
-        if (generation == _generation)
-        {
-            _autosaveSequence++;
-            _autosavePending = false;
-            _triggerSaveSequence++;
-            _pendingTriggerSave = null;
-            _triggerSaveWritePending = false;
-            _triggerSaveError = null;
-            _presentationIdentity = new();
-            _playthrough.ReplaceHistory(candidate);
-            QueueApiTransition("load");
-            _continuationNotice = ContinuationNoticeFor(candidate.Continuation);
-            UpdateDiagnosticContext();
-            ReconcileImageWarming(TimeSpan.Zero);
-            _showHistory = false;
-            _historyFrames = [];
-            _restoreReadingPosition = false;
-            _pendingOverwrite = null;
-            _pendingLoad = null;
-            _showSaves = false;
-            _restoreFocusAfterSaveClose = false;
-            _saveMessage = $"Loaded '{SaveEntry.DisplayNameFor(slot)}'.";
-            _presentationStartIndex = CurrentBoundaryStartIndex();
-            RequestReveal(passageIndex: _presentationStartIndex);
-        }
+        if (_disposed || generation != _generation) return;
+        if (!await _playthrough.LoadAsync(slot) || _disposed || generation != _generation) return;
+
+        _presentationIdentity = new();
+        QueueApiTransition("load");
+        _continuationNotice = ContinuationNoticeFor(_playthrough.Continuation);
+        UpdateDiagnosticContext();
+        ReconcileImageWarming(TimeSpan.Zero);
+        _showHistory = false;
+        _historyFrames = [];
+        _restoreReadingPosition = false;
+        _pendingOverwrite = null;
+        _pendingLoad = null;
+        _showSaves = false;
+        _restoreFocusAfterSaveClose = false;
+        _saveMessage = $"Loaded '{SaveEntry.DisplayNameFor(slot)}'.";
+        _presentationStartIndex = CurrentBoundaryStartIndex();
+        RequestReveal(passageIndex: _presentationStartIndex);
     }
 
     private async Task FocusAfterLoadAsync()
@@ -855,30 +657,19 @@
     private Task ExportAsync(string slot) => SaveOperationAsync(PlayerDiagnosticOperation.SaveExport, async generation =>
     {
         var story = Story;
-        var data = await ReadSaveAsync(story.Id, slot);
-        if (generation != _generation)
+        var data = await _playthrough.ReadSaveBytesAsync(slot);
+        if (_disposed || generation != _generation)
         {
             return;
         }
 
         var name = SaveEntry.DisplayNameFor(slot);
         var exported = await SaveExporter!.ExportAsync(SaveFileName.Create(story.Title, name), data);
-        if (generation == _generation)
+        if (!_disposed && generation == _generation)
         {
             _saveMessage = exported ? $"Export requested for '{name}'." : "Export canceled.";
         }
     });
-
-    private Task<byte[]> ReadSaveAsync(string storyId, string slot) => slot switch
-    {
-        SaveEntry.QuickSlot => SaveStore!.ReadQuickAsync(storyId),
-        SaveEntry.AutosaveSlot => SaveStore!.ReadAutosaveAsync(storyId),
-        SaveEntry.TriggerSlot => ReadTriggerSaveAsync(storyId),
-        _ => SaveStore!.ReadAsync(storyId, slot),
-    };
-
-    private async Task<byte[]> ReadTriggerSaveAsync(string storyId) =>
-        (await SaveStore!.ReadTriggerAsync(storyId)).Data;
 
     private async Task ImportAsync(InputFileChangeEventArgs args)
     {
@@ -900,14 +691,14 @@
                 using var buffer = new MemoryStream();
                 await input.CopyToAsync(buffer);
                 var data = buffer.ToArray();
-                if (generation != _generation)
+                if (_disposed || generation != _generation)
                 {
                     return;
                 }
 
                 var pending = ValidatedSaveImport.Prepare(story, slot, data);
                 var slots = await SaveStore!.ListAsync(story.Id);
-                if (generation != _generation)
+                if (_disposed || generation != _generation)
                 {
                     return;
                 }
@@ -937,13 +728,13 @@
 
     private async Task ImportValidatedAsync(ValidatedSaveImport pending, bool overwrite, int generation)
     {
-        if (generation != _generation)
+        if (_disposed || generation != _generation)
         {
             return;
         }
 
         await pending.StoreAsync(SaveStore!, overwrite);
-        if (generation == _generation)
+        if (!_disposed && generation == _generation)
         {
             _pendingImport = null;
             _slots = _slots.Where(entry => entry.Slot != pending.Slot)
@@ -955,7 +746,7 @@
 
     private async Task SaveOperationAsync(PlayerDiagnosticOperation kind, Func<int, Task> operation)
     {
-        if (_busy)
+        if (_busy || _disposed)
         {
             return;
         }
@@ -970,7 +761,7 @@
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or ApplicationException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or JSException)
         {
-            if (generation == _generation)
+            if (!_disposed && generation == _generation)
             {
                 _saveError = true;
                 Report?.Record(kind, ex);
@@ -991,7 +782,7 @@
         }
         finally
         {
-            if (generation == _generation)
+            if (!_disposed && generation == _generation)
             {
                 _busy = false;
             }
@@ -1018,21 +809,6 @@
             await CheckAutosaveForResumeAsync(Story, SaveStore, generation);
             return;
         }
-        else if (_autosaveCheckComplete && !_resumePrompt && _autosaveStartupError is null
-            && (_initialTriggerSavePending || _initialAutosavePending))
-        {
-            if (_initialTriggerSavePending)
-            {
-                _initialTriggerSavePending = false;
-                await QueueTriggerSaveAsync();
-            }
-            if (_initialAutosavePending)
-            {
-                _initialAutosavePending = false;
-                await QueueAutosaveAsync();
-            }
-        }
-
         if (_restoreReadingPosition && Visible)
         {
             _restoreReadingPosition = false;
@@ -1229,8 +1005,11 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        _autosaveSequence++;
-        _triggerSaveSequence++;
+        if (_playthrough is not null)
+        {
+            _playthrough.SaveStateChanged -= OnPlaythroughSaveStateChanged;
+            await _playthrough.DisposeAsync();
+        }
         if (SharedImageWarmer is null)
         {
             if (_ownedImageWarmer is not null) await _ownedImageWarmer.DisposeAsync();

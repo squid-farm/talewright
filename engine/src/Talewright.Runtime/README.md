@@ -27,11 +27,40 @@ while (true)
 ```
 
 `Start` is explicit so a host can wait for a resume/new-game decision before signaling startup. A
-successful start, choice, back, forward, restart or history replacement increments the playthrough's
+successful start, choice, back, forward, restart, history replacement or load increments the playthrough's
 local `Revision` and raises `Transitioned` once; rejected operations raise no notification. The event
-contains only the transition type and revision, not a copied frame or state snapshot. Hosts own save
-storage and presentation; read the current `StoryFrame`, `IGameStateView`, transcript and cursor from
-the playthrough when notified.
+contains only the transition type and revision, not a copied frame or state snapshot. Read the current
+`StoryFrame`, `IGameStateView`, transcript and cursor from the playthrough when notified.
+
+Pass an `ISaveStore` to share save orchestration as well as navigation:
+
+```csharp
+var store = new FileSaveStore("./saves");
+await using var playthrough = new StoryPlaythrough(story, seed: 1234, saveStore: store);
+playthrough.Transitioned += transition =>
+    Console.WriteLine($"{transition.Type} at revision {transition.Revision}");
+playthrough.Start();
+playthrough.Choose(playthrough.Current.Choices[0].Key);
+await playthrough.SaveAsync("Checkpoint");
+playthrough.Choose(playthrough.Current.Choices[0].Key);
+await playthrough.LoadAsync("Checkpoint");
+```
+
+`Start()` begins a new game and queues its initial autosave and trigger checkpoint when applicable;
+`Start(history)` adopts a host-validated resume without writing a new autosave. Later choices and
+restarts queue autosaves and trigger checkpoints in order. `SaveAsync`, `QuickSaveAsync` and `LoadAsync`
+coordinate named and reserved-slot persistence; a load restores a candidate before replacing active
+history and emits one `Load` transition only after that replacement succeeds. Failed operations throw
+and are also exposed through save-state properties and `SaveStateChanged`; automatic-write failures
+remain available for retry. `CheckAutosaveForResumeAsync` reads and validates a candidate without
+deciding whether to resume it. Dispose the playthrough with `await using` so pending writes become stale
+and cannot publish state afterward.
+
+The host still chooses and registers the `ISaveStore`, decides whether to resume a checked autosave,
+and owns prompts, save-list presentation, import/export file pickers, dialogs, focus and scrolling.
+Runtime owns save/load execution, checkpoint replacement validation, autosave recovery preservation,
+trigger-save and autosave ordering, pending/error state and teardown. The API has no Blazor, DOM or
+JavaScript dependency.
 
 `Menu` contains every shown entry in display order; `Choices` contains only entries that can be selected now.
 An active frame may have no available choices. `StoryHistory` is the lower-level history primitive, while
@@ -319,10 +348,11 @@ the engine, and their exceptions propagate.
 
 ## History and saves
 
-`StoryPlaythrough` owns the active `StoryHistory` for host-driven navigation. `StoryHistory` remains the
-history primitive: `Choose`, `Back`, and `Forward` maintain a linear undo/redo cursor; choosing after
-Back discards redo. Rebuilding fresh sessions restores trigger edge state and deterministic dice, not
-just event-backed state. Manifest `undo: false` disables navigation, not persistence.
+`StoryPlaythrough` owns the active `StoryHistory` for host-driven navigation and coordinates persistence
+when configured with an `ISaveStore`. `StoryHistory` remains the history primitive: `Choose`, `Back`,
+and `Forward` maintain a linear undo/redo cursor; choosing after Back discards redo. Rebuilding fresh
+sessions restores trigger edge state and deterministic dice, not just event-backed state. Manifest
+`undo: false` disables navigation, not persistence.
 
 `Save()` returns bounded compressed MessagePack bytes. `StoryHistory.Restore(story, bytes)` creates and
 validates a separate candidate, including redo choices when replaying. Only replace an active history after this succeeds.

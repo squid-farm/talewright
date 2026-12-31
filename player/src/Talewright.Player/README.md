@@ -18,7 +18,7 @@ Story authors don't need it. See [C# extensions and packages](../../../docs/deve
 | `StoryLibraryView` | Reusable library markup. `Entries` is null while loading; `OnOpen`, `OnUpload`, `OnResumeStory` and `OnOpenDiagnostics` report user actions to the host. `CurrentStoryTitle`, `Error`, `FailedTitle` and `Diagnostics` provide presentation state. It does not open, compile or own stories. |
 | `LibraryStartupStatus` | Reusable library-disabled startup status. `State` selects loading or failure; `Title`, `Error`, `Diagnostics` and `CanRetry` supply state, while `OnRetry` and `OnOpenDiagnostics` return actions to the host. |
 | `AutosaveResumePrompt` | Reusable autosave checking/resume/error prompt. `State` is `AutosaveResumeState.Checking`, `Available` or `Unavailable`; optional `Summary`, `Error` and `CanRetryCheck` supply details. `OnResume`, `OnStartNewGame` and `OnRetryCheck` return actions to the host. It never reads or writes saves. |
-| `StoryPlayer` | Composes the play screen and owns a `StoryPlaythrough` from Runtime alongside save operations, busy/error state and transcript focus. Passes state and callbacks to focused children rather than mixing their markup with session orchestration. Shows a character sheet only when the story declares stats, items or factions that the author's `game.character-sheet` setting doesn't hide, and gives the transcript the full layout column when no sheet is needed. Parameters: `Story`, `Seed`, `Character`, `OnExit`, `Visible`, optional `SaveStore` and `SaveExporter`; direct consumers can pass a validated `ResumeHistory`. |
+| `StoryPlayer` | Composes the play screen around Runtime's `StoryPlaythrough`, including its save operations and pending/error state, while keeping prompts, dialogs, file picking and transcript focus in the host UI. Passes state and callbacks to focused children rather than mixing their markup with session orchestration. Shows a character sheet only when the story declares stats, items or factions that the author's `game.character-sheet` setting doesn't hide, and gives the transcript the full layout column when no sheet is needed. Parameters: `Story`, `Seed`, `Character`, `OnExit`, `Visible`, optional `SaveStore` and `SaveExporter`; direct consumers can pass a validated `ResumeHistory`. |
 | `DiagnosticReport` | Root-level modal with an inspectable session report and optional download control; opened from the library, failed-startup screen, or More actions during play. |
 | `PlayerToolbar` | Sticky themed title/navigation/save header, More actions disclosure for Settings/Diagnostics/Restart/Library, and modal Settings/Restart dialogs. Enabled states and actions come from the parent; Library and Diagnostics are omitted when their callbacks are not supplied. |
 | `SavedGamesPanel` | Accessible modal Saves dialog, summary list, named-save input, import/export, explicit overwrite and conditional load confirmation; persistence and replay state live in the parent. |
@@ -314,6 +314,12 @@ bytes unchanged; canceled dialogs do not write a file.
 name. Linux uses GTK 3; Windows and macOS hosts must include `AlvorKit.NFDe.Native` 1.3.0.2,
 which provides [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended)
 under the zlib license.
+`StoryPlaythrough` owns named/quick save writes, restore-before-replace loading, automatic and
+trigger-save ordering, failed-autosave preservation, retry state and stale-operation protection.
+The host still chooses the store, decides whether to resume an available autosave, and presents the
+resume and load-confirmation prompts, save list, import/export controls and storage-specific file
+pickers. `StoryPlayer` formats the shared operation state as player-facing messages and handles focus
+and scrolling after UI actions.
 **Autosave** is enabled by default for stories played with a registered `ISaveStore`. The player
 writes one separate recovery slot at the initial playable point and after each completed choice.
 It offers **Resume saved game** or **Start a new game** when the story is opened again; it never
