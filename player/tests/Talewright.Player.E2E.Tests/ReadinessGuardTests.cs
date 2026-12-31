@@ -48,6 +48,7 @@ public sealed class ReadinessGuardTests
         [("LostRelicDreamTests.cs", "task-delay")] = (2, Poll),
         [("NativeCliDiagnosticReportTests.cs", "task-delay")] = (2, Poll),
         [("NativeCliRunTests.cs", "task-delay")] = (1, Poll),
+        [("NativeStoryScriptTests.cs", "task-delay")] = (1, Poll),
         [("NativeStoryThemeTests.cs", "task-delay")] = (1, Poll),
         [("PlayerBehaviorTests.cs", "task-delay")] = (2, Poll),
         [("PublishedImageFailureTests.cs", "task-delay")] = (2, Poll),

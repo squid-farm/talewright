@@ -1,6 +1,8 @@
 @* Plays one compiled story with bounded transcript presentation and an optional character sheet. *@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject IServiceProvider Services
+@using Microsoft.Extensions.DependencyInjection
 @using Talewright.Player.Api
 @using Talewright.Player.Diagnostics
 @using Talewright.Player.Library
@@ -196,6 +198,10 @@
     private bool _apiSyncInProgress;
     private int _apiRevision;
     private string _initialApiTransitionType = "start";
+    private StoryScriptOwner? _scripts;
+    private (StoryDefinition Story, StoryAssets Assets)? _mountedScripts;
+    private bool _scriptSyncInProgress;
+    private bool _scriptSyncPending;
     private StoryImageWarmer ImageWarmer => SharedImageWarmer ?? (_ownedImageWarmer ??= new StoryImageWarmer(JS));
 
     protected override void OnParametersSet()
@@ -1000,7 +1006,9 @@
             _imageHandoffPending = false;
         }
 
+        await SyncStoryScriptsAsync();
         await SyncBrowserApiAsync();
+        await SyncStoryScriptsAsync();
 
         if (SaveStore is not null && !AutosaveResumeChecked && !_autosaveCheckComplete
             && _autosaveCheckStartedGeneration != _generation)
@@ -1142,6 +1150,50 @@
         }
     }
 
+    private (StoryDefinition Story, StoryAssets Assets)? DesiredStoryScripts() =>
+        !_disposed && Visible && _apiInstalled && !_apiBridgeFailed && ReferenceEquals(_apiInstalledStory, Story)
+            && Story.Scripts is { Count: > 0 } && Images is not null
+            && Services.GetService<StoryScriptCapability>()?.IsEnabled == true
+            ? (Story, Images)
+            : null;
+
+    private async Task SyncStoryScriptsAsync()
+    {
+        if (_scriptSyncInProgress)
+        {
+            _scriptSyncPending = true;
+            return;
+        }
+        _scriptSyncInProgress = true;
+        try
+        {
+            do
+            {
+                _scriptSyncPending = false;
+                var desired = DesiredStoryScripts();
+                if (_mountedScripts is { } mounted && (desired is not { } next
+                    || !ReferenceEquals(mounted.Story, next.Story) || !ReferenceEquals(mounted.Assets, next.Assets)))
+                {
+                    _mountedScripts = null;
+                    await _scripts!.UnmountAsync();
+                }
+                if (desired is { } wanted && _mountedScripts is null && !_disposed)
+                {
+                    _mountedScripts = wanted;
+                    _scripts ??= new StoryScriptOwner(JS, Report);
+                    await _scripts.MountAsync(wanted.Assets, wanted.Story.Scripts!);
+                }
+            } while (_scriptSyncPending && !_disposed);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            _scriptSyncInProgress = false;
+        }
+    }
+
     private async Task ToggleHistory()
     {
         if (_showHistory)
@@ -1198,6 +1250,13 @@
             {
             }
         }
+        // Scripts are disposed before their API is uninstalled. Releasing the script host module waits until
+        // after the uninstall so a replacement player's install is not delayed behind an extra interop call.
+        if (_scripts is not null)
+        {
+            _mountedScripts = null;
+            await _scripts.UnmountAsync();
+        }
         if (_apiModule is not null)
         {
             try
@@ -1210,5 +1269,6 @@
             {
             }
         }
+        if (_scripts is not null) await _scripts.DisposeAsync();
     }
 }

@@ -689,6 +689,31 @@ public sealed class StorySourceTests : IDisposable
     }
 
     [Fact]
+    public void Zip_asset_entries_map_wrapped_scripts_to_their_story_paths()
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var manifest = new StreamWriter(archive.CreateEntry($"wrapped/{StorySource.ManifestFileName}").Open()))
+                manifest.Write(Manifest + "scripts: [scripts/hook.js]\n");
+            using (var tale = new StreamWriter(archive.CreateEntry("wrapped/main.tale").Open()))
+                tale.Write("=== start\nHello.\n-> END");
+            using var script = new StreamWriter(archive.CreateEntry("wrapped/scripts/hook.js").Open());
+            script.Write("export function mount() {}");
+        }
+
+        buffer.Position = 0;
+        using var read = new ZipArchive(buffer, ZipArchiveMode.Read);
+        var source = StorySource.FromZipWithAssets(read, out _, out _, out var scripts);
+
+        var entry = Assert.Single(scripts);
+        Assert.Equal("scripts/hook.js", entry.Key);
+        Assert.Equal("wrapped/scripts/hook.js", entry.Value.FullName);
+        Assert.Equal(["scripts/hook.js"], source.ScriptPaths);
+        Assert.DoesNotContain("scripts/hook.js", source.Files.Keys);
+    }
+
+    [Fact]
     public void Stylesheet_catalogues_exclude_css_bytes_and_match_folder_zip_and_memory_sources()
     {
         var styles = Path.Combine(_root, "styles");

@@ -181,9 +181,34 @@ scripts:
   - scripts/passage-effects.js
 ```
 
-Paths are relative to the story folder and must use `.js` (not `.mjs`). The
-compiler validates and preserves this list but does not execute the modules or
-include them in published games yet.
+Paths are relative to the story folder and must use `.js` (not `.mjs`). Each
+module exports a `mount` function. The player imports the modules in the listed
+order after the story starts and calls `mount(api, host)`:
+
+```js
+export function mount(api, host) {
+  const unsubscribe = api.subscribe(event => {
+    host.mountPoint.textContent = event.frame?.scene ?? "";
+  });
+  return { dispose: unsubscribe };
+}
+```
+
+`api` is the read-only `window.Talewright` API. `host.mountPoint` is an element
+the script may fill, and `host.signal` is an `AbortSignal` that aborts when the
+story is closed, replaced or the reader returns to the library. Return an object
+with a `dispose()` method to clean up; the player disposes scripts in reverse
+order and removes their mount points and `subscribe` listeners. A script that
+fails to load or throws is reported in the player's diagnostics without
+stopping the story or later scripts.
+
+Each module is loaded on its own, so one story script cannot `import` another
+by a relative path. Put shared code in the same file.
+
+Only hosts that trust the story run its scripts. The desktop player does; the
+generic web player shows "This story includes custom scripts that only run in
+published games." instead. The Author Debugger and published games do not run
+scripts yet.
 
 ## Styling the player
 

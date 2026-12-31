@@ -3,7 +3,7 @@ using Talewright.Talemark.Compilation;
 
 namespace Talewright.Player.Library;
 
-/// <summary>A retained, compressed story archive. Image and stylesheet bytes are read only on demand.</summary>
+/// <summary>A retained, compressed story archive. Image, stylesheet and script bytes are read only on demand.</summary>
 public sealed class ArchiveStoryImages : IStoryAssetSource
 {
     private readonly object _sync = new();
@@ -28,10 +28,10 @@ public sealed class ArchiveStoryImages : IStoryAssetSource
         try
         {
             archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-            IReadOnlyDictionary<string, ZipArchiveEntry> stylesheets;
-            var source = StorySource.FromZipWithAssets(archive, out var images, out stylesheets);
+            var source = StorySource.FromZipWithAssets(archive, out var images, out var stylesheets, out var scripts);
             var assets = images.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             foreach (var (path, entry) in stylesheets) assets[path] = entry;
+            foreach (var (path, entry) in scripts) assets[path] = entry;
             var owner = new ArchiveStoryImages(input, archive, assets);
             return new(source, StoryAssets.FromSource(source, owner));
         }

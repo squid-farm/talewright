@@ -24,6 +24,7 @@ public enum PlayerDiagnosticOperation
     PreferencesWrite,
     ReportExport,
     BrowserApi,
+    StoryScript,
 }
 
 public enum PlayerDiagnosticCause
@@ -40,6 +41,11 @@ public enum PlayerDiagnosticCause
     FontFilesNotSupported,
     StylesheetImportCycle,
     StylesheetImportDepth,
+    ScriptImport,
+    ScriptMissingMount,
+    ScriptMount,
+    ScriptDispose,
+    ScriptListener,
 }
 
 public sealed class PlayerDiagnostics
@@ -165,6 +171,7 @@ public sealed class PlayerDiagnostics
         PlayerDiagnosticOperation.StoryUpload => "Upload story",
         PlayerDiagnosticOperation.StoryCompile => "Compile story",
         PlayerDiagnosticOperation.BrowserApi => "Update browser API",
+        PlayerDiagnosticOperation.StoryScript => "Run story script",
         PlayerDiagnosticOperation.ImageLoad => "Load image",
         PlayerDiagnosticOperation.StylesheetLoad => "Load story stylesheet",
         PlayerDiagnosticOperation.AutosaveRead => "Read autosave",
@@ -195,6 +202,11 @@ public sealed class PlayerDiagnostics
         PlayerDiagnosticCause.StylesheetImportCycle => "stylesheet import cycle",
         PlayerDiagnosticCause.StylesheetImportDepth => "stylesheet import depth limit exceeded",
         PlayerDiagnosticCause.CompilerDiagnostic => "compiler diagnostic",
+        PlayerDiagnosticCause.ScriptImport => "module failed to load",
+        PlayerDiagnosticCause.ScriptMissingMount => "module has no mount export",
+        PlayerDiagnosticCause.ScriptMount => "mount failed",
+        PlayerDiagnosticCause.ScriptDispose => "dispose failed",
+        PlayerDiagnosticCause.ScriptListener => "subscriber failed",
         _ => throw new ArgumentOutOfRangeException(nameof(cause)),
     };
 }
