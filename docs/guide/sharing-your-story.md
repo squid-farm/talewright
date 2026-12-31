@@ -34,9 +34,10 @@ Talewright doesn't vouch for stories or games made with it. See
 talewright publish my-story --output my-story.zip
 ```
 
-The ZIP contains `story.talewright.yaml`, your `.tale` files and the supported images from
-`images/`, keeping their folders. Other files are left out. Anyone can open it with
-**Open a story file** in the web player. See [adding images](writing-stories.md#images).
+The ZIP contains `story.talewright.yaml`, your `.tale` files, supported images from `images/`,
+story stylesheets and declared scripts, keeping their folders. Anyone can open it with
+**Open a story file** in the web player, which does not run scripts from uploaded ZIPs.
+See [adding images](writing-stories.md#images).
 
 ## A web game
 
@@ -52,6 +53,11 @@ its `story/` folder. To try it yourself, use a web server rather than double-cli
   *This file will be played in the browser*.
 - **Your own site:** extract the ZIP anywhere that serves static files, such as GitHub Pages,
   Netlify, or a folder on your web server. A subfolder works too.
+
+Published web and desktop games run the [scripts you declare](organizing-your-story.md#declare-story-scripts).
+Publishing preserves their paths and stops if it cannot copy a declared script. A web host must
+serve `.js` files as JavaScript. The game imports each declared module by a URL with a SHA-256
+cache version from `story/index.json`, including when hosted in a subfolder.
 
 ### Artwork and hosting size
 

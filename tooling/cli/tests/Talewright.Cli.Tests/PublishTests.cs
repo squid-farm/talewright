@@ -344,6 +344,9 @@ public sealed class PublishTests : IDisposable
         var image = AddImages();
         const string css = ":root { --desktop-publish-test: loaded; }";
         AddStylesheet("themes/desktop.css", css);
+        const string scriptPath = "scripts/nested/desktop.js";
+        const string script = "export function mount() {}";
+        AddScript(scriptPath, script);
         var publication = SplitBuilds();
         Assert.Equal(0, RunControlled(new UnreadableInput(), inputRedirected: true,
             publication: publication, args: ["-a", "--target", "desktop"]).Code);
@@ -357,10 +360,16 @@ public sealed class PublishTests : IDisposable
             Assert.DoesNotContain(zip.Entries, entry => PublishCommand.DesktopRuntimes.Any(runtime =>
                 entry.FullName.StartsWith("Publish/internal/" + runtime + "/story/", StringComparison.Ordinal)));
             using (var pack = zip.GetEntry("Publish/story.storypack")!.Open())
-                Assert.Contains("themes/desktop.css", DesktopStoryPack.Read(pack).StylesheetPaths);
+            {
+                var source = DesktopStoryPack.Read(pack);
+                Assert.Contains("themes/desktop.css", source.StylesheetPaths);
+                Assert.Equal([scriptPath], source.ScriptPaths);
+            }
             using (var stylesheet = zip.GetEntry("Publish/story/themes/desktop.css")!.Open())
             using (var reader = new StreamReader(stylesheet))
                 Assert.Equal(css, reader.ReadToEnd());
+            using (var reader = new StreamReader(zip.GetEntry("Publish/story/" + scriptPath)!.Open()))
+                Assert.Equal(script, reader.ReadToEnd());
             using var stream = zip.GetEntry("Publish/story/images/maps/camp.PNG")!.Open();
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
@@ -373,6 +382,7 @@ public sealed class PublishTests : IDisposable
             AssertDesktopRoot(zip, "Publish");
             Assert.NotNull(zip.GetEntry("Publish/internal/story.storypack"));
             Assert.NotNull(zip.GetEntry("Publish/internal/story/themes/desktop.css"));
+            Assert.NotNull(zip.GetEntry("Publish/internal/story/" + scriptPath));
             Assert.NotNull(zip.GetEntry("Publish/internal/story/images/maps/camp.PNG"));
             Assert.DoesNotContain(zip.Entries, entry =>
                 entry.FullName.EndsWith(".tale", StringComparison.Ordinal) ||
@@ -555,6 +565,51 @@ public sealed class PublishTests : IDisposable
         Assert.Equal(2, result.Code);
         Assert.Contains(CliDiagnosticCodes.IoFailure, result.Error);
         Assert.Contains("Publication failed: injected stylesheet copy failure", result.Error);
+        Assert.False(File.Exists(Zip));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_declared_scripts_are_copied_and_web_indexes_their_bytes(bool web)
+    {
+        const string path = "scripts/nested/passage effects.js";
+        const string script = "export function mount() { return { dispose() {} }; }\n";
+        AddScript(path, script);
+        File.WriteAllText(Path.Combine(Story, "scripts", "private.js"), "export {};");
+
+        var args = web ? new[] { "-a", "--target", "web" } : [];
+        Assert.Equal(0, RunControlled(new UnreadableInput(), inputRedirected: true, args: args).Code);
+        using var archive = ZipFile.OpenRead(Zip);
+        var prefix = web ? "story/" : "";
+        using (var reader = new StreamReader(archive.GetEntry(prefix + path)!.Open()))
+            Assert.Equal(script, reader.ReadToEnd());
+        Assert.Null(archive.GetEntry(prefix + "scripts/private.js"));
+        if (web)
+        {
+            using var indexStream = archive.GetEntry("story/index.json")!.Open();
+            var index = JsonSerializer.Deserialize<Dictionary<string, string>>(indexStream)!;
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(script))), index[path]);
+            Assert.DoesNotContain("scripts/private.js", index.Keys);
+        }
+    }
+
+    [Fact]
+    public void Script_copy_failure_reports_publication_error_without_creating_an_archive()
+    {
+        const string path = "scripts/broken.js";
+        AddScript(path, "export function mount() {}");
+        var publication = TemplatePublication with
+        {
+            CopyFile = (source, _) => throw new IOException($"could not copy {Path.GetFileName(source)}"),
+        };
+
+        var result = RunControlled(new UnreadableInput(), inputRedirected: true, publication: publication,
+            args: ["-a", "--target", "web"]);
+
+        Assert.Equal(2, result.Code);
+        Assert.Contains(CliDiagnosticCodes.IoFailure, result.Error);
+        Assert.Contains("Publication failed: could not copy broken.js", result.Error);
         Assert.False(File.Exists(Zip));
     }
 
@@ -1387,6 +1442,14 @@ public sealed class PublishTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(stylesheet)!);
         File.WriteAllText(stylesheet, css);
         return stylesheet;
+    }
+
+    private void AddScript(string path, string content)
+    {
+        File.AppendAllText(Path.Combine(Story, StorySource.ManifestFileName), $"\nscripts:\n  - {path}\n");
+        var script = Path.Combine(Story, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        File.WriteAllText(script, content);
     }
 
     [Fact]

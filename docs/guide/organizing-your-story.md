@@ -202,14 +202,19 @@ order and removes their mount points and `subscribe` listeners. A script that
 fails to load or throws is reported in the player's diagnostics without
 stopping the story or later scripts.
 
-Each module is loaded on its own, so one story script cannot `import` another
-by a relative path. Put shared code in the same file.
+Published web and desktop games run their bundled scripts. In a published web
+game, a relative `import` can load another bundled module; publishing includes
+only the `.js` files listed under `scripts:`. Each listed file is also mounted
+separately, and a relative import does not inherit the importing module's
+cache-version query. Desktop and Debugger scripts use Blob URLs, which do not
+support relative imports. For a game that also runs there, keep shared code in
+the same file or bundle it into the script before publishing.
 
-The desktop player and the Author Debugger (`talewright debug`) run local story
-scripts by default. Open only stories you trust. The Debugger replaces scripts
-when it accepts a reload and leaves them running if compilation fails. The
-generic web player does not run scripts from uploaded ZIPs; it shows a notice
-instead.
+The desktop player and the Author Debugger (`talewright debug`) also run local
+story scripts by default. Open only stories you trust. The Debugger replaces
+scripts when it accepts a reload and leaves them running if compilation fails.
+The generic web player does not run scripts from uploaded ZIPs; it shows a
+notice instead.
 
 ## Styling the player
 

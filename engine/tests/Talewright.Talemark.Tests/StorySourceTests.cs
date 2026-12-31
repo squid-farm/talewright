@@ -56,14 +56,14 @@ public sealed class StorySourceTests : IDisposable
         DesktopStoryPack.Write(buffer, new StorySource(new Dictionary<string, string>
         {
             [StorySource.ManifestFileName] = "hello 😀",
-        }));
+        }, scriptPaths: ["scripts/scene effects.js"]));
         buffer.Position = 16;
         using var gzip = new GZipStream(buffer, CompressionMode.Decompress);
         using var payload = new MemoryStream();
         gzip.CopyTo(payload);
         var reader = new MessagePackReader(new ReadOnlySequence<byte>(payload.ToArray()));
-        Assert.Equal(4, reader.ReadArrayHeader());
-        Assert.Equal(4, reader.ReadInt32());
+        Assert.Equal(5, reader.ReadArrayHeader());
+        Assert.Equal(5, reader.ReadInt32());
         Assert.Equal(1, reader.ReadArrayHeader());
         Assert.Equal(2, reader.ReadArrayHeader());
         Assert.Equal(1, reader.ReadArrayHeader());
@@ -72,7 +72,41 @@ public sealed class StorySourceTests : IDisposable
         Assert.Equal("hello 😀", reader.ReadString());
         Assert.Equal(0, reader.ReadArrayHeader());
         Assert.Equal(0, reader.ReadArrayHeader());
+        Assert.Equal(1, reader.ReadArrayHeader());
+        Assert.Equal(1, reader.ReadArrayHeader());
+        Assert.Equal("scripts/scene effects.js", reader.ReadString());
         Assert.True(reader.End);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Earlier_desktop_story_packs_load_without_scripts(int version)
+    {
+        var payload = new ArrayBufferWriter<byte>();
+        var writer = new MessagePackWriter(payload);
+        writer.WriteArrayHeader(version);
+        writer.Write(version);
+        writer.WriteArrayHeader(1);
+        writer.WriteArrayHeader(2);
+        writer.WriteArrayHeader(1);
+        writer.Write(StorySource.ManifestFileName);
+        writer.WriteArrayHeader(1);
+        writer.Write("game:\n  id: earlier-pack");
+        writer.WriteArrayHeader(0);
+        if (version == 4)
+        {
+            writer.WriteArrayHeader(1);
+            writer.WriteArrayHeader(1);
+            writer.Write("themes/earlier.css");
+        }
+        writer.Flush();
+
+        var source = DesktopStoryPack.Read(new MemoryStream(PackPayload(payload.WrittenSpan.ToArray())));
+
+        Assert.Equal("game:\n  id: earlier-pack", source.Files[StorySource.ManifestFileName]);
+        Assert.Equal(version == 4 ? ["themes/earlier.css"] : Array.Empty<string>(), source.StylesheetPaths);
+        Assert.Empty(source.ScriptPaths);
     }
 
     [Fact]

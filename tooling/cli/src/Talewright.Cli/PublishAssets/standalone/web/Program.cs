@@ -12,6 +12,7 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 builder.Services.AddSingleton<IStoryLibrary>(new PublishedStoryLibrary(
     new HttpClient { BaseAddress = new Uri(new Uri(builder.HostEnvironment.BaseAddress), "story/") }));
+builder.Services.AddSingleton(StoryScriptCapability.Enabled);
 builder.Services.AddScoped<ISaveStore, IndexedDbSaveStore>();
 builder.Services.AddScoped<ISaveFileExporter, BrowserSaveFileExporter>();
 builder.Services.AddScoped<PlayerDiagnostics>();

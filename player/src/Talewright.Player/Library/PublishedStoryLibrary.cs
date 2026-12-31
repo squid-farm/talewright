@@ -23,8 +23,9 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
     {
         CheckId(id);
         var catalog = await GetCatalogAsync();
-        return new(catalog.Source, StoryAssets.FromSource(catalog.Source,
-            new HttpAssets(client, catalog.Versions)));
+        return new(catalog.Source, new StoryAssets(catalog.Source,
+            new HttpAssets(client, catalog.Versions),
+            path => new Uri(client.BaseAddress!, ContentUrl(path, catalog.Versions[path])).AbsoluteUri));
     }
 
     private static void CheckId(string id)
@@ -69,11 +70,12 @@ public sealed class PublishedStoryLibrary(HttpClient client) : IStoryLibrary
             foreach (var path in index.Keys.Where(StorySource.IsStoryFile).Order(StringComparer.Ordinal))
                 files.Add(path, await client.GetStringAsync(ContentUrl(path, index[path])));
             var stylesheets = index.Keys.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
+            var scripts = index.Keys.Where(path => path.EndsWith(".js", StringComparison.OrdinalIgnoreCase));
             var source = new StorySource(files,
                 index.Keys.Where(path => path.StartsWith("images/", StringComparison.Ordinal)),
-                stylesheets);
+                stylesheets, scripts);
             return new(new StorySource(files, StoryImageResolver.CompletionPaths(source)
-                .Select(path => "images/" + path), source.StylesheetPaths), index);
+                .Select(path => "images/" + path), source.StylesheetPaths, source.ScriptPaths), index);
         }
         catch (HttpRequestException ex)
         {

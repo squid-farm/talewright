@@ -23,6 +23,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
     private readonly HashSet<Entry> _detached = [];
     private readonly List<Task> _retired = [];
     private readonly IStoryAssetSource _source;
+    private readonly Func<string, string>? _scriptUrl;
     private readonly HashSet<string> _imagePaths;
     private readonly IReadOnlySet<string> _stylesheetPaths;
     private readonly IReadOnlySet<string> _scriptPaths;
@@ -51,6 +52,8 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_paths.Contains(path)) throw new InvalidDataException($"Asset '{path}' is not in this story's safe asset catalogue.");
+            if (_scriptUrl is not null && IsScriptPath(path))
+                return new(Task.FromResult(_scriptUrl(path)), () => ValueTask.CompletedTask);
             if (_module is { IsCompleted: true, IsCompletedSuccessfully: false })
                 _module = null;
             _module ??= js.InvokeAsync<IJSObjectReference>("import",
@@ -201,7 +204,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
-    private StoryAssets(StorySource source, IStoryAssetSource assetSource)
+    internal StoryAssets(StorySource source, IStoryAssetSource assetSource, Func<string, string>? scriptUrl = null)
     {
         _imagePaths = StoryImageResolver.CompletionPaths(source).Select(path => "images/" + path)
             .ToHashSet(StringComparer.Ordinal);
@@ -209,6 +212,7 @@ public sealed class StoryAssets : IDisposable, IAsyncDisposable
         _scriptPaths = source.ScriptPaths;
         _paths = _imagePaths.Concat(_stylesheetPaths).Concat(_scriptPaths).ToHashSet(StringComparer.Ordinal);
         _source = assetSource;
+        _scriptUrl = scriptUrl;
         Lifetime = _lifetime.Token;
     }
 
