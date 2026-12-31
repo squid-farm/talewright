@@ -16,8 +16,8 @@ says where. Defects in Talewright remain Talewright's responsibility.
 |---|---|
 | Open story data in an existing player | Talewright parses text, evaluates supported story operations and decodes supported images. Loading a story ZIP is not an instruction to install or execute code from that ZIP: the generic web player never runs a story's declared `scripts:`. |
 | Open a story in a host that runs story scripts | The desktop player and the Author Debugger (`talewright debug`) run a local story's declared `scripts:` by default. The JavaScript runs in the host's window with the same access as its own page. Open only stories you trust there. |
-| Visit an author's standalone web game | You run the website's program, not just its story data. The browser enforces its origin, permission and process protections; these are not Talewright guarantees. |
-| Run an author's desktop game or launcher | You run executable code with the permissions allowed by your OS and account. A Talewright-looking UI does not authenticate that executable. |
+| Visit an author's standalone web game | You run the website's program, including its bundled `scripts:`, not just its story data. The browser enforces its origin, permission and process protections; these are not Talewright guarantees. |
+| Run an author's desktop game or launcher | You run executable code with the permissions allowed by your OS and account. The game also runs its bundled `scripts:` in the player window. A Talewright-looking UI does not authenticate the executable. |
 | Build a project, register C# extensions or use a customized host | Build tasks, dependencies, extensions and host code are executable software. Talewright does not isolate them from the host process. |
 
 Talemark data and image references do not provide a general-purpose plugin

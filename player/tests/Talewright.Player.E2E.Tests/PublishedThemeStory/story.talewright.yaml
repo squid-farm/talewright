@@ -9,3 +9,6 @@ characters:
 theme:
   stylesheets:
     - themes/published.css
+scripts:
+  - scripts/passage effects.js
+  - scripts/shared/message.js
