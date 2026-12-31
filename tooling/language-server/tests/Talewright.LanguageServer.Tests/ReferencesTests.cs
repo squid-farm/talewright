@@ -19,6 +19,35 @@ public sealed partial class ServerTests
         Assert.Equal(new[] { (client.UriOf("start.tale"), 1, 30, 35) }, locations);
     }
 
+    [Fact]
+    public async Task References_resolve_a_character_reference_owner_as_a_same_named_scene()
+    {
+        await using var client = new Client();
+        const string manifest = """
+            game: { id: rename, title: Rename, start: start }
+            characters:
+              player: { first-name: Ada }
+              shared: { first-name: Shared }
+            """;
+        const string tale = """
+            === start
+            {shared:strength}
+            -> END
+            === shared
+            -> END
+            """;
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), manifest);
+        File.WriteAllText(client.PathOf("start.tale"), tale);
+        await client.Initialize();
+        await client.Open(StorySource.ManifestFileName, manifest, 1);
+        await client.Open("start.tale", tale, 1);
+
+        var characterLine = Array.FindIndex(manifest.Split('\n'), line => line.StartsWith("  shared:", StringComparison.Ordinal));
+        Assert.Empty(Locations(await References(client, StorySource.ManifestFileName, characterLine, 2, false)));
+        Assert.Equal(new[] { (client.UriOf("start.tale"), 1, 1, 7) },
+            Locations(await References(client, "start.tale", 3, 4, false)));
+    }
+
     private const string ReferencesStart = "=== start\n{if flag:lit}Lit.{/if}\n-> next\n";
     private const string ReferencesNext = "=== next\n{if flag:lit}Again.{/if}\n-> END\n";
 

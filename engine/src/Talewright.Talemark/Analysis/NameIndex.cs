@@ -1,7 +1,4 @@
 using Talewright.Talemark.Diagnostics;
-using Talewright.Talemark.Parsing;
-using Talewright.Talemark.Vocabulary;
-using Talewright.Rules.Expressions;
 
 namespace Talewright.Talemark.Analysis;
 
@@ -73,7 +70,7 @@ public sealed class NameIndex
             .ToArray();
 
     internal static NameIndex Build(IReadOnlyList<AuthoringSymbol> symbols, IReadOnlyList<NameOccurrence> names,
-        IReadOnlyList<CompletionSiteSource> sources, IReadOnlySet<string>? itemVariables = null)
+        IReadOnlyList<CompletionSiteSource> sources, ReferenceResolution resolution)
     {
         var references = new HashSet<NameOccurrence>();
         foreach (var name in names.Where(name => !name.IsDeclaration)) references.Add(name);
@@ -89,7 +86,7 @@ public sealed class NameIndex
         }
         foreach (var source in sources)
             if (source.Expression is { } expression)
-                ExpressionReferences(expression, references, itemVariables);
+                references.UnionWith(expression.References(resolution).Names);
 
         var declared = new HashSet<(AuthoringSymbolKind, string)>();
         var occurrences = new HashSet<NameOccurrence>(references);
@@ -109,156 +106,6 @@ public sealed class NameIndex
                 .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal),
             known.GroupBy(occurrence => (occurrence.Kind, occurrence.Name))
                 .ToDictionary(group => group.Key, group => group.ToArray()));
-    }
-
-    // Reads names from the same expression syntax the compiler binds, so each name keeps the meaning of its slot.
-    private static void ExpressionReferences(ExpressionSiteSource source, HashSet<NameOccurrence> references,
-        IReadOnlySet<string>? itemVariables)
-    {
-        var map = new ExpressionSourceMap(source);
-        var text = source.Text;
-        var diagnostics = new DiagnosticBag();
-        SourceLocation Locate(int offset) => map.Map(offset, 0).Start;
-        string Text(ExpressionSpan span) => text.Substring(span.Start, span.Length);
-        void Add(AuthoringSymbolKind kind, ExpressionSpan span)
-        {
-            if (span.Length > 0) references.Add(new(kind, Text(span), map.Map(span.Start, span.Length), false));
-        }
-
-        bool ItemComparisonLeft(ExpressionNode node)
-        {
-            while (node is ParenthesizedExpressionNode parenthesized) node = parenthesized.Inner;
-            return node switch
-            {
-                ReferenceExpressionNode { Kind: ReferenceNamespace.Item, Member: null } => true,
-                ReferenceExpressionNode { Kind: ReferenceNamespace.Variable } variable =>
-                    (variable.Member is null || Text(variable.Member.Value) == ExpressionVocabulary.Name) &&
-                    itemVariables?.Contains(Text(variable.Name)) == true,
-                InventoryItemNameExpressionNode => true,
-                _ => false,
-            };
-        }
-
-        void Item(ExpressionSpan span)
-        {
-            var value = Text(span);
-            var separator = value.IndexOf(ExpressionVocabulary.Separator);
-            if (separator < 0)
-                Add(AuthoringSymbolKind.Item, span);
-            else
-            {
-                var nameStart = separator + 1;
-                while (nameStart < value.Length && char.IsWhiteSpace(value[nameStart])) nameStart++;
-                Add(AuthoringSymbolKind.Variable, new(span.Start + nameStart, span.Length - nameStart));
-            }
-        }
-
-        void Reference(ReferenceExpressionNode reference)
-        {
-            switch (reference.Kind)
-            {
-                case ReferenceNamespace.Flag: Add(AuthoringSymbolKind.Flag, reference.Name); return;
-                case ReferenceNamespace.Variable: Add(AuthoringSymbolKind.Variable, reference.Name); return;
-                case ReferenceNamespace.Faction: Add(AuthoringSymbolKind.Faction, reference.Name); return;
-                case ReferenceNamespace.Item: Add(AuthoringSymbolKind.Item, reference.Name); return;
-                case ReferenceNamespace.Character:
-                    var name = Text(reference.Name);
-                    var member = reference.Member is { } memberSpan ? Text(memberSpan) : null;
-                    if (name == ExpressionVocabulary.Player && member == ExpressionVocabulary.Visits)
-                    {
-                        Add(AuthoringSymbolKind.Scene, reference.Namespace);
-                        return;
-                    }
-                    Add(AuthoringSymbolKind.Character, reference.Namespace);
-                    if (member is null && name != ExpressionVocabulary.Pronoun &&
-                        !ExpressionVocabulary.TryGetNamePart(name, out _))
-                        Add(AuthoringSymbolKind.Stat, reference.Name);
-                    return;
-            }
-        }
-
-        void Expression(ExpressionNode? node)
-        {
-            switch (node)
-            {
-                case ParenthesizedExpressionNode parenthesized: Expression(parenthesized.Inner); break;
-                case UnaryExpressionNode unary: Expression(unary.Operand); break;
-                case BinaryExpressionNode binary:
-                    Expression(binary.Left);
-                    Expression(binary.Right);
-                    if (binary.Operator is BinaryOp.Equal or BinaryOp.NotEqual && ItemComparisonLeft(binary.Left))
-                    {
-                        if (binary.Right is NameExpressionNode itemComparison)
-                            Add(AuthoringSymbolKind.Item, itemComparison.Name);
-                        else if (binary.Right is BooleanExpressionNode boolean)
-                            Add(AuthoringSymbolKind.Item, boolean.Span);
-                    }
-                    break;
-                case SkillCheckExpressionNode skillCheck:
-                    if (skillCheck.Actor is { } actor)
-                        Add(AuthoringSymbolKind.Character, actor);
-                    Add(AuthoringSymbolKind.Stat, skillCheck.Skill);
-                    Expression(skillCheck.Difficulty);
-                    break;
-                case PlayerVisitedExpressionNode visited:
-                    Add(AuthoringSymbolKind.Character, visited.Character);
-                    Add(AuthoringSymbolKind.Scene, visited.Scene);
-                    break;
-                case InventoryItemPropertyExpressionNode inventoryProperty:
-                    Add(AuthoringSymbolKind.Character, inventoryProperty.Character);
-                    Item(inventoryProperty.Item);
-                    break;
-                case InventoryItemNameExpressionNode inventoryItemName:
-                    Add(AuthoringSymbolKind.Character, inventoryItemName.Character);
-                    Item(inventoryItemName.Item);
-                    break;
-                case HasItemExpressionNode hasItem:
-                    Add(AuthoringSymbolKind.Character, hasItem.Character);
-                    Item(hasItem.Item);
-                    Expression(hasItem.Quantity);
-                    break;
-                case ReferenceExpressionNode reference: Reference(reference); break;
-            }
-        }
-
-        switch (source.Kind)
-        {
-            case ExpressionContextKind.Condition or ExpressionContextKind.Number:
-                Expression(ExpressionSyntaxParser.ParseExpression(source.Tokens, source.ExpressionLength, Locate,
-                    diagnostics, allowSkillChecks: true).Root);
-                break;
-            case ExpressionContextKind.Substitution:
-                Expression(ExpressionSyntaxParser.ParseSubstitution(source.Tokens, source.ExpressionLength, Locate,
-                    diagnostics).Value);
-                break;
-            case ExpressionContextKind.Effects:
-                foreach (var effect in ExpressionSyntaxParser.ParseEffects(source.Tokens, source.ExpressionLength,
-                             Locate, diagnostics, allowSkillChecks: true).Effects)
-                {
-                    switch (effect)
-                    {
-                        case SetFlagEffectSyntax setFlag: Add(AuthoringSymbolKind.Flag, setFlag.Flag); break;
-                        case GiveTakeEffectSyntax giveTake:
-                            Add(AuthoringSymbolKind.Character, giveTake.Character);
-                            Item(giveTake.Item);
-                            Expression(giveTake.Quantity);
-                            break;
-                        case AssignmentEffectSyntax assignment:
-                            if (assignment.Kind == ReferenceNamespace.Variable)
-                                Add(AuthoringSymbolKind.Variable, assignment.Target);
-                            else if (assignment.Kind == ReferenceNamespace.Faction)
-                                Add(AuthoringSymbolKind.Faction, assignment.Target);
-                            else if (assignment.Kind == ReferenceNamespace.Character)
-                            {
-                                Add(AuthoringSymbolKind.Character, assignment.Namespace);
-                                Add(AuthoringSymbolKind.Stat, assignment.Target);
-                            }
-                            Expression(assignment.Amount);
-                            break;
-                    }
-                }
-                break;
-        }
     }
 
     private static int Compare(SourceLocation left, SourceLocation right) =>
