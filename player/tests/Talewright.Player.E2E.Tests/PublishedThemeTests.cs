@@ -37,4 +37,26 @@ public sealed class PublishedThemeTests(WebHostFixture host, ITestOutputHelper o
         Assert.Equal("rgb(12, 34, 56)",
             await paragraph.EvaluateAsync<string>("element => getComputedStyle(element).color"));
     }
+
+    [PublishedThemeFact]
+    public async Task Published_scripts_execute_from_versioned_subpath_urls_and_resolve_relative_imports()
+    {
+        var modules = Page.Locator("[data-module-url]");
+        await Expect(modules).ToHaveCountAsync(2);
+        await Expect(modules.First).ToHaveTextAsync("Published relative import worked.");
+        var urls = await modules.EvaluateAllAsync<string[]>("elements => elements.map(el => el.dataset.moduleUrl)");
+
+        Assert.Collection(urls,
+            url => AssertVersionedUrl(url, "story/scripts/passage%20effects.js"),
+            url => AssertVersionedUrl(url, "story/scripts/shared/message.js"));
+        await Expect(Page.GetByText("This story includes custom scripts that only run in published games."))
+            .ToHaveCountAsync(0);
+    }
+
+    private void AssertVersionedUrl(string url, string path)
+    {
+        var uri = new Uri(url);
+        Assert.Equal(new Uri(new Uri(BaseUrl), path).AbsoluteUri, uri.GetLeftPart(UriPartial.Path));
+        Assert.Matches(@"^\?v=[A-F0-9]{64}$", uri.Query);
+    }
 }

@@ -94,20 +94,21 @@ or a media-loading capability. Helpers tied to this player's markup are tracked 
 
 A host opts in to running a story's declared `scripts:` by registering
 `StoryScriptCapability.Enabled`; without it the player never creates script URLs and
-`TalewrightApp` shows a notice instead. The desktop host registers it; the generic web host
-does not.
+`TalewrightApp` shows a notice instead. The desktop host and published web host register it;
+the generic web host does not.
 
 `StoryPlayer` mounts scripts after it installs `window.Talewright` for the current story, and
 unmounts them before it tears the API down, when the library is shown, or when the story is
-replaced. Each module is served through `StoryAssets` as a Blob URL, imported in declaration order,
+replaced. Each module is served through `StoryAssets`, imported in declaration order,
 and called as `mount(api, { mountPoint, signal })`. On unmount the host aborts `signal`, awaits each
 returned handle's `dispose()` in reverse order, removes its mount point and drops its `subscribe`
 listeners. Import, missing-`mount`, mount, dispose and listener failures are logged and recorded in
 `PlayerDiagnostics` as "Run story script" without affecting other scripts or the story.
 
 Story scripts are separate from Blazor `*.lib.module.js` initializers, which belong to Razor
-class libraries and run for every story. Because each story script is its own Blob URL, relative
-imports between story scripts do not resolve.
+class libraries and run for every story. Published web games use versioned HTTP module URLs
+that support relative imports. Desktop and Debugger hosts use Blob URLs, so relative imports
+between story scripts do not resolve there.
 
 ## Player preferences
 
@@ -216,24 +217,26 @@ and save contents. See [collecting diagnostics](../../../docs/guide/troubleshoot
 
 Generated hosts reuse the publisher's validated staging and shared image presentation. They
 do not embed story text or images in program files. Desktop uses `FileSystemStoryLibrary` over
-`story.storypack`, with images from the adjacent `story/` directory (one directory shared above
-the universal runtime folders). The pack contains a versioned, GZip-compressed MessagePack payload.
+`story.storypack`, with images, stylesheets and scripts from the adjacent `story/` directory
+(one directory shared above the universal runtime folders). The pack contains a versioned,
+GZip-compressed MessagePack payload. Version 5 adds script paths; versions 3 and 4 remain readable.
 Text is represented as arrays of UTF-8 string chunks so individual files and the aggregate payload
 are not limited to one MessagePack string or in-memory buffer.
 The standalone web overlay registers `PublishedStoryLibrary` with a page-base-relative
 `story/` HTTP client. Its `index.json` lists staged paths and individual SHA-256 versions,
 so static hosts need no directory listing. Discovery is refreshed per page load; text is
 loaded before compilation, while image HTTP streams open only when an occurrence acquires
-its existing viewport-lazy lease. Every content URL carries its own hash: a text-only update
+its existing viewport-lazy lease. The player imports each declared script directly from its
+versioned HTTP URL. Each indexed content URL carries its own hash: a text-only update
 leaves image URLs unchanged, and changed images have new URLs. Failed text/index requests
 surface as story-open errors; failed image requests preserve narrative and effective alt.
 Host-owned HTTP clients outlive individual loaded stories. Development hosts embed the samples
 instead. See the author guide's
 [artwork and hosting size](../../../docs/guide/sharing-your-story.md#artwork-and-hosting-size)
 for the advisory source estimate and final web-payload measurement.
-Static hosts must serve the story's `.tale` and `.yaml` files as well as JSON and supported
-images. ASP.NET Core's extension allowlist needs explicit `text/plain` mappings for story
-text, as used by the extracted-artifact test host.
+Static hosts must serve the story's `.tale` and `.yaml` files as well as JSON, supported
+images and any declared JavaScript modules. ASP.NET Core's extension allowlist needs
+explicit `text/plain` mappings for story text, as used by the extracted-artifact test host.
 Published Windows, macOS and ARM image playback remain unverified; Linux x64 and three browser
 engines have extracted-artifact coverage.
 
