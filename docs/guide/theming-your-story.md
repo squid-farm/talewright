@@ -81,7 +81,13 @@ foreground colors in both modes:
 Keep text and controls distinguishable against their backgrounds in both
 palettes. The included examples show two complete color treatments:
 [warm lantern light](theme-examples/lantern/styles/theme.css) and
-[cool sea glass](theme-examples/sea-glass/styles/theme.css).
+[cool sea glass](theme-examples/sea-glass/styles/theme.css). These
+screenshots show each published example in the reader's light and dark modes:
+
+| Theme | Light | Dark |
+| --- | --- | --- |
+| Lantern | ![The Lantern Keeper in light mode: warm paper background, dark brown text, italic dialogue in tan panels with a brown left border, and rounded pill-shaped choices.](../images/theme-lantern-light.png) | ![The Lantern Keeper in dark mode: near-black background, cream text, dialogue panels with an amber left border, and rounded pill-shaped choices.](../images/theme-lantern-dark.png) |
+| Sea Glass | ![The Glass Tide in light mode: pale aqua background, deep teal text, dialogue in fully outlined rounded panels with uppercase speaker names, and choices with thick borders.](../images/theme-sea-glass-light.png) | ![The Glass Tide in dark mode: dark teal background, pale text, outlined dialogue panels with bright aqua speaker names, and thick-bordered choices.](../images/theme-sea-glass-dark.png) |
 
 ## Reader preferences and the CSS cascade
 
@@ -135,19 +141,44 @@ the value where needed if no theme has supplied one.
 | `--tw-scene-title-margin-top` | Space above a scene title | Fallback |
 
 The player also provides these stable class hooks. Other player classes may
-change. The diagram shows where each hook appears in the player interface.
+change. The screenshot shows where the main story hooks appear; `.tw-sheet`,
+`.tw-media`, and `.tw-settings` mark the character sheet, story images, and
+reader settings dialog.
 
-![Diagram of a story player: .tw-transcript contains .tw-paragraph and .tw-media, .tw-choice marks a story choice, .tw-sheet marks the character sheet, and .tw-settings marks the reader settings dialog.](../images/story-theme-hooks.svg)
+![Screenshot of the Lantern example in the player, with each stable hook outlined and labeled: .tw-transcript surrounds the story, .tw-scene-title marks the scene title, .tw-paragraph marks a narration paragraph, .tw-speech marks a character's dialogue block, .tw-speaker marks the name Old Tam, .tw-speech-body marks Mara's spoken line, and .tw-choice marks a story choice.](../images/theme-hooks.png)
 
 | Class | Styles | Player component |
 | --- | --- | --- |
 | `.tw-transcript` | Current story transcript | [Story stage](../../player/src/Talewright.Player/Components/StoryStage.razor) |
 | `.tw-transcript` | Recorded history transcript | [Transcript history](../../player/src/Talewright.Player/Components/TranscriptHistory.razor) |
+| `.tw-scene-title` | Scene title | [Story passage](../../player/src/Talewright.Player/Components/StoryPassage.razor) |
 | `.tw-paragraph` | Story paragraphs | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-speech` | A character's dialogue block | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-speaker` | The speaking character's name | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-speech-body` | The spoken lines | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-note` | Mechanical notes, such as skill-check results and gained items | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-note-check` | Skill-check result note | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-note-change` | Stat, item, or faction change note | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-note-info` | Other player notes | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
+| `.tw-chosen` | The reader's earlier choice, shown in the transcript | [Story passage](../../player/src/Talewright.Player/Components/StoryPassage.razor) |
+| `.tw-choices` | List of story choices | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
 | `.tw-choice` | Story choice buttons | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
+| `.tw-choice-number` | A choice's number | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
+| `.tw-choice-status` | The **(Unavailable)** label on a choice the reader can't take | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
+| `.tw-the-end` | The ending marker | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
 | `.tw-sheet` | Character sheet | [Character sheet](../../player/src/Talewright.Player/Components/CharacterSheet.razor) |
 | `.tw-media` | Story media wrapper | [Media view](../../player/src/Talewright.Player/Components/MediaView.razor) |
 | `.tw-settings` | Reader settings dialog | [Reader settings](../../player/src/Talewright.Player/Components/ReaderSettingsDialog.razor) |
+
+The player also uses `.tw-choice` for its own buttons, such as **Play again**
+and the buttons in reader settings. To style only story choices, use
+`.tw-choice[data-tw-choice]`. A choice the reader can't take is a disabled
+button, so style it with `.tw-choice:disabled`. Bold and italic story text use
+ordinary `strong` and `em` elements; select them inside the transcript, for
+example `.tw-transcript em`.
+
+The **Hide mechanical notes** reader setting hides every `.tw-note`. Don't
+override that setting with `display` rules on notes.
 
 For example, a theme can change the transcript width and give choices a
 visible keyboard-focus outline:
@@ -157,11 +188,41 @@ visible keyboard-focus outline:
   --tw-transcript-max-width: 58rem;
 }
 
-.tw-choice:focus-visible {
+.tw-choice[data-tw-choice]:focus-visible {
   outline: 3px solid var(--tw-accent);
   outline-offset: 3px;
 }
 ```
+
+### Styling dialogue
+
+Each line of dialogue written as `> who: text` appears in a `.tw-speech` block.
+Its `.tw-speaker` shows the character's name, and `.tw-speech-body` contains
+the spoken lines. By default, dialogue uses `--tw-panel` for its background,
+`--tw-accent` for the speaker name and left border, and `--tw-ui-font` for the
+speaker name, so a palette change already restyles it. Use the classes for
+shape and typography. The Lantern example sets dialogue apart like this:
+
+```css
+.tw-speech {
+  border-left-width: 4px;
+  border-radius: 0 0.75rem 0.75rem 0;
+}
+
+.tw-speaker {
+  font-family: var(--tw-font);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.tw-speech-body {
+  font-style: italic;
+}
+```
+
+These hooks style all dialogue the same way. The player does not currently
+mark which character is speaking, so a stylesheet can't give each character
+a different look.
 
 ## Images, imports, and story ZIPs
 

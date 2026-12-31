@@ -20,3 +20,18 @@
   outline: 3px solid var(--tw-accent);
   outline-offset: 3px;
 }
+
+.tw-speech {
+  border-left-width: 4px;
+  border-radius: 0 0.75rem 0.75rem 0;
+}
+
+.tw-speaker {
+  font-family: var(--tw-font);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.tw-speech-body {
+  font-style: italic;
+}

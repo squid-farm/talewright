@@ -5,6 +5,8 @@ game:
 characters:
   player:
     first-name: Mara
+  keeper:
+    first-name: Old Tam
 theme:
   stylesheets:
     - styles/theme.css

@@ -21,3 +21,13 @@
   outline: 3px solid var(--tw-accent);
   outline-offset: 3px;
 }
+
+.tw-speech {
+  border: 1px solid var(--tw-border);
+  border-radius: 0.75rem;
+}
+
+.tw-speaker {
+  font-variant: normal;
+  text-transform: uppercase;
+}

@@ -3,4 +3,16 @@
 
 At dusk, the old harbor lantern wakes, and the water turns gold.
 
+> keeper: Mind the third step. The tide has been at it again.
+
+> player: I came to see the lantern lit.
+
+* [Climb to the lamp room] -> lamp
+* [Wait on the pier] -> END
+
+=== lamp
+@title The Lamp Room
+
+The great lens turns slowly, throwing light across the harbor.
+
 -> END
