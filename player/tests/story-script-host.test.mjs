@@ -93,15 +93,18 @@ test("A mount still pending at unmount is disposed once it settles", async () =>
     const id = `owner-${++ownerCount}`;
     globalThis.events = [];
     host.mount(id, [script("slow.js", `export async function mount(api, host) {
+        api.subscribe(event => events.push(event.type));
         await new Promise(resolve => { release = resolve; });
         return { dispose() { events.push("dispose:" + host.signal.aborted); } };
     }`), script("never.js", "export function mount() { events.push('never'); }")], reporter());
     while (!globalThis.release) await new Promise(resolve => setTimeout(resolve, 5));
 
     await host.unmount(id);
+    assert.equal(elements.size, 0);
+    api.publish(snapshot, "frame");
     release();
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    assert.deepEqual(events, ["dispose:true"]);
+    assert.deepEqual(events, ["start", "dispose:true"]);
     assert.equal(elements.size, 0);
 });

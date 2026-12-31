@@ -73,6 +73,10 @@ public sealed class StoryReloadWatcher : IAsyncDisposable
         {
             Notify(sender, args.FullPath);
         }
+        else if (Path.GetExtension(args.FullPath).Equals(".js", StringComparison.OrdinalIgnoreCase))
+        {
+            Notify(sender, args.FullPath, changedScript: true);
+        }
     }
     private void OnRename(object sender, RenamedEventArgs args)
     {
@@ -80,11 +84,16 @@ public sealed class StoryReloadWatcher : IAsyncDisposable
         Notify(sender, args.FullPath);
     }
 
-    private void Notify(object sender, string path)
+    private void Notify(object sender, string path, bool changedScript = false)
     {
         lock (_gate)
         {
             if (_disposed || !ReferenceEquals(sender, _watcher))
+            {
+                return;
+            }
+            if (changedScript && _model.AcceptedCompilation?.Story?.Scripts?.Contains(
+                    Path.GetRelativePath(_model.Root, path).Replace('\\', '/'), StringComparer.Ordinal) != true)
             {
                 return;
             }

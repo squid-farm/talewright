@@ -13,6 +13,7 @@ function scriptApi(api, owner, entry) {
     return Object.freeze(Object.create(api, {
         subscribe: {
             value: listener => {
+                if (owner.disposed) throw new Error("The story script is no longer mounted.");
                 if (typeof listener !== "function") throw new TypeError("listener must be a function.");
                 const unsubscribe = api.subscribe(event => {
                     try {
@@ -34,15 +35,19 @@ function scriptApi(api, owner, entry) {
     }));
 }
 
+function detachEntry(entry) {
+    for (const unsubscribe of entry.subscriptions) unsubscribe();
+    entry.subscriptions.clear();
+    entry.mountPoint.remove();
+}
+
 async function disposeEntry(owner, entry) {
     try {
         if (entry.handle && typeof entry.handle.dispose === "function") await entry.handle.dispose();
     } catch (error) {
         report(owner, "dispose", entry.path, error);
     } finally {
-        for (const unsubscribe of entry.subscriptions) unsubscribe();
-        entry.subscriptions.clear();
-        entry.mountPoint.remove();
+        detachEntry(entry);
     }
 }
 
@@ -102,5 +107,6 @@ export async function unmount(ownerId) {
     owner.controller.abort();
     for (const entry of [...owner.mounted].reverse()) {
         if (entry.settled) await disposeEntry(owner, entry);
+        else detachEntry(entry);
     }
 }

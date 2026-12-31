@@ -1,29 +1,41 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@using Talewright.Player.Diagnostics
+@using Talewright.Player.Library
 @inject WorkbenchModel Model
+@inject IJSRuntime JS
+@inject IServiceProvider Services
 @implements IAsyncDisposable
 
 <DebuggerStoryTheme Compilation="Model.AcceptedCompilation" ThemeAssets="Model.Images">
     <CascadingValue Value="Model.Images">
-        <DebuggerWorkspace Model="Model" OnRescan="Rescan" OnRestart="Restart" />
+        <DebuggerWorkspace Model="Model" OnRescan="Rescan" OnRestart="Restart" SyncStoryScripts="SyncScripts" />
     </CascadingValue>
 </DebuggerStoryTheme>
 
 @code {
     private StoryReloadWatcher _watcher = null!;
+    private DebuggerStoryScripts? _scripts;
 
     protected override async Task OnInitializedAsync()
     {
         _watcher = new(Model, action => InvokeAsync(action), StateHasChanged);
+        if (Services.GetService<StoryScriptCapability>()?.IsEnabled == true)
+            _scripts = new(JS, Services.GetRequiredService<PlayerDiagnostics>());
         await _watcher.RescanAsync(restart: true);
     }
 
     private Task Rescan() => _watcher.RescanAsync();
     private Task Restart() => _watcher.RescanAsync(restart: true);
 
+    private Task SyncScripts() => _scripts?.SyncAsync(Model) ?? Task.CompletedTask;
+
     protected override Task OnAfterRenderAsync(bool firstRender) => Model.DrainImagesAsync();
 
     public async ValueTask DisposeAsync()
     {
         await _watcher.DisposeAsync();
+        if (_scripts is not null) await _scripts.DisposeAsync();
         Model.Dispose();
         if (Model.Images is not null) await Model.Images.DisposeAsync();
         await Model.DrainImagesAsync();

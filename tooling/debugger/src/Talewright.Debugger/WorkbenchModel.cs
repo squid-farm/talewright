@@ -163,6 +163,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
     public string? ReloadStatus { get; private set; }
     public int CreationRevision { get; private set; }
     public AuthorSession? Session { get; private set; }
+    internal string ScriptEvent { get; private set; } = "start";
     public AuthorInspection? Inspection { get; private set; }
     public IGameStateView PreviewState => Session?.State ?? StartingState();
     public CharacterSelection? Character { get; private set; }
@@ -278,6 +279,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
         Texts = texts;
         Session = candidate;
         Inspection = inspection;
+        ScriptEvent = "load";
         Target = candidate.StartScene.Value;
         Seed = candidate.Seed.ToString(CultureInfo.InvariantCulture);
         Character = candidate.Character;
@@ -660,6 +662,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 BuildSetup(Numbers, [], Flags, Texts, story),
                 story.Creation is null ? ParseSeed(Seed) : ValidatedCreationSeed(), Character);
             var inspection = candidate.Inspect();
+            ScriptEvent = Session is null ? "start" : "restart";
             Session = candidate;
             Inspection = inspection;
             RefreshEdits();
@@ -836,7 +839,7 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
                 : throw new ArgumentException($"{field.Label} requires a 32-bit integer.");
     }
 
-    public void Choose(string key) => RunCommand(session => session.Choose(key));
+    public void Choose(string key) => RunCommand(session => session.Choose(key), "frame");
     public int PendingEdits =>
         EditNumbers.Count(number => number.Enabled) + EditItemGroups.Count(group => group.Enabled) +
         EditFlags.Count(flag => flag.Enabled) + EditTexts.Count(text => text.Enabled);
@@ -844,16 +847,17 @@ public sealed class WorkbenchModel(string root, string? requestedScene = null) :
     public void RevertEdits() => RefreshEdits();
 
     public void ApplyEdits() => RunCommand(session => session.Edit(BuildSetup(EditNumbers, EditItemGroups,
-        EditFlags, EditTexts, session.Story)));
-    public void JumpPreservingState() => RunCommand(session => session.Jump(new SceneId(Target)));
-    public void Back() => RunCommand(session => session.Back());
-    public void Forward() => RunCommand(session => session.Forward());
+        EditFlags, EditTexts, session.Story)), "frame");
+    public void JumpPreservingState() => RunCommand(session => session.Jump(new SceneId(Target)), "frame");
+    public void Back() => RunCommand(session => session.Back(), "back");
+    public void Forward() => RunCommand(session => session.Forward(), "forward");
 
-    private void RunCommand(Action<AuthorSession> command) => Attempt(() =>
+    private void RunCommand(Action<AuthorSession> command, string eventType) => Attempt(() =>
     {
         var session = Session ?? throw new InvalidOperationException("Start a scene first.");
         command(session);
         Inspection = session.Inspect();
+        ScriptEvent = eventType == "frame" && session.Current.IsEnded ? "end" : eventType;
         RefreshEdits();
     });
 
