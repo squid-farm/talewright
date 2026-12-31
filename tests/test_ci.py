@@ -191,6 +191,7 @@ class PackageBoundaryTests(unittest.TestCase):
             "debug-host/debug-assets/Talewright.Debugger.styles.css",
             "debug-host/publish-assets/player/talewright.css",
             "debug-host/publish-assets/player/Preferences/PlayerPreferences.js",
+            "debug-host/publish-assets/player/Preferences/PlayerPreferencesBootstrap.js",
             "debug-host/publish-assets/player/Components/ReaderSettingsDialog.razor.js",
             "debug-host/publish-assets/player/Components/MediaView.razor.js",
             "publish-assets/player/Components/ReaderSettingsDialog.razor.js",

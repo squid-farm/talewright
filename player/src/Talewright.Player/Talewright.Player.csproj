@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <SupportedPlatform Include="browser" />
+    <EmbeddedResource Include="wwwroot/Preferences/PlayerPreferencesBootstrap.js" LogicalName="PlayerPreferencesBootstrap.js" />
   </ItemGroup>
 
   <ItemGroup>
