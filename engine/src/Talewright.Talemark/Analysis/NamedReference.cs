@@ -104,7 +104,8 @@ internal sealed record NamedReference(ExprType? ValueType, ReferenceSlot[] Slots
         }
         else
         {
-            Owner(AuthoringSymbolKind.Character);
+            var ownerIsScene = findSymbol(AuthoringSymbolKind.Scene, owner) is not null;
+            Owner(ownerIsScene ? AuthoringSymbolKind.Scene : AuthoringSymbolKind.Character);
             var isName = TryGetNamePart(name, out _);
             var isStat = member is null && name != Pronoun && !isName && name != Inventory && name != Visits;
             Property(reference.Name, isStat ? AuthoringSymbolKind.Stat : null);
@@ -113,7 +114,7 @@ internal sealed record NamedReference(ExprType? ValueType, ReferenceSlot[] Slots
             if (reference.SubMember is { } subProperty)
                 Property(subProperty);
 
-            if (findSymbol(AuthoringSymbolKind.Scene, owner) is null &&
+            if (!ownerIsScene &&
                 (owner == Player || findSymbol(AuthoringSymbolKind.Character, owner) is not null))
             {
                 if (isStat && findSymbol(AuthoringSymbolKind.Stat, name) is not null)
