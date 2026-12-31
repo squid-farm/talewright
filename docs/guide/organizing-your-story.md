@@ -205,10 +205,11 @@ stopping the story or later scripts.
 Each module is loaded on its own, so one story script cannot `import` another
 by a relative path. Put shared code in the same file.
 
-Only hosts that trust the story run its scripts. The desktop player does; the
-generic web player shows "This story includes custom scripts that only run in
-published games." instead. The Author Debugger and published games do not run
-scripts yet.
+The desktop player and the Author Debugger (`talewright debug`) run local story
+scripts by default. Open only stories you trust. The Debugger replaces scripts
+when it accepts a reload and leaves them running if compilation fails. The
+generic web player does not run scripts from uploaded ZIPs; it shows a notice
+instead.
 
 ## Styling the player
 

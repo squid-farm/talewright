@@ -91,6 +91,113 @@ public sealed class DebuggerTests
     }
 
     [Fact]
+    public async Task Native_cli_debug_replaces_scripts_only_when_source_is_accepted()
+    {
+        var executable = Environment.GetEnvironmentVariable("TALEWRIGHT_CLI_EXECUTABLE")
+            ?? throw new InvalidOperationException("Run native tests through player/tests/run_e2e.py.");
+        var root = Path.Combine(Path.GetTempPath(), "talewright-debugger-scripts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var artifacts = Path.Combine(Environment.GetEnvironmentVariable("TALEWRIGHT_TEST_RESULTS") ?? root,
+            "debugger-scripts", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var manifest = Path.Combine(root, "story.talewright.yaml");
+            var tale = Path.Combine(root, "main.tale");
+            var widget = Path.Combine(root, "widget.js");
+            const string yaml = "game:\n  id: debugger-scripts\n  title: Debugger scripts\n  start: start\n"
+                + "characters:\n  player: {first-name: Tester}\n";
+            const string source = """
+                === start
+                Starting passage.
+                * [Continue] -> next
+                === next
+                Next passage.
+                * [Finish] -> END
+                """;
+            await File.WriteAllTextAsync(manifest, yaml + "scripts: [first.js, widget.js]\n");
+            await File.WriteAllTextAsync(tale, source);
+            await File.WriteAllTextAsync(Path.Combine(root, "first.js"), Script("first"));
+            await File.WriteAllTextAsync(widget, Script("original"));
+            await using var driver = new NativePlayerDriver(artifacts, executable, windowInChildProcess: true);
+            await driver.StartAsync("debug", root);
+            await WaitFor(driver, "Scene setup", "Script original setup; timers 2;");
+            await driver.ClickAsync("Start selected scene");
+            await WaitFor(driver, "Script original start; timers 2;");
+
+            await File.WriteAllTextAsync(widget, Script("edited"));
+            const string cleanup = "cleanup original:true,first:true; retired listeners 0";
+            var snapshot = await WaitFor(driver, "Script edited start; timers 2; " + cleanup);
+            AssertWidgets(snapshot, "first", "edited");
+
+            await File.WriteAllTextAsync(tale, "=== start\n-> missing");
+            snapshot = await WaitFor(driver, "Story has compiler errors", "Script edited start; timers 2; " + cleanup);
+            AssertWidgets(snapshot, "first", "edited");
+            await driver.ChooseAsync("Continue");
+            snapshot = await WaitFor(driver, "Next passage.", "Script edited next; timers 2; " + cleanup);
+            AssertWidgets(snapshot, "first", "edited");
+
+            await File.WriteAllTextAsync(manifest, yaml + "scripts: [first.js]\n");
+            await File.WriteAllTextAsync(tale, source);
+            await WaitFor(driver, "explicit Restart from source is required");
+            await driver.ClickByNameAsync("Files");
+            await driver.ClickMenuItemAsync("Restart from source");
+            snapshot = await WaitFor(driver, "Source restarted", "Script first setup; timers 1; cleanup edited:true,first:true;");
+            AssertWidgets(snapshot, "first");
+
+            await File.WriteAllTextAsync(manifest, yaml);
+            await WaitFor(driver, "explicit Restart from source is required");
+            await driver.ClickByNameAsync("Files");
+            await driver.ClickMenuItemAsync("Restart from source");
+            await WaitFor(driver, "Source restarted");
+            await driver.ClickAsync("Start selected scene");
+            snapshot = await WaitFor(driver, "Starting passage.");
+            AssertWidgets(snapshot);
+            Assert.Equal(0, await driver.CloseWindowAsync());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static void AssertWidgets(AccessibleNode snapshot, params string[] names)
+        {
+            var widgets = snapshot.Descendants().Where(node => node.Role == "push button"
+                && node.Name.StartsWith("Script ", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(names.Length, widgets.Length);
+            foreach (var name in names)
+                Assert.Single(widgets, widget => widget.Name.StartsWith($"Script {name} ", StringComparison.Ordinal));
+        }
+
+        static string Script(string name) => $$"""
+            export function mount(api, host) {
+                const audit = window.scriptAudit ??= { timers: new Set(), cleanup: [], retiredListeners: 0 };
+                const button = document.createElement("button");
+                button.type = "button";
+                host.mountPoint.append(button);
+                let scene;
+                let retired = false;
+                function render() {
+                    button.textContent = "Script {{name}} " + scene + "; timers " + audit.timers.size
+                        + "; cleanup " + audit.cleanup.slice(-2).join(",") + "; retired listeners " + audit.retiredListeners;
+                }
+                const timer = setInterval(render, 100);
+                audit.timers.add(timer);
+                api.subscribe(event => {
+                    if (retired) audit.retiredListeners++;
+                    scene = event.frame?.scene ?? "setup";
+                    render();
+                });
+                return { dispose() {
+                    retired = true;
+                    clearInterval(timer);
+                    audit.timers.delete(timer);
+                    audit.cleanup.push("{{name}}:" + host.signal.aborted);
+                } };
+            }
+            """;
+    }
+
+    [Fact]
     public async Task Native_map_tab_exposes_scenes_diverts_and_hub_offers_to_the_keyboard()
     {
         var executable = Environment.GetEnvironmentVariable("TALEWRIGHT_DEBUGGER_EXECUTABLE")

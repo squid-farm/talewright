@@ -63,6 +63,7 @@ internal static class Program
             }
             else
             {
+                builder.Services.AddSingleton(StoryScriptCapability.Enabled);
                 builder.Services.AddScoped<PlayerDiagnostics>();
                 builder.Services.AddScoped<PlayerPreferencesStore>();
                 builder.Services.AddSingleton(new WorkbenchModel(root, debuggerScene));

@@ -145,6 +145,7 @@
     [Parameter, EditorRequired] public WorkbenchModel Model { get; set; } = null!;
     [Parameter] public EventCallback OnRescan { get; set; }
     [Parameter] public EventCallback OnRestart { get; set; }
+    [Parameter] public Func<Task>? SyncStoryScripts { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -166,6 +167,9 @@
     {
         if (SyncSelection())
             StateHasChanged();
+
+        if (SyncStoryScripts is not null)
+            await SyncStoryScripts();
 
         if (_layoutModule is null)
         {
