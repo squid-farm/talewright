@@ -93,43 +93,74 @@ public sealed class ValidatedSaveImportTests : IDisposable
     }
 
     [Fact]
-    public async Task Checkpoint_guard_accepts_missing_and_restorable_saves_and_rejects_incompatible_or_damaged_saves()
+    public async Task Shared_playthrough_checkpoint_operations_preserve_incompatible_or_damaged_saves()
     {
         var fixture = TestStories.AutosaveOptOut("checkpoint-collision");
         var first = fixture.Compile();
         var second = (fixture with { Tale = fixture.Tale.Replace("finish", "elsewhere", StringComparison.Ordinal) }).Compile();
         var compatible = (fixture with { Tale = fixture.Tale.Replace("A new start.", "A revised start.", StringComparison.Ordinal) }).Compile();
+
+        var store = new FileSaveStore(_directory);
+        await using (var missing = new StoryPlaythrough(second, seed: 1, saveStore: store))
+        {
+            missing.Start();
+            await missing.QuickSaveAsync();
+            missing.Choose("c0");
+            await missing.WaitForSaveOperationsAsync();
+            Assert.Equal("checkpoint", (await store.ReadTriggerAsync(second.Id)).TriggerId);
+        }
+
         var history = new StoryHistory(first, 1);
         history.Choose("c0");
         var original = history.Save();
         Assert.Throws<InvalidDataException>(() => StoryHistory.Restore(second, original));
 
-        var store = new FileSaveStore(_directory);
-        await CheckpointSaveGuard.CheckQuickAsync(store, second);
-        await CheckpointSaveGuard.CheckTriggerAsync(store, second);
         await store.WriteQuickAsync(first.Id, original);
         await store.WriteTriggerAsync(first.Id, new TriggerSave("checkpoint", original));
 
-        await CheckpointSaveGuard.CheckQuickAsync(store, compatible);
-        await CheckpointSaveGuard.CheckTriggerAsync(store, compatible);
-        var quickError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, second));
-        var triggerError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, second));
+        await using (var compatiblePlaythrough = new StoryPlaythrough(compatible, seed: 1, saveStore: store))
+        {
+            compatiblePlaythrough.Start();
+            compatiblePlaythrough.Choose("c0");
+            await compatiblePlaythrough.WaitForSaveOperationsAsync();
+            await compatiblePlaythrough.QuickSaveAsync();
+            Assert.Null(compatiblePlaythrough.TriggerSaveError);
+        }
+        var protectedQuick = await store.ReadQuickAsync(first.Id);
+        var protectedTrigger = (await store.ReadTriggerAsync(first.Id)).Data;
+
+        await using var incompatiblePlaythrough = new StoryPlaythrough(second, seed: 1, saveStore: store);
+        incompatiblePlaythrough.Start();
+        var quickError = await Assert.ThrowsAsync<InvalidDataException>(() => incompatiblePlaythrough.QuickSaveAsync());
+        incompatiblePlaythrough.Choose("c0");
+        await incompatiblePlaythrough.WaitForSaveOperationsAsync();
+        var triggerError = Assert.IsType<InvalidDataException>(incompatiblePlaythrough.TriggerSaveError);
         Assert.Contains("not replaced", quickError.Message);
         Assert.Contains("not replaced", triggerError.Message);
-        Assert.Equal(original, await store.ReadQuickAsync(first.Id));
-        Assert.Equal(original, (await store.ReadTriggerAsync(first.Id)).Data);
+        Assert.Equal(protectedQuick, await store.ReadQuickAsync(first.Id));
+        Assert.Equal(protectedTrigger, (await store.ReadTriggerAsync(first.Id)).Data);
 
         await store.WriteQuickAsync(first.Id, "broken"u8.ToArray());
-        await store.WriteTriggerAsync(first.Id, new TriggerSave("checkpoint", "broken"u8.ToArray()));
-        await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, first));
-        await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, first));
-
         var quickPath = Directory.GetFiles(_directory, "quick" + SaveFormat.FileExtension, SearchOption.AllDirectories).Single();
         var triggerPath = Directory.GetFiles(_directory, "trigger" + SaveFormat.FileExtension, SearchOption.AllDirectories).Single();
+        await File.WriteAllBytesAsync(triggerPath, "broken"u8.ToArray());
+        await using var damagedPlaythrough = new StoryPlaythrough(first, seed: 1, saveStore: store);
+        damagedPlaythrough.Start();
+        var damagedQuickError = await Assert.ThrowsAsync<InvalidDataException>(() => damagedPlaythrough.QuickSaveAsync());
+        damagedPlaythrough.Choose("c0");
+        await damagedPlaythrough.WaitForSaveOperationsAsync();
+        var damagedTriggerError = Assert.IsType<InvalidDataException>(damagedPlaythrough.TriggerSaveError);
+        Assert.Contains("not replaced", damagedQuickError.Message);
+        Assert.Contains("not replaced", damagedTriggerError.Message);
+
         await File.WriteAllBytesAsync(quickPath, []);
         await File.WriteAllBytesAsync(triggerPath, "broken"u8.ToArray());
-        quickError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckQuickAsync(store, first));
-        triggerError = await Assert.ThrowsAsync<InvalidDataException>(() => CheckpointSaveGuard.CheckTriggerAsync(store, first));
+        await using var unreadablePlaythrough = new StoryPlaythrough(first, seed: 1, saveStore: store);
+        unreadablePlaythrough.Start();
+        quickError = await Assert.ThrowsAsync<InvalidDataException>(() => unreadablePlaythrough.QuickSaveAsync());
+        unreadablePlaythrough.Choose("c0");
+        await unreadablePlaythrough.WaitForSaveOperationsAsync();
+        triggerError = Assert.IsType<InvalidDataException>(unreadablePlaythrough.TriggerSaveError);
         Assert.Contains("not replaced", quickError.Message);
         Assert.Contains("not replaced", triggerError.Message);
         Assert.Empty(await File.ReadAllBytesAsync(quickPath));
