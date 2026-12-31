@@ -1,0 +1,12 @@
+game:
+  id: sea-glass-theme
+  title: The Glass Tide
+  start: shore
+characters:
+  player:
+    first-name: Ivo
+  collector:
+    first-name: Wren
+theme:
+  stylesheets:
+    - styles/theme.css

@@ -1,0 +1,33 @@
+:root {
+  --tw-bg: light-dark(#edf8f7, #112729);
+  --tw-fg: light-dark(#153537, #e8faf6);
+  --tw-muted: light-dark(#3e6260, #b5d8d1);
+  --tw-accent: light-dark(#005b5a, #76e3d3);
+  --tw-panel: light-dark(#dcefed, #1d3839);
+  --tw-border: light-dark(#477a75, #517976);
+  --tw-error: light-dark(#8f252b, #ff9a9d);
+  --tw-warning: light-dark(#685400, #f2d16d);
+  --tw-ui-font: "Trebuchet MS", "Segoe UI", sans-serif;
+  --tw-transcript-max-width: 60rem;
+  --tw-transcript-line-height: 1.7;
+}
+
+.tw-choice {
+  border-radius: 0.4rem;
+  border-width: 2px;
+}
+
+.tw-choice:focus-visible {
+  outline: 3px solid var(--tw-accent);
+  outline-offset: 3px;
+}
+
+.tw-speech {
+  border: 1px solid var(--tw-border);
+  border-radius: 0.75rem;
+}
+
+.tw-speaker {
+  font-variant: normal;
+  text-transform: uppercase;
+}

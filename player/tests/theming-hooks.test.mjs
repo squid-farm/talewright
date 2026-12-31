@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const guidePath = "docs/guide/organizing-your-story.md";
+const guidePath = "docs/guide/theming-your-story.md";
 const player = new URL("../src/Talewright.Player/", import.meta.url);
 
 // Keep this compatibility baseline independent of the guide: deleting a hook from the
@@ -19,12 +19,24 @@ const componentHooks = [
     ["StoryStage.razor", ".tw-transcript"],
     ["TranscriptHistory.razor", ".tw-transcript"],
     ["DocumentView.razor", ".tw-paragraph"],
+    ["DocumentView.razor", ".tw-speech"],
+    ["DocumentView.razor", ".tw-speaker"],
+    ["DocumentView.razor", ".tw-speech-body"],
+    ["DocumentView.razor", ".tw-note"],
+    ["StoryPassage.razor", ".tw-scene-title"],
+    ["StoryPassage.razor", ".tw-chosen"],
+    ["StoryChoices.razor", ".tw-choices"],
+    ["StoryChoices.razor", ".tw-choice-number"],
+    ["StoryChoices.razor", ".tw-choice-status"],
+    ["StoryChoices.razor", ".tw-the-end"],
     // The Play again button must not mask a missing hook on the actual story choices.
     ["StoryChoices.razor", ".tw-choice", /\sdata-tw-choice\s*=/],
     ["CharacterSheet.razor", ".tw-sheet"],
     ["MediaView.razor", ".tw-media"],
     ["ReaderSettingsDialog.razor", ".tw-settings"],
 ];
+// DocumentView derives these modifiers from the runtime's NoteKind names.
+const noteKindHooks = [".tw-note-check", ".tw-note-change", ".tw-note-info"];
 function markdownTableRows(markdown, header) {
     const lines = markdown.split(/\r?\n/);
     const headerIndex = lines.indexOf(header);
@@ -51,8 +63,10 @@ test("The guide documents only pinned theming hooks", async () => {
             `The compatibility baseline does not cover ${property} documented in ${guidePath}.`);
     }
 
-    const compatibilityComponents = new Set(
-        componentHooks.map(([component, hook]) => `${component}:${hook}`));
+    const compatibilityComponents = new Set([
+        ...componentHooks.map(([component, hook]) => `${component}:${hook}`),
+        ...noteKindHooks.map(hook => `DocumentView.razor:${hook}`),
+    ]);
     for (const [classCell, , componentCell] of markdownTableRows(
         guide, "| Class | Styles | Player component |")) {
         const hook = /^`(\.tw-[\w-]+)`$/.exec(classCell)?.[1];
@@ -88,5 +102,19 @@ test("Player components preserve the public classes", async () => {
             (!requiredAttribute || requiredAttribute.test(tag)) &&
             /\sclass\s*=\s*(["'])(.*?)\1/s.exec(tag)?.[2].split(/\s+/).includes(hook.slice(1)));
         assert.ok(hasClass, `Breaking theming change: ${component} no longer emits ${hook}. See ${guidePath}.`);
+    }
+});
+
+test("Note kind modifiers stay derived from the runtime note kinds", async () => {
+    const markup = await readFile(new URL("Components/DocumentView.razor", player), "utf8");
+    assert.match(markup, /class="tw-note tw-note-@note\.Kind\.ToString\(\)\.ToLowerInvariant\(\)"/,
+        `Breaking theming change: DocumentView.razor no longer emits .tw-note-<kind>. See ${guidePath}.`);
+    const source = await readFile(
+        new URL("../../../engine/src/Talewright.Narrative/Rendering/RenderedDocument.cs", player), "utf8");
+    const kinds = /public enum NoteKind\s*\{([^}]*)\}/.exec(source)?.[1]
+        .replace(/\/\/\/.*$/gm, "").split(",").map(kind => kind.trim().toLowerCase()).filter(Boolean) ?? [];
+    for (const hook of noteKindHooks) {
+        assert.ok(kinds.includes(hook.slice(".tw-note-".length)),
+            `Breaking theming change: NoteKind no longer produces ${hook}. See ${guidePath}.`);
     }
 });

@@ -1,0 +1,18 @@
+=== shore
+@title The Glass Tide
+
+The quiet tide leaves a blue-green shard on the sand.
+
+> collector: That one is older than the harbor wall.
+
+> player: Then it has a story to tell.
+
+* [Hold the shard to the light] -> light
+* [Put it in your pocket] -> END
+
+=== light
+@title Sea Light
+
+Through the glass, the whole bay turns the color of deep water.
+
+-> END

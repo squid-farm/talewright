@@ -168,7 +168,8 @@ theme:
 
 The compiler validates and preserves this ordered list. Folder play, ZIP uploads,
 embedded stories, published games, and the Author Debugger apply these
-stylesheets in order.
+stylesheets in order. For a step-by-step guide, the supported CSS hooks, and
+complete themes, see [Theming your story](theming-your-story.md).
 
 ## Declare story scripts
 
@@ -215,68 +216,6 @@ story scripts by default. Open only stories you trust. The Debugger replaces
 scripts when it accepts a reload and leaves them running if compilation fails.
 The generic web player does not run scripts from uploaded ZIPs; it shows a
 notice instead.
-
-## Styling the player
-
-Themes can set these custom properties:
-
-| Custom property | Styles | Player default |
-| --- | --- | --- |
-| `--tw-bg` | Page background | Declared |
-| `--tw-fg` | Main text | Declared |
-| `--tw-muted` | Secondary text | Declared |
-| `--tw-accent` | Links and other highlighted elements | Declared |
-| `--tw-panel` | Panel and button backgrounds | Declared |
-| `--tw-border` | Borders and dividers | Declared |
-| `--tw-error` | Errors | Declared |
-| `--tw-warning` | Warnings | Declared |
-| `--tw-font` | Story text font | Declared |
-| `--tw-ui-font` | Interface font | Declared |
-| `--tw-base-font-size` | Base text size | Declared |
-| `--tw-transcript-max-width` | Transcript reading width | Declared |
-| `--tw-transcript-line-height` | Transcript line spacing | Declared |
-| `--tw-toolbar-offset` | Space reserved for the toolbar when scrolling or positioning the sheet | Fallback |
-| `--tw-choices-margin` | Margin around the choice list | Fallback |
-| `--tw-scene-title-margin-top` | Space above a scene title | Fallback |
-
-Declared defaults are set on the document root. A fallback is used where the stylesheet reads
-the property if no value has been set; the player also sets the toolbar offset when it measures the toolbar.
-
-These classes are stable styling hooks. Other player classes may change.
-
-| Class | Styles | Player component |
-| --- | --- | --- |
-| `.tw-transcript` | Current story transcript | [Story stage](../../player/src/Talewright.Player/Components/StoryStage.razor) |
-| `.tw-transcript` | Recorded history transcript | [Transcript history](../../player/src/Talewright.Player/Components/TranscriptHistory.razor) |
-| `.tw-paragraph` | Story paragraphs | [Story document](../../player/src/Talewright.Player/Components/DocumentView.razor) |
-| `.tw-choice` | Story choice buttons | [Story choices](../../player/src/Talewright.Player/Components/StoryChoices.razor) |
-| `.tw-sheet` | Character sheet | [Character sheet](../../player/src/Talewright.Player/Components/CharacterSheet.razor) |
-| `.tw-media` | Story media wrapper | [Media view](../../player/src/Talewright.Player/Components/MediaView.razor) |
-| `.tw-settings` | Reader settings dialog | [Reader settings](../../player/src/Talewright.Player/Components/ReaderSettingsDialog.razor) |
-
-Reader settings are applied on the document root as `data-tw-theme`,
-`data-tw-text-size`, `data-tw-hide-mechanical-notes`,
-`data-tw-reading-width`, `data-tw-line-spacing`, and `data-tw-reduced-motion`.
-These settings provide reader-selected defaults, but they are not guaranteed
-to override story CSS. Story stylesheets load after the player's stylesheet,
-so normal CSS specificity and source-order rules decide which style wins. This
-lets you theme freely, but a theme can conflict with a reader's chosen settings.
-Story CSS is not sandboxed: selectors using `!important` can also override
-accessibility styles. Check your theme with reader settings enabled and consider
-how each choice affects accessibility.
-
-Story CSS may use `url()` for files in the story's `images/` folder (`.png`,
-`.jpg`, `.jpeg`, and `.webp`) and `@import` for other `.css` files in the story.
-For example, `styles/theme.css` can use `url("../images/parchment.png")` and
-`@import "buttons.css";`. Paths are case-sensitive and must stay inside the
-story folder. Imports cannot form cycles or nest more than 16 levels deep.
-Publishing includes imported story stylesheets automatically; only list the
-entry stylesheets under `theme.stylesheets:`.
-
-Absolute `https:` and `http:` URLs, `data:` URLs, and fragment-only references
-(`#id`) are left unchanged. Custom font files are not supported yet. Invalid,
-missing, and unsupported references are disabled and reported in the player
-diagnostics.
 
 ## After moving files
 

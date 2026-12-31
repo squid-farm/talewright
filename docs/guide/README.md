@@ -12,6 +12,7 @@ Talemark is the story-authoring language in your `.tale` files. No programming r
    **[Loops](talemark/loops.md):** repeat text and rules for inventory items or counted passes.
    **[Reusable text](talemark/reusable-text.md):** share read-only fragments or passages that apply effects.
    **[Organizing your story](organizing-your-story.md):** start with two files, then split things up when you need to.
+   **[Theming your story](theming-your-story.md):** build and test a CSS theme for the player.
    **[Names, recurring text and custom skills](authoring-recipes.md):** complete examples you can adapt.
 4. **[Playing and saving](playing-and-saving.md):** what your players see and can do.
 5. **[Testing your story](testing-your-story.md):** check for mistakes and jump straight to any scene.

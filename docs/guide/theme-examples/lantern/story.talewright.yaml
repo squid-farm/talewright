@@ -1,0 +1,12 @@
+game:
+  id: lantern-theme
+  title: The Lantern Keeper
+  start: arrival
+characters:
+  player:
+    first-name: Mara
+  keeper:
+    first-name: Old Tam
+theme:
+  stylesheets:
+    - styles/theme.css
