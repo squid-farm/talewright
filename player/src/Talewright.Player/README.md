@@ -90,6 +90,25 @@ described by id, alt text, accessibility and style; the API does not expose a st
 or a media-loading capability. Helpers tied to this player's markup are tracked separately in
 [#988](https://github.com/squid-farm/talewright/issues/988).
 
+## Story scripts (`Library/StoryScriptOwner.cs`, `wwwroot/StoryScriptHost.js`)
+
+A host opts in to running a story's declared `scripts:` by registering
+`StoryScriptCapability.Enabled`; without it the player never creates script URLs and
+`TalewrightApp` shows a notice instead. The desktop host registers it; the generic web host
+does not.
+
+`StoryPlayer` mounts scripts after it installs `window.Talewright` for the current story, and
+unmounts them before it tears the API down, when the library is shown, or when the story is
+replaced. Each module is served through `StoryAssets` as a Blob URL, imported in declaration order,
+and called as `mount(api, { mountPoint, signal })`. On unmount the host aborts `signal`, awaits each
+returned handle's `dispose()` in reverse order, removes its mount point and drops its `subscribe`
+listeners. Import, missing-`mount`, mount, dispose and listener failures are logged and recorded in
+`PlayerDiagnostics` as "Run story script" without affecting other scripts or the story.
+
+Story scripts are separate from Blazor `*.lib.module.js` initializers, which belong to Razor
+class libraries and run for every story. Because each story script is its own Blob URL, relative
+imports between story scripts do not resolve.
+
 ## Player preferences
 
 The shared player exposes per-device theme, text-size, reading-width (narrow / normal / wide),

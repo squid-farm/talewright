@@ -52,6 +52,8 @@ internal static class Program
             DesktopSaveFileDialog.ChooseAsync(window ?? throw new InvalidOperationException("The desktop window is not ready."), name)));
         builder.Services.AddSingleton<IDiagnosticReportExporter>(new LocalDiagnosticReportExporter(name =>
             DesktopSaveFileDialog.ChooseReportAsync(window ?? throw new InvalidOperationException("The desktop window is not ready."), name)));
+        // Desktop opens only published packs and paths the player chose to launch, so it trusts their scripts.
+        builder.Services.AddSingleton(StoryScriptCapability.Enabled);
         builder.Services.AddScoped<PlayerDiagnostics>();
         builder.Services.AddScoped<PlayerPreferencesStore>();
         builder.RootComponents.Add<App>("app");

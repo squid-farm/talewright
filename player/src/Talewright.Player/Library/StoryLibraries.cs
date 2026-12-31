@@ -59,7 +59,7 @@ public sealed class EmbeddedStoryLibrary(Assembly assembly, string prefix = "sto
     public async Task<LoadedStory> OpenAsync(string id)
     {
         var source = await LoadAsync(id);
-        return new(source, enableImages || source.StylesheetPaths.Count > 0
+        return new(source, enableImages || source.StylesheetPaths.Count > 0 || source.ScriptPaths.Count > 0
             ? StoryAssets.FromResources(source, assembly, $"{prefix}{id}/")
             : null);
     }
@@ -73,7 +73,8 @@ public sealed class EmbeddedStoryLibrary(Assembly assembly, string prefix = "sto
             .ToArray();
         return new StorySource(files,
             resources.Where(path => path.StartsWith("images/", StringComparison.Ordinal)),
-            resources.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)));
+            resources.Where(path => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)),
+            resources.Where(path => path.EndsWith(".js", StringComparison.OrdinalIgnoreCase)));
     }
 
     private Dictionary<string, Dictionary<string, string>> Scan()

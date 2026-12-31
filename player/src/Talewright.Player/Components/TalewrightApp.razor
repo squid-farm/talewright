@@ -19,6 +19,10 @@
         <CascadingValue Value="_loaded!.Images" @key="_loaded">
         <CascadingValue Value="_imageWarmer">
         <div hidden="@_showLibrary">
+            @if (_story.Scripts is { Count: > 0 } && Services.GetService<StoryScriptCapability>()?.IsEnabled != true)
+            {
+                <p class="tw-script-notice" role="status">This story includes custom scripts that only run in published games.</p>
+            }
             @if (!_resumeCheckComplete || (_resumeHistory is not null && !_resumeAccepted) || _resumeCheckError is not null)
             {
                 <AutosaveResumePrompt State="@(!_resumeCheckComplete

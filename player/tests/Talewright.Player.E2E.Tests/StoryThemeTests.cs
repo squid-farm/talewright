@@ -84,6 +84,34 @@ public sealed class StoryThemeTests(WebHostFixture host, ITestOutputHelper outpu
 
     [Fact]
     [Trait("Host", "Browser")]
+    public async Task Zip_upload_never_runs_story_scripts_but_applies_the_theme_and_explains_why()
+    {
+        await TrackScriptBlobUrlsAsync();
+        var faker = new ManifestFaker("scripted", "Scripted story", "start");
+        faker.Character("player", "Tester");
+        await UploadThemeAsync("zip-theme.zip", TestArchives.Create(new Dictionary<string, string>
+        {
+            [StorySource.ManifestFileName] = faker.Build() +
+                "\ntheme:\n  stylesheets:\n    - theme.css\nscripts:\n  - scripts/hook.js\n",
+            ["main.tale"] = "=== start\nZIP theme.\n-> END",
+            ["theme.css"] = ".tw-paragraph { color: rgb(128, 0, 128); }",
+            ["scripts/hook.js"] = "window.__twScriptRan = true;\nexport function mount() { window.__twScriptRan = true; }",
+        }));
+
+        await Expect(Page.Locator(".tw-script-notice"))
+            .ToHaveTextAsync("This story includes custom scripts that only run in published games.");
+        Assert.Equal("rgb(128, 0, 128)", await ParagraphColorAsync());
+        await Expect(Page.Locator("[data-tw-story-script]")).ToHaveCountAsync(0);
+        Assert.False(await Page.EvaluateAsync<bool>("window.__twScriptRan === true"));
+        Assert.Equal(0, await Page.EvaluateAsync<int>("window.__twScriptBlobs"));
+
+        await Library();
+        await UploadThemeAsync("plain.zip", PlainStory("plain", "Plain story"));
+        await Expect(Page.Locator(".tw-script-notice")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    [Trait("Host", "Browser")]
     public async Task Stylesheet_owners_only_replace_and_remove_their_own_links()
     {
         var results = await Page.EvaluateAsync<string[]>("""
@@ -136,6 +164,20 @@ public sealed class StoryThemeTests(WebHostFixture host, ITestOutputHelper outpu
 
     private Task<string> ParagraphColorAsync() =>
         Page.Locator(".tw-paragraph").First.EvaluateAsync<string>("element => getComputedStyle(element).color");
+
+    private async Task TrackScriptBlobUrlsAsync()
+    {
+        await Page.EvaluateAsync("""
+        () => {
+            window.__twScriptBlobs = 0;
+            const create = URL.createObjectURL.bind(URL);
+            URL.createObjectURL = blob => {
+                if (blob.type === 'text/javascript') window.__twScriptBlobs++;
+                return create(blob);
+            };
+        }
+        """);
+    }
 
     private async Task TrackCssBlobUrlsAsync()
     {
