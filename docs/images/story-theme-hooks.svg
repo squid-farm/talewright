@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" role="img" aria-labelledby="title description">
+  <title id="title">Story theme styling hooks in the player</title>
+  <desc id="description">A player window contains a story transcript with a paragraph, story media, and a choice button. A character sheet sits beside it, and a reader settings dialog is shown as an overlay. Each area is labeled with its stable Talewright CSS class.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #202020; }
+    .small { font-size: 15px; }
+    .label { font-size: 17px; font-weight: 600; }
+    .panel { fill: #f7f4ec; stroke: #555; stroke-width: 2; }
+    .area { fill: #fff; stroke: #7a4b1f; stroke-width: 2; }
+    .hook { fill: #5a310c; font-size: 15px; font-weight: 700; }
+  </style>
+  <rect x="14" y="14" width="732" height="442" rx="14" class="panel"/>
+  <text x="34" y="46" class="label">Story player</text>
+
+  <rect x="34" y="64" width="475" height="364" rx="8" class="area"/>
+  <text x="54" y="92" class="hook">.tw-transcript</text>
+  <text x="54" y="119" class="small">The current story text</text>
+
+  <rect x="54" y="137" width="435" height="120" rx="5" fill="#f3ead4" stroke="#a18b64"/>
+  <text x="70" y="164" class="hook">.tw-paragraph</text>
+  <text x="70" y="192" class="small">Story prose appears here.</text>
+  <rect x="70" y="205" width="170" height="35" rx="4" fill="#e1d6bf" stroke="#9d8b6a"/>
+  <text x="82" y="228" class="hook">.tw-media</text>
+
+  <rect x="54" y="275" width="435" height="58" rx="7" class="area"/>
+  <text x="72" y="310" class="hook">.tw-choice</text>
+  <text x="200" y="310" class="small">A story choice button</text>
+
+  <rect x="529" y="64" width="197" height="364" rx="8" class="area"/>
+  <text x="547" y="92" class="hook">.tw-sheet</text>
+  <text x="547" y="119" class="small">Character sheet</text>
+  <line x1="547" y1="140" x2="707" y2="140" stroke="#777"/>
+  <text x="547" y="169" class="small">Stats and inventory</text>
+  <rect x="547" y="188" width="160" height="62" rx="5" fill="#f3ead4" stroke="#a18b64"/>
+  <text x="563" y="215" class="small">Player state</text>
+
+  <rect x="221" y="348" width="318" height="86" rx="8" fill="#fff" stroke="#23545a" stroke-width="3"/>
+  <text x="241" y="378" class="hook">.tw-settings</text>
+  <text x="241" y="406" class="small">Reader settings dialog overlay</text>
+</svg>

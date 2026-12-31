@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const guidePath = "docs/guide/organizing-your-story.md";
+const guidePath = "docs/guide/theming-your-story.md";
 const player = new URL("../src/Talewright.Player/", import.meta.url);
 
 // Keep this compatibility baseline independent of the guide: deleting a hook from the

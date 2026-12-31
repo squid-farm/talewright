@@ -351,7 +351,7 @@ See the [runtime compatibility policy](../../../engine/src/Talewright.Runtime/RE
 ## Styling (`wwwroot/talewright.css`)
 
 Hosts link `_content/Talewright.Player/talewright.css`. The
-[styling guide](../../../docs/guide/organizing-your-story.md#styling-the-player) lists the supported custom
+[styling guide](../../../docs/guide/theming-your-story.md#custom-properties-and-stable-classes) lists the supported custom
 properties and stable classes. The player tests pin those hooks independently of the guide so that removing
 a hook from both the guide and the player still flags a breaking change for existing themes.
 Host and story stylesheets can override the custom properties. When a sheet is present, the layout is two columns

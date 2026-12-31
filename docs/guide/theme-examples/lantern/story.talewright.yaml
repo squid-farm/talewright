@@ -1,0 +1,10 @@
+game:
+  id: lantern-theme
+  title: The Lantern Keeper
+  start: arrival
+characters:
+  player:
+    first-name: Mara
+theme:
+  stylesheets:
+    - styles/theme.css

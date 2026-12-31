@@ -1056,6 +1056,22 @@ public class CompilerTests
     }
 
     [Theory]
+    [InlineData("lantern")]
+    [InlineData("sea-glass")]
+    public void Documented_theme_example_compiles(string theme)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Talewright.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        var directory = Path.Combine(root.FullName, "docs", "guide", "theme-examples", theme);
+        var result = StoryCompiler.Compile(StorySource.FromDirectory(directory));
+
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(["styles/theme.css"], result.Story!.Theme.Stylesheets);
+    }
+
+    [Theory]
     [InlineData("ruleset: generic")]
     [InlineData("ruleset: { base: generic }")]
     public void Generic_is_not_a_ruleset_name(string ruleset)
