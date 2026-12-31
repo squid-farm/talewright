@@ -78,6 +78,7 @@ public sealed class StorySession : IStorySession
         bool? captureEntry = null, EventLog? eventLog = null,
         IReadOnlyList<bool?>? statVisibilityBeforeEvents = null, TriggerEngine? triggerEngine = null)
     {
+        ValidateTargets(story);
         Seed = DeterministicDice.ResolveSeed(seed, story.Seed);
         character = CharacterSelection.Validate(story, character, Seed);
         _character = character;
@@ -161,6 +162,57 @@ public sealed class StorySession : IStorySession
             ?? new TriggerEngine(story.Triggers, story.Predicates, _log.State, observer,
                 _log.Events.Count, ResolveTriggerSkillCheck, triggerEdges, renderer.RenderPlainText);
         _executor = new SceneExecutor(story, _log, renderer, AfterBatch, observer, _captureEntry, MakeChoice, NotesSince);
+    }
+
+    private static void ValidateTargets(StoryDefinition story)
+    {
+        var sceneIds = story.Scenes.Select(scene => scene.Id).ToHashSet();
+        if (!sceneIds.Contains(story.Start))
+        {
+            throw new ArgumentException($"Start scene '{story.Start}' does not exist.", nameof(story));
+        }
+
+        void ValidateTarget(SceneId? target, string reference)
+        {
+            if (target is { } scene && !sceneIds.Contains(scene))
+            {
+                throw new ArgumentException($"Missing target scene '{scene}' referenced by {reference}.", nameof(story));
+            }
+        }
+
+        foreach (var trigger in story.Triggers)
+        {
+            ValidateTarget(trigger.Divert?.Scene, $"trigger '{trigger.Id}'");
+        }
+
+        foreach (var scene in story.Scenes)
+        {
+            foreach (var step in SceneSteps.Reachable(scene.Steps))
+            {
+                switch (step)
+                {
+                    case DivertStep divert:
+                        ValidateTarget(divert.Target.Scene, $"scene '{scene.Id}' step '{divert.Id}'");
+                        break;
+                    case ChoiceStep { Choice: var choice }:
+                        ValidateTarget(choice.Divert?.Scene, $"choice '{choice.Key}' (step '{step.Id}') in scene '{scene.Id}'");
+                        if (choice.Check is { } choiceCheck)
+                        {
+                            var reference = $"outcome of choice '{choice.Key}' (step '{step.Id}') in scene '{scene.Id}'";
+                            ValidateTarget(choiceCheck.Success.Divert?.Scene,
+                                $"success {reference}");
+                            ValidateTarget(choiceCheck.Failure.Divert?.Scene,
+                                $"failure {reference}");
+                        }
+                        break;
+                    case CheckStep check:
+                        var checkReference = $"skill check (step '{step.Id}') in scene '{scene.Id}'";
+                        ValidateTarget(check.Check.Success.Divert?.Scene, $"success outcome of {checkReference}");
+                        ValidateTarget(check.Check.Failure.Divert?.Scene, $"failure outcome of {checkReference}");
+                        break;
+                }
+            }
+        }
     }
 
     /// <inheritdoc/>
