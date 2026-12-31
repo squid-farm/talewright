@@ -22,6 +22,8 @@ public sealed class CompletionSiteQueryTests
           water: { name: water, divisible: true, purity: 1, clear: true }
         flags: [met]
         vars: { gold: 3 }
+        factions:
+          guild: { name: Guild }
         triggers:
           - id: rich
             when: "var:gold >= 5 and not flag:met"
@@ -158,6 +160,61 @@ public sealed class CompletionSiteQueryTests
         Assert.Equal(isNumeric, site.Keywords.Contains("round"));
         Assert.Equal(isNumeric, site.Keywords.Contains("round-up"));
         Assert.Equal(isNumeric, site.Keywords.Contains("round-down"));
+    }
+
+    [Theory]
+    [InlineData("item:lantern:weight", true)]
+    [InlineData("item:lantern:color", false)]
+    [InlineData("item:lantern:fragile", false)]
+    [InlineData("item:lantern:missing", false)]
+    [InlineData("faction:guild:standing", true)]
+    [InlineData("faction:guild:tier", false)]
+    [InlineData("flag:met", false)]
+    [InlineData("var:gold", true)]
+    public void Named_reference_modifier_completions_follow_the_value_type(string reference, bool numeric)
+    {
+        var (analysis, position) = Analyze($"=== start\n{{{reference}#|}}\n-> END");
+
+        var keywords = analysis.CompletionSitesAt(position).SelectMany(site => site.Keywords);
+        Assert.Equal(numeric ? new[] { "round", "round-up", "round-down" } : [],
+            keywords.Where(keyword => keyword.StartsWith("round", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("item:sha|red:weight", AuthoringSymbolKind.Item, 14)]
+    [InlineData("faction:sha|red:standing", AuthoringSymbolKind.Faction, 17)]
+    [InlineData("var:sha|red", AuthoringSymbolKind.Variable, 0)]
+    [InlineData("flag:sha|red", AuthoringSymbolKind.Flag, 0)]
+    [InlineData("item:sha|red:", AuthoringSymbolKind.Item, 0)]
+    public void Same_spelled_names_share_authoring_ranges_without_mixing_identities(string reference,
+        AuthoringSymbolKind kind, int memberColumn)
+    {
+        const string manifest = """
+            game: { id: query, title: Query, start: start }
+            items: { shared: { name: Item, weight: 2 } }
+            factions: { shared: { name: Faction } }
+            vars: { shared: 3 }
+            flags: [shared]
+            """;
+        var (analysis, position) = Analyze($"=== start\n{{{reference}}}\n-> END", manifest: manifest);
+        var nameStart = position.Offset(-3);
+        var nameRange = new SourceRange(nameStart, nameStart.Offset(6));
+
+        var site = Assert.Single(analysis.CompletionSitesAt(position));
+        Assert.Equal([kind], site.Kinds);
+        Assert.Equal(nameRange, site.Range);
+        var occurrence = Assert.IsType<NameOccurrence>(analysis.Names.At(position));
+        Assert.Equal(new NameOccurrence(kind, "shared", nameRange, false), occurrence);
+        var token = Assert.Single(analysis.Classifications, classification => classification.Range == nameRange);
+        Assert.Equal(TalemarkClassificationKind.Identifier, token.Kind);
+
+        if (memberColumn > 0)
+        {
+            var memberStart = new SourceLocation("main.tale", 2, memberColumn);
+            var member = Assert.Single(analysis.Classifications, classification => classification.Range.Start == memberStart);
+            Assert.Equal(TalemarkClassificationKind.Property, member.Kind);
+            Assert.Equal(memberStart.Offset(reference.Length - reference.LastIndexOf(':') - 1), member.Range.End);
+        }
     }
 
     [Theory]

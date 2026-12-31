@@ -1,6 +1,5 @@
 using Talewright.Talemark.Diagnostics;
 using Talewright.Core.Identity;
-using Talewright.Core.World;
 using Talewright.Talemark.Parsing;
 
 namespace Talewright.Talemark.Analysis;
@@ -63,13 +62,18 @@ internal sealed class ExpressionSiteSource(TokenBuffer tokens, int expressionLen
     internal Func<int, SourceLocation>? Locate { get; } = locate;
     internal IReadOnlyList<LoopBinding> LoopNames { get; } = loopNames.ToArray();
     private Lazy<CompletionSite[]>? _sites;
+    private Lazy<ExpressionReferences>? _references;
+
+    internal ExpressionReferences References(ReferenceResolution resolution) =>
+        LazyInitializer.EnsureInitialized(ref _references, () =>
+            new Lazy<ExpressionReferences>(() => ExpressionReferences.Collect(this, resolution))).Value;
 
     internal IReadOnlyList<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
-        WorldDefinition? world, IReadOnlySet<string> itemVariables)
+        ReferenceResolution resolution)
     {
         var sites = LazyInitializer.EnsureInitialized(ref _sites, () => new Lazy<CompletionSite[]>(
             () => ExpressionCompletion.Sites(Tokens, Kind, new ExpressionSourceMap(this).Map, symbols,
-                talemarkVersion, world, itemVariables, LoopNames).ToArray(),
+                talemarkVersion, resolution, LoopNames, () => References(resolution)).ToArray(),
             LazyThreadSafetyMode.ExecutionAndPublication));
         return sites.Value;
     }
@@ -81,20 +85,19 @@ internal readonly record struct CompletionSiteSource(SourceRange Region, Complet
     internal static CompletionSiteSource Of(CompletionSite site) => new(site.Range, site, null);
 
     internal IEnumerable<CompletionSite> Sites(IReadOnlyList<AuthoringSymbol> symbols, int talemarkVersion,
-        WorldDefinition? world, IReadOnlySet<string> itemVariables) =>
-        Site is not null ? [Site] : Expression!.Sites(symbols, talemarkVersion, world, itemVariables);
+        ReferenceResolution resolution) =>
+        Site is not null ? [Site] : Expression!.Sites(symbols, talemarkVersion, resolution);
 }
 
 /// <summary>
 /// Finds the site sources whose regions contain a position, preserving analysis order. The position index is
 /// built on the first query, so analyses that are never queried do not pay for it.
 /// </summary>
-internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int talemarkVersion, WorldDefinition? world,
-    IReadOnlySet<string> itemVariables)
+internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int talemarkVersion,
+    ReferenceResolution resolution)
 {
     private readonly CompletionSiteSource[] _sources = sources;
     private readonly int _talemarkVersion = talemarkVersion;
-    private readonly WorldDefinition? _world = world;
     private Dictionary<string, FileSources>? _files;
 
     // Sources sorted by region start; MaxEnds[i] is the furthest region end among the first i + 1 entries.
@@ -141,7 +144,7 @@ internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int ta
         matches.Sort();
         var result = new List<CompletionSite>();
         foreach (var index in matches)
-            foreach (var site in _sources[index].Sites(symbols, _talemarkVersion, _world, itemVariables))
+            foreach (var site in _sources[index].Sites(symbols, _talemarkVersion, resolution))
                 if (site.Range.Start.File == position.File && Compare(site.Range.Start, position) <= 0 &&
                     Compare(position, site.Range.End) <= 0)
                     result.Add(site);
@@ -149,7 +152,7 @@ internal sealed class CompletionSiteIndex(CompletionSiteSource[] sources, int ta
     }
 
     internal IEnumerable<CompletionSite> All(IReadOnlyList<AuthoringSymbol> symbols) =>
-        _sources.SelectMany(source => source.Sites(symbols, _talemarkVersion, _world, itemVariables));
+        _sources.SelectMany(source => source.Sites(symbols, _talemarkVersion, resolution));
 
     private static int Compare(SourceLocation left, SourceLocation right) =>
         left.Line != right.Line ? left.Line.CompareTo(right.Line) : left.Column.CompareTo(right.Column);

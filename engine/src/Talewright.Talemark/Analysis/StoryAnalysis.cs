@@ -141,16 +141,27 @@ public sealed class StoryAnalysis
         var itemVariables = collector.SymbolContext?.ItemVariables
             .Select(variable => variable.Value)
             .ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
-        _sites = new CompletionSiteIndex(siteSources, TalemarkVersion, World, itemVariables);
-        _names = currentFileAnalysis ? null : new(() => NameIndex.Build(Symbols, names, siteSources, itemVariables));
+        var resolution = new ReferenceResolution((kind, name) =>
+            _symbolsByIdentity.Value.TryGetValue((kind, name), out var matches) ? matches[0] : null, World, itemVariables);
+        _sites = new CompletionSiteIndex(siteSources, TalemarkVersion, resolution);
+        _names = currentFileAnalysis ? null : new(() => NameIndex.Build(Symbols, names, siteSources, resolution));
         Tokens = Array.AsReadOnly(collector.Tokens.ToArray());
         var classificationSources = collector.ClassificationSources.ToArray();
         var loopNameRanges = collector.LoopNameRanges.ToHashSet();
         _classifications = new(() =>
         {
+            var referenceKinds = new Dictionary<SourceRange, TalemarkClassificationKind>();
+            var files = classificationSources.Select(input => input.File).ToHashSet(StringComparer.Ordinal);
+            foreach (var source in siteSources)
+            {
+                if (source.Expression is not { } expression || !files.Contains(expression.Location.File))
+                    continue;
+                foreach (var (slot, range) in expression.References(resolution).Slots.Values)
+                    referenceKinds.TryAdd(range, slot.Classification);
+            }
             var classifications = classificationSources
                 .SelectMany(input => TalemarkClassifier.Classify(input.File, input.Syntax, CancellationToken.None,
-                    TalemarkVersion))
+                    TalemarkVersion, referenceKinds))
                 .Select(classification => loopNameRanges.Contains(
                     (classification.Range.Start, classification.Range.End))
                     ? classification with { Kind = TalemarkClassificationKind.Identifier }

@@ -76,8 +76,13 @@ needs, such as end-exclusive navigation.
 
 Compilation parses expression syntax independently of story symbols, then binds
 that syntax against the current symbol table. The compiler can reuse a syntax
-tree while inferred declarations become known; `StoryAnalysis` currently retains
-the source and token buffer, not the syntax tree or bound runtime expression.
+tree while inferred declarations become known. `StoryAnalysis` retains the
+source and token buffer, not the bound runtime expression. It lazily resolves
+parser-recognized references into namespace and member slots with authored ranges
+and known value types. The name index and compiler-backed highlighting use those
+slots; completion uses the same types for modifier suggestions and still offers
+slots for unfinished input. For example, a numeric custom item property offers
+`#round`, while a text property or faction tier does not.
 
 This API exposes declaration ranges and expression extents, not a complete
 reference-binding or formatting syntax tree. It does not produce completion items,

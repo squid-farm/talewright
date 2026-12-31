@@ -19,9 +19,10 @@ public static class TalemarkClassifier
     }
 
     internal static IReadOnlyList<TalemarkClassification> Classify(string file, TaleFileSyntax syntax,
-        CancellationToken cancellationToken, int talemarkVersion = 2)
+        CancellationToken cancellationToken, int talemarkVersion = 2,
+        IReadOnlyDictionary<SourceRange, TalemarkClassificationKind>? referenceKinds = null)
     {
-        var classifier = new Classifier(file, syntax, cancellationToken, talemarkVersion);
+        var classifier = new Classifier(file, syntax, cancellationToken, talemarkVersion, referenceKinds);
         return classifier.Run();
     }
 
@@ -155,8 +156,8 @@ public static class TalemarkClassifier
                 return TalemarkClassificationKind.Identifier;
             var prefixIndex = index - 2;
             var prefix = prefixIndex >= 0 ? tokens[prefixIndex].Value : "";
-            return prefix is ExpressionVocabulary.Flag or ExpressionVocabulary.Var or
-                ExpressionVocabulary.Faction or ExpressionVocabulary.Item or ExpressionVocabulary.Scene
+            var ns = ExpressionVocabulary.Namespace(prefix);
+            return NamedReference.NameKind(ns) is not null || ns == ReferenceNamespace.Scene
                 ? TalemarkClassificationKind.Identifier
                 : TalemarkClassificationKind.Property;
         }
@@ -222,7 +223,7 @@ public static class TalemarkClassifier
         tokens[index - 6].Kind == TokenKind.Identifier;
 
     private sealed class Classifier(string file, TaleFileSyntax syntax, CancellationToken cancellationToken,
-        int talemarkVersion)
+        int talemarkVersion, IReadOnlyDictionary<SourceRange, TalemarkClassificationKind>? referenceKinds)
     {
         private readonly List<TalemarkClassification> _classifications = [];
         private int _work;
@@ -243,6 +244,15 @@ public static class TalemarkClassifier
                 ClassifyHeader(scene);
                 ClassifySceneLines(scene);
             }
+
+            if (referenceKinds is not null)
+                for (var index = 0; index < _classifications.Count; index++)
+                {
+                    CheckCancellation();
+                    var classification = _classifications[index];
+                    if (referenceKinds.TryGetValue(classification.Range, out var kind))
+                        _classifications[index] = classification with { Kind = kind };
+                }
 
             _classifications.Sort(static (left, right) =>
             {

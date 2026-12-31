@@ -103,6 +103,34 @@ public sealed partial class ServerTests
     }
 
     [Fact]
+    public async Task Rename_at_an_item_property_reference_leaves_same_named_symbols_alone()
+    {
+        await using var client = new Client();
+        File.WriteAllText(client.PathOf(StorySource.ManifestFileName), """
+            game: { id: rename, title: Rename, start: start }
+            items: { shared: { name: Item, weight: 2 } }
+            factions: { shared: { name: Faction } }
+            vars: { shared: 3 }
+            flags: [shared]
+            """);
+        const string tale = """
+            === start
+            {item:shared:weight} {faction:shared:standing} {var:shared} {flag:shared}
+            -> END
+            """;
+        File.WriteAllText(client.PathOf("start.tale"), tale);
+        await client.Initialize(capabilities: RenameCapabilities);
+        await client.Open("start.tale", tale, 1);
+
+        var references = Locations(await References(client, "start.tale", 1, 6, false));
+        Assert.Equal((client.UriOf("start.tale"), 1, 6, 12), Assert.Single(references));
+        var changes = DocumentChanges(await RenameAt(client, "start.tale", 1, 6, "lamp"));
+        Assert.Equal(2, changes.Sum(change => change.Edits.Length));
+        var edit = Assert.Single(changes.Single(change => change.Uri == client.UriOf("start.tale")).Edits);
+        Assert.Equal((1, 6, 12, "lamp"), (edit.Line, edit.Start, edit.End, edit.Text));
+    }
+
+    [Fact]
     public async Task Item_rename_includes_plain_manifest_initializer_but_not_quoted_text()
     {
         await using var client = new Client();

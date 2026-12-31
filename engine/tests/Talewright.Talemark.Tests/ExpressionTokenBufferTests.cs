@@ -95,7 +95,9 @@ public sealed class ExpressionTokenBufferTests
         Assert.Equal(2, collector.CompletionSites.Count);
         Assert.All(collector.CompletionSites, site => Assert.Same(first, site.Expression!.Tokens));
         var symbols = new[] { new AuthoringSymbol("gold", AuthoringSymbolKind.Variable, "integer", null) };
-        var columns = collector.CompletionSites[0].Sites(symbols, talemarkVersion: 2, world: null, itemVariables: new HashSet<string>())
+        var resolution = new ReferenceResolution((kind, name) =>
+            symbols.FirstOrDefault(symbol => symbol.Kind == kind && symbol.Name == name), null, new HashSet<string>());
+        var columns = collector.CompletionSites[0].Sites(symbols, talemarkVersion: 2, resolution)
             .Where(site => site.Text == "" && site.Kinds.Contains(AuthoringSymbolKind.Variable))
             .Select(site => site.Range.Start.Column);
         Assert.Equal([5, 6, 7, 8], columns);
