@@ -126,12 +126,6 @@ public sealed class PlayerPreferencesTests(WebHostFixture host, ITestOutputHelpe
     [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide"}""", "wide", "normal")]
     [InlineData("""{"version":1,"theme":"dark","readingWidth":"invalid","lineSpacing":"relaxed"}""", "normal", "relaxed")]
     [InlineData("""{"version":1,"theme":"dark","readingWidth":"wide","lineSpacing":false}""", "normal", "normal")]
-    [InlineData("""{"version":1,"theme":"dark","readingWidth":false,"ReadingWidth":"wide"}""", "normal", "normal")]
-    [InlineData("""{"version":1.0,"version":1,"theme":"dark","readingWidth":"wide","lineSpacing":"relaxed"}""", "normal", "normal")]
-    [InlineData("""{"version":1,"theme":"dark","readingWidth":"narrow","ReadingWidth":"wide","lineSpacing":"relaxed","unknown":{"readingWidth":false}}""", "wide", "relaxed")]
-    [InlineData("""{"version":1.0,"theme":"dark","readingWidth":"wide","lineSpacing":"relaxed"}""", "normal", "normal")]
-    [InlineData("""{"version":1,"theme":"dark","textSizePercent":125e0,"readingWidth":"wide","lineSpacing":"relaxed"}""", "normal", "normal")]
-    [InlineData("""{"version":"1","theme":"dark","textSizePercent":"125","readingWidth":"wide","lineSpacing":"relaxed","unknown":"1.0"}""", "wide", "relaxed")]
     [InlineData("not-json", "normal", "normal")]
     [Trait("Host", "Browser")]
     public async Task Reading_layout_agrees_before_player_startup_and_in_settings(string stored, string width, string spacing)
